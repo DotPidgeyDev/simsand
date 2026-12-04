@@ -1,6 +1,7 @@
 import { CHRONICLE_PRESENTATION, chronicleTierAtLeast } from '@simsand/shared';
 
 import { createChronicleFeed } from './feed.js';
+import { createFullscreenToggle } from './fullscreen.js';
 import { createStreamerPanel } from './streamer-panel.js';
 import { connectToSimulation } from './websocket.js';
 import { createRenderer } from './renderer.js';
@@ -14,6 +15,7 @@ if (!container || !feedList || !streamerForm) {
 }
 
 const renderer = await createRenderer(container);
+createFullscreenToggle(container);
 const feed = createChronicleFeed(feedList);
 const panel = createStreamerPanel(streamerForm, { onSelect: (id) => renderer.select(id) });
 
