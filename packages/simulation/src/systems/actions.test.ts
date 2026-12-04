@@ -84,7 +84,7 @@ describe('updateActions', () => {
     expect(Position.x[eid]).toBe(10);
   });
 
-  it('chooses the pressing need and holds it until the need recovers', () => {
+  it('chooses the pressing need and holds it past the resume line until it recovers', () => {
     const { world, eid } = character();
     Personality.curiosity[eid] = 1;
     Needs.hunger[eid] = 0.6;
@@ -97,8 +97,15 @@ describe('updateActions', () => {
       updateNeeds(world, 1);
     }
 
-    expect(Needs.hunger[eid]).toBeLessThanOrEqual(0.3);
-    expect(Needs.hunger[eid]).toBeGreaterThan(0);
+    updateActions(world, 1);
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('eat');
+
+    for (let i = 0; i < 30 && Needs.hunger[eid] > 0; i++) {
+      updateActions(world, 1);
+      updateNeeds(world, 1);
+    }
+
+    expect(Needs.hunger[eid]).toBe(0);
 
     updateActions(world, 1);
     expect(ACTION_IDS[Action.kind[eid]]).toBe('move');
@@ -153,7 +160,7 @@ describe('updateActions', () => {
     Personality.curiosity[eid] = 1;
     Action.kind[eid] = ACTION_IDS.indexOf('eat');
     Action.elapsed[eid] = MIN_ACTION_SECONDS;
-    Needs.hunger[eid] = 0.3;
+    Needs.hunger[eid] = 0;
 
     updateActions(world, 0.1);
 

@@ -14,7 +14,7 @@ import type {
 } from '@simsand/shared';
 
 import { Needs } from '../components/needs.js';
-import { HUNGER_RESUME_AT } from '../systems/needs.js';
+import { HUNGER_RECOVERED_AT } from '../systems/needs.js';
 import { Position } from '../components/position.js';
 import type { SimulationWorld } from '../core/world.js';
 import { CAMP_YIELD, CAMP_YIELD_QUANTITY, CRAFT_INPUT, CRAFT_OUTPUT, CRAFT_QUANTITY, FOOD_PRICE, MEAL_ITEM, MEAL_QUANTITY, buyFood, grantItem, spendItem, transferItem } from '../economy/inventory.js';
@@ -341,7 +341,7 @@ export function recordActionEnding(
 
   if (action === 'dine' && result === 'completed') {
     if (spendItem(world, actorId, MEAL_ITEM, MEAL_QUANTITY)) {
-      Needs.hunger[eid] = Math.min(Needs.hunger[eid], HUNGER_RESUME_AT);
+      Needs.hunger[eid] = Math.min(Needs.hunger[eid], HUNGER_RECOVERED_AT);
     }
   }
 

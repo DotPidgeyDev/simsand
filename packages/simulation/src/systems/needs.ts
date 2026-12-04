@@ -1,12 +1,13 @@
 import { query } from 'bitecs';
 
-import { ATTRIBUTE_MAX, LIFECYCLE_STATES } from '@simsand/shared';
-import type { DerivedStats } from '@simsand/shared';
+import { ACTION_IDS, ATTRIBUTE_MAX, LIFECYCLE_STATES } from '@simsand/shared';
+import type { ActionId, DerivedStats } from '@simsand/shared';
 
 import type { SimulationWorld } from '../core/world.js';
 import { tuning, tuningDefaults } from '../tuning.js';
 import { lifespanSeconds } from './lifecycle.js';
 
+import { Action } from '../components/action.js';
 import { Attributes } from '../components/attributes.js';
 import { Condition } from '../components/condition.js';
 import { Lifecycle } from '../components/lifecycle.js';
@@ -14,23 +15,33 @@ import { Needs } from '../components/needs.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
+// Standing, talking, eating and drinking do not tire anyone.
+const TIRING: ReadonlySet<number> = new Set(
+  (['move', 'work', 'gather', 'craft'] satisfies ActionId[]).map((id) => ACTION_IDS.indexOf(id)),
+);
+
 // The per-second rates live in tuning.ts and can be overridden from the
 // environment. These names are the defaults. The thresholds stay here because
 // they decide when an action starts and stops, not how fast a need moves.
+// A need starts to matter above its resume line. A recovery keeps going
+// down to the recovered line, so the quiet stretch afterwards lasts.
 export const FATIGUE_GAIN_PER_SECOND = tuningDefaults.fatigueGainPerSecond;
 export const FATIGUE_RECOVERY_PER_SECOND = tuningDefaults.fatigueRecoveryPerSecond;
 export const FATIGUE_REST_AT = 0.8;
 export const FATIGUE_RESUME_AT = 0.3;
+export const FATIGUE_RECOVERED_AT = 0;
 
 export const HUNGER_GAIN_PER_SECOND = tuningDefaults.hungerGainPerSecond;
 export const HUNGER_RECOVERY_PER_SECOND = tuningDefaults.hungerRecoveryPerSecond;
 export const HUNGER_EAT_AT = 0.8;
 export const HUNGER_RESUME_AT = 0.3;
+export const HUNGER_RECOVERED_AT = 0;
 
 export const THIRST_GAIN_PER_SECOND = tuningDefaults.thirstGainPerSecond;
 export const THIRST_RECOVERY_PER_SECOND = tuningDefaults.thirstRecoveryPerSecond;
 export const THIRST_DRINK_AT = 0.8;
 export const THIRST_RESUME_AT = 0.3;
+export const THIRST_RECOVERED_AT = 0;
 
 // Constitution 10 tires at a tenth of the rate of constitution 1.
 export function fatigueGainPerSecond(constitution: number): number {
@@ -68,7 +79,7 @@ export function updateNeeds(world: SimulationWorld, deltaSeconds: number): void 
     Needs.fatigue[eid] = applyNeed(
       Needs.fatigue[eid],
       Condition.resting[eid],
-      fatigueGainPerSecond(Attributes.constitution[eid]),
+      TIRING.has(Action.kind[eid]) ? fatigueGainPerSecond(Attributes.constitution[eid]) : 0,
       tuning.fatigueRecoveryPerSecond,
       deltaSeconds,
     );

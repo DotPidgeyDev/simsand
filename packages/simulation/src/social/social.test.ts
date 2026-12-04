@@ -15,7 +15,13 @@ import { createSimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
 import { inspectCharacter, inspectCharacterHistory } from '../inspection/inspect-character.js';
 import { rememberMeeting } from '../social/relationships.js';
-import { MIN_ACTION_SECONDS, readActionOutcome, updateActions } from '../systems/actions.js';
+import { MIN_ACTION_SECONDS, SOCIAL_ACTIONS, readActionOutcome, updateActions } from '../systems/actions.js';
+
+// Lets the pause after a finished social action run out.
+function afterSocialBreak(eid: number) {
+  for (const id of SOCIAL_ACTIONS) Action.cooldown[id][eid] = 0;
+  Action.elapsed[eid] = MIN_ACTION_SECONDS;
+}
 
 function neighbours() {
   const world = createSimulationWorld(createWorldMap(8, 8, 'grass'));
@@ -110,6 +116,9 @@ describe('greet', () => {
     tickSimulation(runner);
     Action.elapsed[left] = MIN_ACTION_SECONDS;
     Action.elapsed[right] = MIN_ACTION_SECONDS;
+    tickSimulation(runner);
+    afterSocialBreak(left);
+    afterSocialBreak(right);
     tickSimulation(runner);
     Action.elapsed[left] = MIN_ACTION_SECONDS;
     Action.elapsed[right] = MIN_ACTION_SECONDS;
@@ -325,7 +334,7 @@ describe('comfort', () => {
     finish();
     world.tick += 1;
     Needs.hunger[right] = 0.6;
-    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    afterSocialBreak(left);
     updateActions(world, 0.1);
     finish();
 
@@ -498,8 +507,10 @@ describe('keep', () => {
     updateActions(world, 0.1);
     finish();
     world.tick += 1;
-    Needs.hunger[left] = 0.2;
+    Needs.hunger[left] = 0;
     Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+    afterSocialBreak(left);
     updateActions(world, 0.1);
     finish();
 
@@ -639,8 +650,9 @@ describe('confide and bluff', () => {
     updateActions(world, 0.1);
     finish();
     world.tick += 1;
-    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    afterSocialBreak(left);
     updateActions(world, 0.1);
+    finish();
 
     expect(world.log.filter((event) => event.type === 'character.confided')).toHaveLength(2);
     expect(world.memories.filter((memory) => memory.kind === 'confiding')).toHaveLength(1);

@@ -12,7 +12,7 @@ import type { SimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
 import { inspectCharacter } from '../inspection/inspect-character.js';
 import { ACTION_COOLDOWN_SECONDS, MIN_ACTION_SECONDS, readActionOutcome, updateActions } from '../systems/actions.js';
-import { HUNGER_RESUME_AT } from '../systems/needs.js';
+import { HUNGER_RECOVERED_AT } from '../systems/needs.js';
 import { grantItem } from './inventory.js';
 
 function land(food = 0): { world: SimulationWorld; eid: number } {
@@ -61,7 +61,7 @@ describe('dine', () => {
     expect(ACTION_IDS[Action.kind[eid]]).toBe('eat');
   });
 
-  it('spends one food and brings hunger down to the quiet line', () => {
+  it('spends one food and satisfies hunger', () => {
     const { world, eid } = land(2);
     Action.kind[eid] = ACTION_IDS.indexOf('dine');
     Action.elapsed[eid] = MIN_ACTION_SECONDS;
@@ -69,7 +69,7 @@ describe('dine', () => {
     updateActions(world, 0.1);
 
     expect(readActionOutcome(eid)).toEqual({ action: 'dine', result: 'completed' });
-    expect(Needs.hunger[eid]).toBe(HUNGER_RESUME_AT);
+    expect(Needs.hunger[eid]).toBe(HUNGER_RECOVERED_AT);
     expect(inspectCharacter(world, 'eater')?.inventory).toEqual([{ item: 'food', quantity: 1 }]);
   });
 

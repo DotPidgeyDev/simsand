@@ -24,11 +24,14 @@ import { knownNeighborId } from '../social/relationships.js';
 import { steerAlong, steerToward } from './movement.js';
 import { createRandom } from '../core/random.js';
 import {
+  FATIGUE_RECOVERED_AT,
   FATIGUE_REST_AT,
   FATIGUE_RESUME_AT,
   HUNGER_EAT_AT,
+  HUNGER_RECOVERED_AT,
   HUNGER_RESUME_AT,
   THIRST_DRINK_AT,
+  THIRST_RECOVERED_AT,
   THIRST_RESUME_AT,
 } from './needs.js';
 
@@ -41,6 +44,12 @@ export const MIN_ACTION_SECONDS = 5;
 // An interrupted action sits out about as long as a recovery takes to matter,
 // so thirst cannot yank someone off a meal and straight back again.
 export const ACTION_COOLDOWN_SECONDS = 20;
+
+// Everything done with someone beside them. Finishing any of these sets
+// all of them aside for a while, so two people who know each other do not
+// cycle through greet, confide, bluff and keep and go back to their day.
+export const SOCIAL_ACTIONS: readonly ActionId[] = ['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy'];
+export const SOCIAL_COOLDOWN_SECONDS = 30;
 
 // Small enough that a pressing need still wins, large enough to break a tie
 // between two characters who otherwise want the same thing. Stable per
@@ -64,6 +73,14 @@ export const PROFESSION_LABOUR: Readonly<Record<ProfessionId, readonly ActionId[
   gatherer: ['gather', 'craft', 'work'],
   crafter: ['craft', 'gather', 'work'],
 };
+
+// Everyone has some drive to labour, and industriousness adds the rest.
+export const LABOUR_BASE = 0.5;
+
+// Idle and move fill time nothing else wants. Weighted down so a job or
+// company scores above them unless the character is lazy, or unsociable,
+// and strongly curious or incurious.
+export const WANDER_WEIGHT = 0.75;
 
 export function emptyCooldowns(): ActionCooldowns {
   const cooldowns = {} as ActionCooldowns;
@@ -127,6 +144,18 @@ interface NeedState {
   labour: readonly ActionId[];
 }
 
+function labourPreference(state: NeedState): number {
+  return LABOUR_BASE + (1 - LABOUR_BASE) * state.industriousness;
+}
+
+function movePreference(state: NeedState): number {
+  return WANDER_WEIGHT * state.curiosity;
+}
+
+function idlePreference(state: NeedState): number {
+  return WANDER_WEIGHT * (1 - state.curiosity);
+}
+
 function comfort(state: NeedState): number {
   return 1 - Math.max(state.hunger, state.thirst, state.fatigue);
 }
@@ -155,8 +184,8 @@ function biasedScore(state: NeedState, action: ActionId, preference: number): nu
 function outranksWander(state: NeedState, action: ActionId, preference: number): boolean {
   const score = biasedScore(state, action, preference);
 
-  return score >= biasedScore(state, 'move', state.curiosity)
-    && score >= biasedScore(state, 'idle', 1 - state.curiosity);
+  return score >= biasedScore(state, 'move', movePreference(state))
+    && score >= biasedScore(state, 'idle', idlePreference(state));
 }
 
 interface LabourPlan {
@@ -196,7 +225,7 @@ function labouringHere(state: NeedState): boolean {
 
   const plan = labourPlan(state);
 
-  return plan !== undefined && plan.here && outranksWander(state, plan.job, state.industriousness);
+  return plan !== undefined && plan.here && outranksWander(state, plan.job, labourPreference(state));
 }
 
 // Beside someone they know, with company preferred to wandering. The walk
@@ -213,7 +242,7 @@ function seeksCompanion(state: NeedState): boolean {
 
   if (labourTarget(state) === undefined) return true;
 
-  return biasedScore(state, 'keep', state.loyalty) > biasedScore(state, labourPlan(state)!.job, state.industriousness);
+  return biasedScore(state, 'keep', state.loyalty) > biasedScore(state, labourPlan(state)!.job, labourPreference(state));
 }
 
 // Where the planned job happens, when it is elsewhere and outranks wandering.
@@ -222,7 +251,7 @@ function labourTarget(state: NeedState): 'camp' | 'node' | undefined {
 
   const plan = labourPlan(state);
 
-  if (!plan || plan.here || !outranksWander(state, plan.job, state.industriousness)) return undefined;
+  if (!plan || plan.here || !outranksWander(state, plan.job, labourPreference(state))) return undefined;
 
   return plan.job === 'gather' ? 'node' : 'camp';
 }
@@ -260,7 +289,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     requiresLife: true,
     ready: (state) => !state.onWater && state.hunger > HUNGER_RESUME_AT,
     holds: (state) => !state.onWater,
-    sustain: (state) => state.hunger > HUNGER_RESUME_AT,
+    sustain: (state) => state.hunger > HUNGER_RECOVERED_AT,
     // A held meal is the urgent one while food is in hand.
     urgent: (state) => !state.onWater && state.hunger >= HUNGER_EAT_AT && state.heldFood < 1,
     resting: false,
@@ -291,7 +320,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     // Water is the only source on the map. A drink anywhere else cannot happen.
     ready: (state) => state.onWater && state.thirst > THIRST_RESUME_AT,
     holds: (state) => state.onWater,
-    sustain: (state) => state.thirst > THIRST_RESUME_AT,
+    sustain: (state) => state.thirst > THIRST_RECOVERED_AT,
     urgent: (state) => state.onWater && state.thirst >= THIRST_DRINK_AT,
     resting: false,
     eating: false,
@@ -305,7 +334,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     requiresLife: true,
     ready: (state) => !state.onWater && state.fatigue > FATIGUE_RESUME_AT,
     holds: (state) => !state.onWater,
-    sustain: (state) => state.fatigue > FATIGUE_RESUME_AT,
+    sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT,
     urgent: (state) => !state.onWater && state.fatigue >= FATIGUE_REST_AT,
     resting: true,
     eating: false,
@@ -315,7 +344,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'work',
-    score: (state) => state.industriousness * comfort(state),
+    score: (state) => labourPreference(state) * comfort(state),
     requiresLife: true,
     // A camp is the only workplace. The visit happens while every need is quiet.
     ready: (state) => state.onCamp && comfortable(state) && plannedHere(state, 'work'),
@@ -331,7 +360,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'gather',
     // Same preference as work. The pile has to be underfoot.
-    score: (state) => state.industriousness * comfort(state),
+    score: (state) => labourPreference(state) * comfort(state),
     requiresLife: true,
     ready: (state) => state.nodeStock > 0 && comfortable(state) && plannedHere(state, 'gather'),
     holds: (state) => state.nodeStock > 0 && comfortable(state),
@@ -346,7 +375,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'craft',
     // Same preference as work. The input has to already be in hand, at a camp.
-    score: (state) => state.industriousness * comfort(state),
+    score: (state) => labourPreference(state) * comfort(state),
     requiresLife: true,
     ready: (state) => state.onCamp && comfortable(state) && state.heldMaterial >= 1 && plannedHere(state, 'craft'),
     holds: (state) => state.onCamp && comfortable(state) && state.heldMaterial >= 1,
@@ -463,7 +492,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'move',
-    score: (state) => state.curiosity * comfort(state),
+    score: (state) => movePreference(state) * comfort(state),
     requiresLife: true,
     // In the water with a thirst to deal with, walking would carry them off
     // the only place they can drink.
@@ -479,7 +508,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'idle',
-    score: (state) => (1 - state.curiosity) * comfort(state),
+    score: (state) => idlePreference(state) * comfort(state),
     requiresLife: false,
     // A living character stands on land when they are not thirsty, and when
     // thirst has nowhere to lead. They do not stand in water they can leave.
@@ -638,8 +667,8 @@ export function biasedUtilities(
 }
 
 // Idle is always available to the dead, and to the living when they are not
-// thirsty. A meal or rest is available while that need is above the point
-// where the recovery would keep going. A drink also requires water underfoot,
+// thirsty. A meal or rest is available once that need is past its resume
+// line, and keeps going to its recovered line. A drink also requires water underfoot,
 // so a small bias cannot start a recovery the character would not keep.
 export function actionAvailability(input: {
   alive: boolean;
@@ -951,6 +980,12 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
         Action.cooldown[current][eid] = ACTION_COOLDOWN_SECONDS;
       }
 
+      if (result === 'completed' && SOCIAL_ACTIONS.includes(current)) {
+        for (const id of SOCIAL_ACTIONS) {
+          Action.cooldown[id][eid] = Math.max(Action.cooldown[id][eid], SOCIAL_COOLDOWN_SECONDS);
+        }
+      }
+
       noteEnding(world, eid, current, result);
     }
 
@@ -1043,20 +1078,21 @@ function directMove(
 ): void {
   if (action !== 'move') return;
 
-  // Thirst aims at water. Leaving the water aims at land. A quiet need aims
-  // at someone they know, or the nearer of a camp and a pile, whichever they
-  // prefer. Any other walk keeps its direction.
+  // Thirst aims at water. A quiet need aims at someone they know, or the
+  // place their profession puts first, and those routes may cross water.
+  // Otherwise leaving the water aims at land. Any other walk keeps its
+  // direction.
   if (state.thirst > THIRST_RESUME_AT && !state.onWater) {
     if (!state.canReachWater) return;
 
     steerToward(world, eid, 'water');
-  } else if (state.onWater && state.canReachLand) {
-    steerToward(world, eid, 'land');
   } else if (seeksCompanion(state)) {
     steerAlong(world, eid, companion?.route);
   } else if (labourTarget(state) === 'camp') {
     steerToward(world, eid, 'camp');
   } else if (labourTarget(state) === 'node') {
     steerAlong(world, eid, nearestNodeTile(world, Position.x[eid], Position.y[eid]));
+  } else if (state.onWater && state.canReachLand) {
+    steerToward(world, eid, 'land');
   }
 }

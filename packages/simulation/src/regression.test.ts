@@ -30,8 +30,8 @@ import { PILE_RETURN_SECONDS, nodeAt, nodeKey, renewPiles, takeResource } from '
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
 import { LOG_LIMIT, recordActionEnding } from './log/events.js';
-import { ACTION_BIAS, ACTION_COOLDOWN_SECONDS, ACTION_PREFERENCES, MIN_ACTION_SECONDS, PROFESSION_LABOUR, actionBias, actionUtilities, chooseAction, readActionOutcome, updateActions } from './systems/actions.js';
-import { HUNGER_GAIN_PER_SECOND, HUNGER_RESUME_AT } from './systems/needs.js';
+import { ACTION_BIAS, ACTION_COOLDOWN_SECONDS, ACTION_PREFERENCES, LABOUR_BASE, MIN_ACTION_SECONDS, PROFESSION_LABOUR, SOCIAL_ACTIONS, SOCIAL_COOLDOWN_SECONDS, WANDER_WEIGHT, actionBias, actionUtilities, chooseAction, readActionOutcome, updateActions } from './systems/actions.js';
+import { HUNGER_GAIN_PER_SECOND, HUNGER_RECOVERED_AT, HUNGER_RESUME_AT, updateNeeds } from './systems/needs.js';
 import { lifespanSeconds, updateLifecycle } from './systems/lifecycle.js';
 import { companionRoute } from './social/companion.js';
 import { rememberMeeting } from './social/relationships.js';
@@ -434,7 +434,7 @@ describe('milestone 04 behaviour', () => {
     Personality.sociability[left] = 0;
     Personality.loyalty[left] = 1;
     updateActions(world, 0.1);
-    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    afterSocialBreak(left);
     updateActions(world, 0.1);
 
     expect(ACTION_IDS[Action.kind[left]]).toBe('keep');
@@ -458,7 +458,7 @@ describe('milestone 04 behaviour', () => {
     Needs.thirst[truthful.left] = 0.1;
     Needs.fatigue[truthful.left] = 0.05;
     updateActions(truthful.world, 0.1);
-    Action.elapsed[truthful.left] = MIN_ACTION_SECONDS;
+    afterSocialBreak(truthful.left);
     updateActions(truthful.world, 0.1);
     Action.elapsed[truthful.left] = MIN_ACTION_SECONDS;
     updateActions(truthful.world, 0.1);
@@ -477,7 +477,7 @@ describe('milestone 04 behaviour', () => {
     Needs.thirst[dishonest.left] = 0.1;
     Needs.fatigue[dishonest.left] = 0.05;
     updateActions(dishonest.world, 0.1);
-    Action.elapsed[dishonest.left] = MIN_ACTION_SECONDS;
+    afterSocialBreak(dishonest.left);
     updateActions(dishonest.world, 0.1);
     Action.elapsed[dishonest.left] = MIN_ACTION_SECONDS;
     updateActions(dishonest.world, 0.1);
@@ -488,6 +488,12 @@ describe('milestone 04 behaviour', () => {
     expect(Needs.hunger[dishonest.left]).toBe(0.2);
   });
 });
+
+// Lets the pause after a finished social action run out.
+function afterSocialBreak(eid: number) {
+  for (const id of SOCIAL_ACTIONS) Action.cooldown[id][eid] = 0;
+  Action.elapsed[eid] = MIN_ACTION_SECONDS;
+}
 
 function beside() {
   const world = createSimulationWorld(createWorldMap(8, 8, 'grass'));
@@ -1062,7 +1068,7 @@ describe('milestone 09 behaviour', () => {
 
     for (const walker of ['ada', 'cal', 'dot', 'eve', 'fay', 'gus', 'hal', 'ivy']) {
       const { world, ada } = apart(undefined, walker);
-      Personality.loyalty[ada] = 1 - Personality.curiosity[ada];
+      Personality.loyalty[ada] = WANDER_WEIGHT * (1 - Personality.curiosity[ada]);
       const bias = actionBias(world.seed, walker);
       const walks = bias.keep >= bias.idle;
 
@@ -1176,5 +1182,94 @@ describe('milestone 09 behaviour', () => {
     expect(world.log.filter((event) => event.type !== 'character.died')).toMatchObject([
       { type: 'intervention.gifted', payload: { reason: 'mercy', target: 'left' } },
     ]);
+  });
+
+  it('keeps a meal going past the resume line until hunger is met', () => {
+    const { world, eid } = labourer(createWorldMap(8, 8, 'grass'), 'worker');
+    Needs.hunger[eid] = 0.6;
+    let eatingAtResume = false;
+
+    for (let i = 0; i < 400 && Needs.hunger[eid] > HUNGER_RECOVERED_AT; i++) {
+      updateActions(world, 0.1);
+      updateNeeds(world, 0.1);
+      if (Needs.hunger[eid] <= HUNGER_RESUME_AT && ACTION_IDS[Action.kind[eid]] === 'eat') eatingAtResume = true;
+    }
+
+    expect(eatingAtResume).toBe(true);
+    expect(Needs.hunger[eid]).toBe(HUNGER_RECOVERED_AT);
+
+    updateActions(world, 0.1);
+    expect(readActionOutcome(eid)).toEqual({ action: 'eat', result: 'completed' });
+  });
+
+  it('gives everyone some drive to labour, and lets only the lazy and restless wander instead', () => {
+    expect(LABOUR_BASE).toBe(0.5);
+    expect(WANDER_WEIGHT).toBe(0.75);
+
+    const scores = (industriousness: number, curiosity: number) => (
+      actionUtilities({ hunger: 0, thirst: 0, fatigue: 0, industriousness, curiosity })
+    );
+
+    expect(scores(0, 0.5).work).toBeGreaterThan(Math.max(scores(0, 0.5).move, scores(0, 0.5).idle));
+    expect(scores(0, 1).move).toBeGreaterThan(scores(0, 1).work);
+    expect(scores(0, 0).idle).toBeGreaterThan(scores(0, 0).work);
+    expect(scores(0.5, 0.9).work).toBeGreaterThan(scores(0.5, 0.9).move);
+  });
+
+  it('sets every social action aside for a while after finishing one', () => {
+    expect(SOCIAL_ACTIONS).toEqual(['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy']);
+    expect(SOCIAL_COOLDOWN_SECONDS).toBe(30);
+
+    const { world, left } = beside();
+    Personality.sociability[left] = 1;
+    Personality.loyalty[left] = 1;
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(left)).toEqual({ action: 'greet', result: 'completed' });
+    expect(ACTION_IDS[Action.kind[left]]).not.toBe('keep');
+    for (const id of SOCIAL_ACTIONS) expect(Action.cooldown[id][left]).toBe(SOCIAL_COOLDOWN_SECONDS);
+
+    let waited = 0;
+
+    for (; waited < SOCIAL_COOLDOWN_SECONDS + 10 && ACTION_IDS[Action.kind[left]] !== 'keep'; waited += 0.1) {
+      Needs.hunger[left] = 0;
+      Needs.thirst[left] = 0;
+      Needs.fatigue[left] = 0;
+      updateActions(world, 0.1);
+    }
+
+    expect(ACTION_IDS[Action.kind[left]]).toBe('keep');
+    expect(waited).toBeGreaterThanOrEqual(SOCIAL_COOLDOWN_SECONDS - 0.1);
+  });
+
+  it('tires only while walking or labouring', () => {
+    const { world, eid } = labourer(createWorldMap(8, 8, 'grass'), 'worker');
+
+    for (const [action, tires] of [['idle', false], ['keep', false], ['eat', false], ['move', true], ['gather', true]] as const) {
+      Needs.fatigue[eid] = 0.1;
+      Action.kind[eid] = ACTION_IDS.indexOf(action);
+      updateNeeds(world, 1);
+
+      expect(Needs.fatigue[eid] > 0.1).toBe(tires);
+    }
+  });
+
+  it('crosses water on the way to a pile instead of turning back at the shore', () => {
+    const map = createWorldMap(12, 5, 'grass');
+    for (let y = 0; y < 5; y++) {
+      for (const x of [4, 5, 6]) map.tiles[nodeKey(12, x, y)] = TERRAIN_TYPES.indexOf('water');
+    }
+    const { world, eid } = labourer(map, 'gatherer', 4.5);
+    world.nodes.set(nodeKey(12, 10, 2), { x: 10, y: 2, item: 'material', quantity: 3 });
+
+    for (let i = 0; i < 200 && ACTION_IDS[Action.kind[eid]] !== 'gather'; i++) {
+      updateActions(world, 0.1);
+      updateMovement(world, 0.1);
+    }
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('gather');
+    expect(Math.floor(Position.x[eid])).toBe(10);
   });
 });

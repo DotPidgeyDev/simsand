@@ -194,8 +194,10 @@ should be grounded in simulation state or recorded events.
 Milestone 01 stored only identity, position, velocity and appearance.
 Milestone 02 adds the character profile: a seeded name, the seven
 attributes, the ten personality traits, hunger, thirst and fatigue, and
-a lifecycle of alive or dead. Fatigue rises with movement and recovers
-while the character rests; constitution sets the rate. Hunger and thirst
+a lifecycle of alive or dead. Fatigue rises while the character walks or
+labours and recovers while they rest; constitution sets the rate. Each
+meal, drink or rest continues until that need is fully met, and a need
+starts to matter again above 0.3. Hunger and thirst
 rise over time, and the world feeds or waters a character once that need
 is pressing. Age increases while a character is alive, and constitution
 sets when that life ends. A character chooses idle, move, eat, rest,
@@ -203,7 +205,8 @@ drink, work, greet, comfort, keep, confide or bluff from those needs, curiosity,
 it is finished, it fails, or a need becomes urgent. A drink happens only while
 they are standing on water; until then a thirsty character walks toward
 the nearest water on a route shared by the map. A meal or a rest happens
-on land, and they leave toward the nearest land once they have drunk.
+on land, and they leave toward the nearest land once they have drunk,
+unless they are crossing the water on the way to someone or to labour.
 They walk around rock, and do not start either walk when there is no way through.
 A drink with no water to reach is recorded as failed, and a meal or rest
 already underway in the water ends as a failure. While every need is quiet and
@@ -220,8 +223,7 @@ on a pile, they can gather one unit when that visit ends. A pile that
 runs out returns to stock 3 on that tile after 90 seconds, and until
 then it is not a place to walk. Crafting at a camp turns one material
 into one food.
-Holding that food while hungry spends one and brings hunger down to the
-quiet line. A meal with no food is unchanged. A greedy character pays
+Holding that food while hungry spends one and satisfies hunger. A meal with no food is unchanged. A greedy character pays
 two goods for one food from someone they have already met. A generous
 character gives the goods away instead.
 Sociability is read by greet. Empathy is read by comfort, which starts
