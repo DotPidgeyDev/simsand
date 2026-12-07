@@ -223,6 +223,9 @@ curl 127.0.0.1:8767/metrics                      # Prometheus metrics: tick, liv
 curl 127.0.0.1:8767/entities                     # every entity's ID and position
 curl 127.0.0.1:8767/entities/character-0001      # one entity, including velocity, the tile under it, its profile and relationships
 curl 127.0.0.1:8767/entities/character-0001/history  # events that involved that character
+curl '127.0.0.1:8767/events?limit=50'            # world-wide log, newest first; pass next as before for the next page
+curl '127.0.0.1:8767/events?type=character.died&participant=character-0001'
+open http://127.0.0.1:8767/admin                 # page over that log (type and participant filters)
 ```
 
 ### Server configuration

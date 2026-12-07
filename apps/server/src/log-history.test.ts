@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { SimulationLogEvent } from '@simsand/shared';
 
-import { mergeHistory } from './log-history.js';
+import { mergeHistory, mergeLogPage } from './log-history.js';
 
 function event(eventId: string, tick: number, participant: string): SimulationLogEvent {
   return {
@@ -25,6 +25,20 @@ describe('mergeHistory', () => {
       'log-1',
       'log-2',
       'log-3',
+    ]);
+  });
+});
+
+describe('mergeLogPage', () => {
+  it('takes the newest of the saved and unsaved pages, once each', () => {
+    const retained = [event('log-3', 3, 'left'), event('log-2', 2, 'left'), event('log-1', 1, 'left')];
+    const live = [event('log-5', 5, 'left'), event('log-4', 4, 'left'), event('log-3', 3, 'left')];
+
+    expect(mergeLogPage(retained, live, 4).map((entry) => entry.eventId)).toEqual([
+      'log-5',
+      'log-4',
+      'log-3',
+      'log-2',
     ]);
   });
 });

@@ -48,6 +48,8 @@ The server distributes simulation updates but does not own or modify authoritati
 | `GET /entities/:id/history` | The retained log, merged with the worker's live window | Events whose participants include that character, or 404 |
 | `GET /entities/:id/chronicle` | Same history, scored for stream presentation | Chronicle entries that point at those events, or 404 |
 | `GET /chronicle` | The server's in-memory feed | The newest 50 feed-tier entries since the server started, oldest first |
+| `GET /events` | Retained page plus the worker's live page, merged by id | World-wide log newest first. Query: `before` (sequence), `limit` (1–500, default 50), `type` (comma-separated), `participant`. Response includes `next` (pass back as `before`) or null, and a `summary` when the chronicle scores the event |
+| `GET /admin` | Static HTML | Localhost log browser over `/events` |
 
 The worker sends `world.chronicle` with entries scored from log events written since its previous batch. The server forwards feed-tier entries to every browser and sends the current feed to a browser right after its first snapshot.
 

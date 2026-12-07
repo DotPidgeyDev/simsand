@@ -1,11 +1,17 @@
+import { readFileSync } from 'node:fs';
+
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
 
-import type { ChronicleEntry, EntityInspection, SimulationLogEvent, SimulationStatus, WorldSnapshot } from '@simsand/shared';
-import { chronicleFromEvents } from '@simsand/simulation';
+import { SIMULATION_LOG_TYPES, logSequence } from '@simsand/shared';
+import type { ChronicleEntry, EntityInspection, LogQuery, SimulationLogEvent, SimulationStatus, WorldSnapshot } from '@simsand/shared';
+import { chronicleEntryFromEvent, chronicleFromEvents } from '@simsand/simulation';
 
 import { assessHealth, renderMetrics } from './health.js';
 import type { ServerInfo } from './health.js';
+
+const adminLogPage = readFileSync(new URL('./admin-log.html', import.meta.url), 'utf8');
 
 export type { ServerInfo } from './health.js';
 
@@ -13,11 +19,37 @@ export interface InspectionSource {
   getStatus(): Promise<SimulationStatus>;
   inspectEntity(id: string): Promise<EntityInspection | undefined>;
   inspectHistory(id: string): Promise<SimulationLogEvent[] | undefined>;
+  // One world-wide page, newest first, over retained and live events.
+  inspectLog(query: LogQuery): Promise<SimulationLogEvent[]>;
   getSnapshot(): WorldSnapshot | undefined;
   // The world-wide feed since the server started, oldest first.
   getRecentChronicle(): ChronicleEntry[];
   getServerInfo(): ServerInfo;
 }
+
+export const LOG_PAGE_DEFAULT = 50;
+export const LOG_PAGE_MAX = 500;
+
+const logQuerySchema = z.strictObject({
+  before: z.coerce.number().int().min(1).optional(),
+  limit: z.coerce.number().int().min(1).max(LOG_PAGE_MAX).default(LOG_PAGE_DEFAULT),
+  // Comma-separated log types.
+  type: z.string().optional().transform((raw, context) => {
+    if (raw === undefined || raw.trim() === '') return undefined;
+
+    const types = raw.split(',').map((type) => type.trim());
+
+    for (const type of types) {
+      if (!(SIMULATION_LOG_TYPES as readonly string[]).includes(type)) {
+        context.addIssue({ code: 'custom', message: `Unknown log type: ${type}` });
+        return z.NEVER;
+      }
+    }
+
+    return types as LogQuery['types'];
+  }),
+  participant: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
+});
 
 function unavailable(error: unknown) {
   return {
@@ -92,6 +124,39 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
     const entries = source.getRecentChronicle();
 
     return { count: entries.length, entries };
+  });
+
+  // Localhost admin view over GET /events. Same origin, no auth yet.
+  app.get('/admin', async (_request, reply) => {
+    return reply.type('text/html; charset=utf-8').send(adminLogPage);
+  });
+
+  // The world-wide log, newest first. Pass `next` back as `before` for the
+  // following page; it is null on the last one.
+  app.get('/events', async (request, reply) => {
+    const parsed = logQuerySchema.safeParse(request.query);
+
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_query', message: z.prettifyError(parsed.error) });
+    }
+
+    const { type, ...rest } = parsed.data;
+    const query: LogQuery = { ...rest, ...(type ? { types: type } : {}) };
+    let events: SimulationLogEvent[];
+
+    try {
+      events = await source.inspectLog(query);
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    const last = events.at(-1);
+
+    return {
+      count: events.length,
+      next: events.length === query.limit && last ? logSequence(last.eventId) : null,
+      events: events.map((event) => ({ ...event, summary: chronicleEntryFromEvent(event)?.summary ?? null })),
+    };
   });
 
   app.get<{ Params: { id: string } }>('/entities/:id/history', async (request, reply) => {

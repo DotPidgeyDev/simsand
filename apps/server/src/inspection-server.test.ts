@@ -74,6 +74,7 @@ function source(overrides: Partial<InspectionSource> = {}): InspectionSource {
     getStatus: async () => status,
     inspectEntity: async (id) => (id === entity.id ? entity : undefined),
     inspectHistory: async (id) => (id === entity.id ? [] : undefined),
+    inspectLog: async () => [],
     getSnapshot: () => snapshot,
     getRecentChronicle: () => [],
     getServerInfo: () => ({
@@ -274,6 +275,71 @@ describe('inspection server', () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ count: 1, entries });
+  });
+
+  it('pages the world-wide log newest first and returns next for the following page', async () => {
+    const events = [
+      {
+        eventId: 'log-4',
+        type: 'action.ended' as const,
+        tick: 8,
+        elapsedSeconds: 0.8,
+        participants: ['character-0001'],
+        location: { x: 1.5, y: 2.5 },
+        payload: { action: 'work' as const, result: 'completed' as const, initiator: 'character-0001' },
+      },
+      {
+        eventId: 'log-3',
+        type: 'character.greeted' as const,
+        tick: 6,
+        elapsedSeconds: 0.6,
+        participants: ['character-0001', 'character-0002'],
+        location: { x: 1.5, y: 2.5 },
+        payload: { action: 'greet' as const, result: 'completed' as const, initiator: 'character-0001' },
+      },
+    ];
+    app = createInspectionServer(source({
+      inspectLog: async (query) => {
+        expect(query).toEqual({ limit: 2, types: ['character.greeted', 'action.ended'], participant: 'character-0001' });
+
+        return events;
+      },
+    }));
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/events?limit=2&type=character.greeted,action.ended&participant=character-0001',
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      count: 2,
+      next: 3,
+      events: [
+        { ...events[0], summary: null },
+        { ...events[1], summary: 'character-0001 met character-0002' },
+      ],
+    });
+  });
+
+  it('rejects an unknown log type on /events', async () => {
+    app = createInspectionServer(source());
+
+    const response = await app.inject({ method: 'GET', url: '/events?type=not.a.type' });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe('invalid_query');
+  });
+
+  it('serves the admin log browser', async () => {
+    app = createInspectionServer(source());
+
+    const response = await app.inject({ method: 'GET', url: '/admin' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.body).toContain('World log');
+    expect(response.body).toContain('/events?');
   });
 
   it('returns 404 for an unknown entity', async () => {

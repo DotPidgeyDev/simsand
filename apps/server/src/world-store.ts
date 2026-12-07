@@ -2,8 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN } from '@simsand/shared';
-import type { AccountStatus, CommandIssuer, CommandResult, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
 import type { UpgradeableWorld } from '@simsand/simulation';
@@ -129,6 +129,36 @@ export class WorldStore {
         ORDER BY e.tick, e.sequence
       `)
       .all(pairKey(a, b)) as { payload: string }[];
+
+    return rows.map((row) => parseStoredEvent(row.payload));
+  }
+
+  // The newest retained events that match, newest first.
+  eventsPage(query: LogQuery): SimulationLogEvent[] {
+    const conditions = ['e.sequence < ?'];
+    const params: Array<string | number> = [query.before ?? Number.MAX_SAFE_INTEGER];
+    let from = 'simulation_events e';
+
+    if (query.participant !== undefined) {
+      from += ' INNER JOIN simulation_event_participants p ON p.event_id = e.event_id';
+      conditions.push('p.participant_id = ?');
+      params.push(query.participant);
+    }
+
+    if (query.types && query.types.length > 0) {
+      conditions.push(`json_extract(e.payload, '$.type') IN (${query.types.map(() => '?').join(', ')})`);
+      params.push(...query.types);
+    }
+
+    const rows = this.db
+      .prepare(`
+        SELECT e.payload
+        FROM ${from}
+        WHERE ${conditions.join(' AND ')}
+        ORDER BY e.tick DESC, e.sequence DESC
+        LIMIT ?
+      `)
+      .all(...params, query.limit) as { payload: string }[];
 
     return rows.map((row) => parseStoredEvent(row.payload));
   }
@@ -701,7 +731,7 @@ export class WorldStore {
     const inserted = this.insertEventStatement!.run(
       event.eventId,
       event.tick,
-      eventSequence(event.eventId),
+      logSequence(event.eventId),
       JSON.stringify(event),
     );
 
@@ -750,12 +780,6 @@ export class WorldStore {
       )
     `).run(this.eventRetention);
   }
-}
-
-function eventSequence(eventId: string): number {
-  const match = /^log-(\d+)$/.exec(eventId);
-
-  return match ? Number(match[1]) : 0;
 }
 
 function assertPlatform(platform: PlatformId, platformUserId: string): void {

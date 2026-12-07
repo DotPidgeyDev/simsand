@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
 **Status:** Active — Milestone 10  
-**Version:** 1.20  
-**Last updated:** 2026-12-07
+**Version:** 1.21  
+**Last updated:** 2026-12-08
 
 ## Guiding approach
 
@@ -816,9 +816,9 @@ The goal is to make the simulation reliable to operate over extended periods, in
 
 ### Scope of this cycle
 
-The scope above is more than one cycle. This first cycle makes an unattended world keep running: a measured tick, scheduled backups, health and recovery, and a population that does not die out. The admin log browser, streamer panel refinements, stream presentation, deeper moderation, platform adapters, and deployment documentation wait for the next cycle. Milestone 10 stays active until those are done or deferred.
+The scope above is more than one cycle. The first cycle (done) made an unattended world keep running: a measured tick, scheduled backups, health and recovery, and a population that does not die out. This second cycle starts with the admin log browser. Streamer panel refinements, stream presentation, deeper moderation, platform adapters, and deployment documentation stay in this milestone and wait for later increments. Milestone 10 stays active until those are done or deferred.
 
-### Definition of done
+### Definition of done (first cycle)
 
 - [x] The tick is profiled at 1,000 characters, and the profile is recorded.
 - [x] A character holding an action that is not ending skips rescoring that tick.
@@ -831,7 +831,7 @@ The scope above is more than one cycle. This first cycle makes an unattended wor
 - [x] When the living population falls below a floor, a newcomer arrives. This is a recorded fact and survives a save.
 - [x] Regression for this cycle is in `packages/simulation/src/regression.test.ts`, the suite passes, and notes for the next cycle are written.
 
-### What this cycle built
+### What the first cycle built
 
 Performance. **Done.** Before, a 1,000-character tick on the generated map took about 6.2 ms, 93% of it in `updateActions`. Now it takes about 3.2 ms. A held meal, drink, rest, job, or social action other than `buy` is checked against a small state; neighbours, routes and scores are built only once that action ends. The pile route rebuilds when `world.nodes.generation` changes. Every snapshot of a world shares one frozen copy of its map. Each character's bias is hashed once. Seeded 300- and 1,000-character worlds end 5 simulated minutes with identical entities, piles and log to before. The profile and method are in `docs/architecture/simulation.md` §14.
 
@@ -842,6 +842,19 @@ Health and recovery. **Done.** `/health` on the inspection port reports the simu
 Repopulation. **Done.** While fewer than `SIMSAND_POPULATION_FLOOR` characters (20) are alive, one newcomer arrives at most every `SIMSAND_ARRIVAL_SECONDS` (60) simulated seconds. They take the next unused `character-NNNN` ID and start at age zero. Their profile and the land tile where they arrive are seeded from the world seed and that ID. Each arrival is a `character.arrived` lifecycle fact, which the chronicle scores as significant. Like the director, repopulation is off unless the runner is given settings, so test worlds keep their own rules. The dead stay in the world.
 
 Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains null. The database schema is still version 6. Notes for the next cycle are in `docs/roadmap/notes/10-second-cycle.md`.
+
+### Definition of done (second cycle, in progress)
+
+- [x] The retained log and the live window can be paged world-wide by sequence, type and participant.
+- [x] `GET /events` on the inspection port returns that page with a `next` cursor and a chronicle summary when one exists.
+- [x] `GET /admin` serves a localhost page that browses those events.
+- [ ] Streamer panel refinements from the milestone scope, or that scope is deferred.
+- [ ] Stream presentation, deeper moderation, platform adapters and deployment documentation are done or deferred.
+- [ ] Regression for this cycle is updated if behaviour must not regress, the suite passes, and notes for the next cycle are written.
+
+### What the second cycle has built so far
+
+Admin log browser. **Done.** `WorldStore.eventsPage` and `inspectLog` each return one page newest first. The server merges them in `mergeLogPage`. `GET /events` accepts `before`, `limit`, `type` and `participant`. `GET /admin` is a filterable table over that route. Save format and database schema are unchanged.
 
 ---
 

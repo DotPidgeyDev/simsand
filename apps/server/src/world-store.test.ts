@@ -512,6 +512,35 @@ describe('WorldStore', () => {
     expect(store.eventsForParticipant('left')).toEqual([entry]);
   });
 
+  it('pages the world-wide log newest first, by sequence, type and participant', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const greeted: SimulationLogEvent = {
+      eventId: 'log-2',
+      type: 'character.greeted',
+      tick: 2,
+      elapsedSeconds: 0.2,
+      participants: ['left', 'right'],
+      location: { x: 1, y: 1 },
+      payload: { action: 'greet', result: 'completed', initiator: 'left' },
+    };
+    const events = [
+      logEvent('log-1', 1, ['left']),
+      greeted,
+      logEvent('log-3', 3, ['right']),
+      logEvent('log-4', 4, ['left']),
+    ];
+
+    store.save({ ...world(4), log: events });
+
+    const ids = (page: SimulationLogEvent[]) => page.map((entry) => entry.eventId);
+
+    expect(ids(store.eventsPage({ limit: 2 }))).toEqual(['log-4', 'log-3']);
+    expect(ids(store.eventsPage({ limit: 2, before: 3 }))).toEqual(['log-2', 'log-1']);
+    expect(ids(store.eventsPage({ limit: 10, participant: 'right' }))).toEqual(['log-3', 'log-2']);
+    expect(ids(store.eventsPage({ limit: 10, types: ['character.greeted'] }))).toEqual(['log-2']);
+    expect(ids(store.eventsPage({ limit: 10, types: ['action.ended'], participant: 'left', before: 4 }))).toEqual(['log-1']);
+  });
+
   it('drops the oldest retained events past the retention limit', () => {
     const store = new WorldStore(new DatabaseSync(':memory:'), 2);
     const first = logEvent('log-1', 1, ['left']);

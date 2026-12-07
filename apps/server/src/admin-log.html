@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simsand log</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #121612;
+        --panel: #1b211c;
+        --line: #3a463c;
+        --text: #e8eee6;
+        --muted: #9aa894;
+        --accent: #c4b06a;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 20px;
+        align-items: end;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+      }
+
+      h1 {
+        margin: 0;
+        font: 600 18px/1.2 system-ui, sans-serif;
+        color: var(--accent);
+      }
+
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: end;
+      }
+
+      label {
+        display: grid;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      input, select, button {
+        font: inherit;
+        color: var(--text);
+        background: #0d100e;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+
+      button {
+        cursor: pointer;
+        background: #243028;
+      }
+
+      button:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+
+      #status {
+        color: var(--muted);
+        min-height: 1.2em;
+      }
+
+      #status.error { color: #e08a8a; }
+
+      main { padding: 12px 20px 32px; }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      th, td {
+        text-align: left;
+        vertical-align: top;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 12px;
+        position: sticky;
+        top: 0;
+        background: var(--bg);
+      }
+
+      td.type { white-space: nowrap; color: var(--accent); }
+      td.tick { white-space: nowrap; color: var(--muted); }
+      td.summary { max-width: 42rem; }
+      td.participants { color: var(--muted); }
+
+      #more {
+        margin-top: 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>World log</h1>
+      <form id="filters">
+        <label>
+          Type
+          <select id="type" name="type">
+            <option value="">Any</option>
+          </select>
+        </label>
+        <label>
+          Participant
+          <input id="participant" name="participant" placeholder="character-0001" autocomplete="off" />
+        </label>
+        <button type="submit">Load</button>
+      </form>
+      <p id="status" role="status"></p>
+    </header>
+    <main>
+      <table>
+        <thead>
+          <tr>
+            <th>Tick</th>
+            <th>Type</th>
+            <th>Summary</th>
+            <th>Participants</th>
+            <th>Id</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <button id="more" type="button" hidden>Load older</button>
+    </main>
+    <script type="module">
+      const TYPES = [
+        'action.ended', 'character.greeted', 'character.comforted', 'character.kept',
+        'character.confided', 'character.bluffed', 'item.transferred', 'item.traded',
+        'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
+        'character.died', 'quest.started', 'quest.completed', 'quest.abandoned',
+        'character.encountered', 'character.arrived',
+      ];
+
+      const typeSelect = document.querySelector('#type');
+      const participantInput = document.querySelector('#participant');
+      const rows = document.querySelector('#rows');
+      const more = document.querySelector('#more');
+      const status = document.querySelector('#status');
+      const filters = document.querySelector('#filters');
+
+      let next = null;
+
+      for (const type of TYPES) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        typeSelect.append(option);
+      }
+
+      function query(before) {
+        const params = new URLSearchParams({ limit: '50' });
+        if (typeSelect.value) params.set('type', typeSelect.value);
+        if (participantInput.value.trim()) params.set('participant', participantInput.value.trim());
+        if (before != null) params.set('before', String(before));
+        return params;
+      }
+
+      function row(event) {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="tick">${event.tick}</td>
+          <td class="type">${event.type}</td>
+          <td class="summary"></td>
+          <td class="participants"></td>
+          <td>${event.eventId}</td>
+        `;
+        tr.querySelector('.summary').textContent = event.summary ?? '—';
+        tr.querySelector('.participants').textContent = event.participants.join(', ');
+        return tr;
+      }
+
+      async function load({ reset }) {
+        status.textContent = 'Loading…';
+        status.classList.remove('error');
+        more.disabled = true;
+
+        try {
+          const response = await fetch(`/events?${query(reset ? undefined : next)}`);
+          const body = await response.json();
+
+          if (!response.ok) {
+            throw new Error(body.message ?? body.error ?? response.statusText);
+          }
+
+          if (reset) rows.replaceChildren();
+          for (const event of body.events) rows.append(row(event));
+
+          next = body.next;
+          more.hidden = next == null;
+          status.textContent = body.count === 0 && reset
+            ? 'No events match.'
+            : `${rows.children.length} shown`;
+        } catch (error) {
+          status.textContent = error instanceof Error ? error.message : String(error);
+          status.classList.add('error');
+        } finally {
+          more.disabled = false;
+        }
+      }
+
+      filters.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void load({ reset: true });
+      });
+
+      more.addEventListener('click', () => {
+        void load({ reset: false });
+      });
+
+      void load({ reset: true });
+    </script>
+  </body>
+</html>

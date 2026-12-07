@@ -3,6 +3,7 @@ import { Worker } from 'node:worker_threads';
 import type {
   CommandResult,
   EntityInspection,
+  LogQuery,
   PersistedWorld,
   SimulationLogEvent,
   SimulationStatus,
@@ -91,6 +92,11 @@ export class SimulationWorker {
 
       if (message.type === 'world.inspected.history') {
         this.resolveReply(`history:${message.data.requestId}`, message.data.events);
+        return;
+      }
+
+      if (message.type === 'world.inspected.log') {
+        this.resolveReply(`log:${message.data.requestId}`, message.data.events);
         return;
       }
 
@@ -186,6 +192,17 @@ export class SimulationWorker {
     );
 
     return events ?? undefined;
+  }
+
+  inspectLog(query: LogQuery, timeoutMs = 2000): Promise<SimulationLogEvent[]> {
+    const requestId = this.nextRequestId++;
+
+    return this.request<SimulationLogEvent[]>(
+      `log:${requestId}`,
+      { type: 'world.inspect.log.request', data: { requestId, query } },
+      timeoutMs,
+      'a page of the log',
+    );
   }
 
   executeCommand(command: SimulationCommand, timeoutMs = 2000): Promise<CommandResult> {

@@ -1,12 +1,13 @@
 # Milestone 10 notes, for the second cycle
 
 **Written:** 2026-12-07, closing the first Milestone 10 cycle  
-**Use when:** starting admin, presentation, moderation, platform and
+**Updated:** 2026-12-08, after the admin log browser  
+**Use when:** continuing presentation, moderation, platform and
 deployment work in Milestone 10
 
 `10-from-09.md` still holds for everything this cycle did not touch.
 
-## What the first cycle left in place
+## What is already in place
 
 - **Tick.** About 3.2 ms at 1,000 characters, down from about 6.2 ms.
   A held action other than move, idle and buy is checked against
@@ -28,8 +29,12 @@ deployment work in Milestone 10
 - **Repopulation.** `population/population.ts`, on by default in the
   server and off in a bare runner. Newcomers are `character.arrived`
   lifecycle facts.
+- **World-wide log.** `GET /events` pages retained plus live events
+  newest first (`before`, `limit`, `type`, `participant`). `GET /admin`
+  is the localhost browser. `logSequence` lives in `@simsand/shared`.
+  Per-character history is unchanged.
 
-## What the second cycle will find in the way
+## What the rest of this cycle will find in the way
 
 1. **The dead accumulate.** Nothing removes a body. At a floor of 20 and
    an average life of about 33 hours, a world gains roughly 15 bodies a
@@ -39,21 +44,21 @@ deployment work in Milestone 10
    decide what happens to what they hold, which `taking from a body`
    (deferred to the milestones Milestone 11 plans) also needs. Measure
    before then. At 1,000 characters it is not yet a cost.
-2. **Admin log browser.** Arrivals, deaths and quest facts all share the
-   participant index, so a per-character history already shows them.
-   A world-wide browser needs paging over `simulation_events`.
-3. **Deployment.** Exposing `/health` and `/metrics` to a scraper or
+2. **Deployment.** Exposing `/health` and `/metrics` to a scraper or
    load balancer means binding the inspection port elsewhere or adding a
    proxy, and the inspection API has no authentication. A process
    manager (systemd or similar) has to restart the server process
-   itself. Backups should be copied off the machine.
-4. **Stream presentation.** Arrivals are significant, so they pulse a
+   itself. Backups should be copied off the machine. `/admin` is the
+   same unauthenticated localhost surface.
+3. **Stream presentation.** Arrivals are significant, so they pulse a
    ring and do not take the camera. A world refilling after many deaths
    produces one a minute. Check that the feed does not fill with them.
-5. **Director controls and the floor.** The floor and arrival interval
+4. **Director controls and the floor.** The floor and arrival interval
    are startup settings. If a streamer should change them, that goes
    through the command path, like the director thresholds in the
    original scope.
+5. **Streamer panel.** Still on the captured page, with no bounty-tile
+   marks, no cooldown readout, and only the Vite proxy for commands.
 
 ## Persistence, inspection and test constraints
 
@@ -66,7 +71,10 @@ deployment work in Milestone 10
   update it when that type grows.
 - `SimulationWorker` takes a `workerUrl`, which lets a test use a
   fixture worker. Use that rather than adding fault injection to the
-  real worker.
+  real worker. Log inspection uses `world.inspect.log.request`.
 - The headless end-to-end test now runs with a 1.5-second backup
   interval and spawns two servers. Its `waitForOutput` takes a starting
   offset, so a line printed earlier is not matched again.
+- `mergeLogPage` assumes each side returns its own newest `limit`
+  matches for the same query; do not page one side with a different
+  filter than the other.

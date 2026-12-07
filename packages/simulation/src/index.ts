@@ -49,6 +49,7 @@ export type {
 } from './core/loop.js';
 
 export { inspectCharacter, inspectCharacterHistory, inspectCharacterChronicle } from './inspection/inspect-character.js';
+export { inspectLog } from './inspection/inspect-log.js';
 export { chronicleEntryFromEvent, chronicleFromEvents, chronicleSince } from './storytelling/chronicle.js';
 export { acknowledgePendingLog } from './history/records.js';
 

@@ -19,6 +19,7 @@ import {
   getSimulationLoopTiming,
   inspectCharacter,
   inspectCharacterHistory,
+  inspectLog,
   applyTuning,
   chronicleSince,
   readDirectorSettings,
@@ -243,6 +244,22 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
             requestId: message.data.requestId,
             entityId: message.data.entityId,
             events: inspectCharacterHistory(loop.runner.world, message.data.entityId) ?? null,
+          },
+        });
+
+        break;
+      }
+
+      case 'world.inspect.log.request': {
+        if (!loop) {
+          throw new Error('Simulation has not started');
+        }
+
+        send({
+          type: 'world.inspected.log',
+          data: {
+            requestId: message.data.requestId,
+            events: inspectLog(loop.runner.world, message.data.query),
           },
         });
 

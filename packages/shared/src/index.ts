@@ -331,6 +331,21 @@ export type LifecycleLogEvent = {
 // follows the type.
 export type SimulationLogEvent = ActionLogEvent | InterventionLogEvent | LifecycleLogEvent;
 
+// One page of the world-wide log, newest first. `before` is an event
+// sequence, the N in `log-N`; the page holds only events older than it.
+export interface LogQuery {
+  before?: number;
+  limit: number;
+  types?: SimulationLogType[];
+  participant?: string;
+}
+
+export function logSequence(eventId: string): number {
+  const match = /^log-(\d+)$/.exec(eventId);
+
+  return match ? Number(match[1]) : 0;
+}
+
 export function isInterventionLogEvent(event: SimulationLogEvent): event is InterventionLogEvent {
   return (INTERVENTION_LOG_TYPES as readonly string[]).includes(event.type);
 }
@@ -679,7 +694,8 @@ export type ServerToWorkerMessage =
   | { type: 'world.command'; data: SimulationCommand }
   | { type: 'world.status.request'; data: { requestId: number } }
   | { type: 'world.inspect.request'; data: { requestId: number; entityId: string } }
-  | { type: 'world.inspect.history.request'; data: { requestId: number; entityId: string } };
+  | { type: 'world.inspect.history.request'; data: { requestId: number; entityId: string } }
+  | { type: 'world.inspect.log.request'; data: { requestId: number; query: LogQuery } };
 
 export type WorkerToServerMessage =
   | {
@@ -728,6 +744,12 @@ export type WorkerToServerMessage =
   | {
       type: 'world.inspected.history';
       data: { requestId: number; entityId: string; events: SimulationLogEvent[] | null };
+    }
+  | {
+      // The live log's page for a world-wide query. Events the store
+      // already holds may also be here; the server merges by id.
+      type: 'world.inspected.log';
+      data: { requestId: number; events: SimulationLogEvent[] };
     }
   | {
       type: 'world.error';

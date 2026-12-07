@@ -10,7 +10,7 @@ import { createCommandServer } from './command-server.js';
 import { viewerFeedback } from './platform/feedback.js';
 import { processChatMessage } from './platform/process-chat.js';
 import { TwitchIrcAdapter } from './twitch/adapter.js';
-import { mergeHistory } from './log-history.js';
+import { mergeHistory, mergeLogPage } from './log-history.js';
 import { createInspectionServer } from './inspection-server.js';
 import type { ServerInfo } from './inspection-server.js';
 import { log } from './logger.js';
@@ -173,6 +173,11 @@ const inspectionServer = createInspectionServer({
     if (!live) return undefined;
 
     return mergeHistory(store.eventsForParticipant(id), live);
+  },
+  inspectLog: async (query) => {
+    const live = await simulation.inspectLog(query);
+
+    return mergeLogPage(store.eventsPage(query), live, query.limit);
   },
   getSnapshot: () => browserServer.getLatestSnapshot(),
   getRecentChronicle: () => chronicleFeed.recent(),
