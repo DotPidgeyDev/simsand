@@ -5,7 +5,7 @@ import type { ActionId, CharacterProfile, InventoryRecord, MemoryRecord, Persist
 
 import { generateCharacterProfile, professionFor, readCharacterProfile, spriteIdFor, startingAgeSeconds } from '../characters/profile.js';
 import { Action } from '../components/action.js';
-import { emptyCooldowns, readActionOutcome } from '../systems/actions.js';
+import { emptyCooldowns, readActionOutcome, readCooldowns } from '../systems/actions.js';
 import { Condition } from '../components/condition.js';
 import { FATIGUE_REST_AT, HUNGER_EAT_AT, THIRST_DRINK_AT } from '../systems/needs.js';
 import type { SimulationClock } from './clock.js';
@@ -43,15 +43,24 @@ import { pairKey } from '../social/relationships.js';
 // Version 21 predates buy.
 // Version 22 predates a depleted pile's return.
 // Version 23 predates viewer ownership. Version 24 predates the world director.
-// Version 25 predates professions.
+// Version 25 predates professions. Version 26 predates bring, practice and quests.
 type PersistedEntityV2 = Omit<
   PersistedEntity,
   keyof CharacterProfile | 'resting' | 'eating' | 'drinking' | 'ageSeconds' | 'action' | 'actionSeconds' | 'cooldowns' | 'outcome'
 >;
 
-export type PersistedWorldV25 = Omit<PersistedWorld, 'version' | 'entities'> & {
+type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
+  cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
+};
+
+export type PersistedWorldV26 = Omit<PersistedWorld, 'version' | 'entities' | 'quests' | 'questCooldowns'> & {
+  version: 26;
+  entities: PersistedEntityV26[];
+};
+
+export type PersistedWorldV25 = Omit<PersistedWorldV26, 'version' | 'entities'> & {
   version: 25;
-  entities: Array<Omit<PersistedEntity, 'profession'>>;
+  entities: Array<Omit<PersistedEntityV26, 'profession'>>;
 };
 
 export type PersistedWorldV24 = Omit<PersistedWorldV25, 'version' | 'director'> & {
@@ -204,6 +213,7 @@ export type UpgradeableWorld =
   | PersistedWorldV23
   | PersistedWorldV24
   | PersistedWorldV25
+  | PersistedWorldV26
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -225,6 +235,7 @@ export function capturePersistedWorld(
       color: Appearance.color[eid],
       sprite: Appearance.sprite[eid],
       profession: Profession.id[eid],
+      practice: Profession.practice[eid],
       resting: Condition.resting[eid] === 1,
       eating: Condition.eating[eid] === 1,
       drinking: Condition.drinking[eid] === 1,
@@ -232,24 +243,7 @@ export function capturePersistedWorld(
       ageSeconds: Lifecycle.ageSeconds[eid],
       action: ACTION_IDS[Action.kind[eid]] ?? 'move',
       actionSeconds: Action.elapsed[eid],
-      cooldowns: {
-        idle: Action.cooldown.idle[eid],
-        move: Action.cooldown.move[eid],
-        eat: Action.cooldown.eat[eid],
-        rest: Action.cooldown.rest[eid],
-        drink: Action.cooldown.drink[eid],
-        work: Action.cooldown.work[eid],
-        greet: Action.cooldown.greet[eid],
-        comfort: Action.cooldown.comfort[eid],
-        keep: Action.cooldown.keep[eid],
-        confide: Action.cooldown.confide[eid],
-        bluff: Action.cooldown.bluff[eid],
-        give: Action.cooldown.give[eid],
-        gather: Action.cooldown.gather[eid],
-        craft: Action.cooldown.craft[eid],
-        dine: Action.cooldown.dine[eid],
-        buy: Action.cooldown.buy[eid],
-      },
+      cooldowns: readCooldowns(eid),
       outcome: readActionOutcome(eid),
       actionTarget: Action.target[eid] ?? '',
       viewerId: world.viewerByCharacter.get(Identity.id[eid]) ?? null,
@@ -283,6 +277,8 @@ export function capturePersistedWorld(
       hungrySince: [...world.director.hungrySince].map(([characterId, since]) => ({ characterId, since })),
       cursedHoldings: [...world.director.cursedHoldings].map(([characterId, total]) => ({ characterId, total })),
     },
+    quests: [...world.quests.values()].map((quest) => ({ ...quest })),
+    questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
   };
 }
 
@@ -603,13 +599,27 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 25) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 26,
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        profession: professionFor(persisted.seed, entity.id),
+      })),
+    });
+  }
+
+  if (persisted.version === 26) {
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
       entities: persisted.entities.map((entity) => ({
         ...entity,
-        profession: professionFor(persisted.seed, entity.id),
+        practice: 0,
+        cooldowns: { ...entity.cooldowns, bring: 0 },
       })),
+      quests: [],
+      questCooldowns: [],
     };
   }
 
@@ -688,6 +698,8 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
     hungrySince: new Map(persisted.director.hungrySince.map((entry) => [entry.characterId, entry.since])),
     cursedHoldings: new Map(persisted.director.cursedHoldings.map((entry) => [entry.characterId, entry.total])),
   };
+  world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
+  world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
   rebuildHistoryIndexes(world);
 
   return { world, clock };

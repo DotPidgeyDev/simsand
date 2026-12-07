@@ -37,6 +37,9 @@ describe('inspectCharacter', () => {
       color: 0x123456,
       sprite: 'scout',
       profession: professionFor(0, 'swimmer'),
+      practice: 0,
+      skilled: false,
+      quest: null,
       ...generateCharacterProfile(0, 'swimmer'),
       resting: false,
       eating: false,
@@ -113,6 +116,7 @@ describe('inspectCharacter', () => {
       craft: false,
       dine: false,
       buy: false,
+      bring: false,
     });
   });
 

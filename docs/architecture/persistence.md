@@ -234,7 +234,9 @@ model incrementally as simulation systems become real.
     how much each character held when last cursed for hoarding. An older
     save starts with an empty director. Version 26 gains `profession` on
     each character, seeded from the world seed and the character's ID.
-    The next save writes version 26.
+    Version 27 gains `practice` of zero and a bring cooldown of zero on
+    each character, and empty `quests` and `questCooldowns`. The next
+    save writes version 27.
     The map and the profile are stored rather than regenerated, so a
     later change to either generator cannot reshuffle an existing world.
 -   **Capture:** the server sends `world.persist.request`; the worker

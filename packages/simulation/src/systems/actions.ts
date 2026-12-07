@@ -19,8 +19,10 @@ import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { recordActionEnding } from '../log/events.js';
 import { adjacentLivingId, buildOccupancy, distressOf, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor } from '../social/presence.js';
 import { companionRoute } from '../social/companion.js';
-import type { CompanionRoute } from '../social/companion.js';
+import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { knownNeighborId } from '../social/relationships.js';
+import { questRoute } from '../quests/quests.js';
+import type { TerrainRoute } from '../core/map.js';
 import { steerAlong, steerToward } from './movement.js';
 import { createRandom } from '../core/random.js';
 import {
@@ -48,7 +50,7 @@ export const ACTION_COOLDOWN_SECONDS = 20;
 // Everything done with someone beside them. Finishing any of these sets
 // all of them aside for a while, so two people who know each other do not
 // cycle through greet, confide, bluff and keep and go back to their day.
-export const SOCIAL_ACTIONS: readonly ActionId[] = ['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy'];
+export const SOCIAL_ACTIONS: readonly ActionId[] = ['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy', 'bring'];
 export const SOCIAL_COOLDOWN_SECONDS = 30;
 
 // Small enough that a pressing need still wins, large enough to break a tie
@@ -60,9 +62,11 @@ const ACTION_BIAS_SALT = 0x27d4eb2f;
 // Jobs that share a score. When more than one can start, the earlier one
 // runs, whatever the bias. The group still competes with other actions
 // at the score and bias of the job it picked. Work, gather and craft also
-// share a score; a profession orders those.
+// share a score; a profession orders those. Food in hand for someone hungry
+// is preferred to comforting them.
 export const ACTION_PREFERENCES: readonly (readonly ActionId[])[] = [
   ['dine', 'eat'],
+  ['bring', 'comfort'],
 ];
 
 // The order in which each profession takes up labour. A worker stays at a
@@ -113,6 +117,7 @@ interface NeedState {
   loyalty: number;
   honesty: number;
   greed: number;
+  ambition: number;
   alive: boolean;
   onWater: boolean;
   onCamp: boolean;
@@ -123,6 +128,11 @@ interface NeedState {
   canReachNode: boolean;
   // Someone they have met, alive and elsewhere, with a route to them.
   canReachCompanion: boolean;
+  // Someone they have met who wants food, beside them or elsewhere with a route.
+  hasRecipientNeighbor: boolean;
+  canReachRecipient: boolean;
+  // A journey under way, with a route to its camp.
+  canReachQuest: boolean;
   hasNeighbor: boolean;
   hasKnownNeighbor: boolean;
   // True when they are holding something they can hand over.
@@ -169,10 +179,18 @@ function comfortable(state: NeedState): boolean {
 function stands(state: NeedState): boolean {
   if (state.onWater) return !state.canReachLand && state.thirst <= THIRST_RESUME_AT;
   if (state.thirst > THIRST_RESUME_AT && state.canReachWater) return false;
+  if (journeying(state)) return false;
+  if (seeksRecipient(state)) return false;
   if (labourTarget(state) !== undefined) return false;
   if (seeksCompanion(state)) return false;
 
   return true;
+}
+
+// Ambition already chose to set out. While their needs are quiet they walk
+// on, and do not settle into labour or company along the way.
+function journeying(state: NeedState): boolean {
+  return comfortable(state) && state.canReachQuest;
 }
 
 // A walk is decided with the seeded bias, the same way the choice on arrival
@@ -215,13 +233,15 @@ function labourPlan(state: NeedState): LabourPlan | undefined {
 // Only the planned job can start, so a gatherer passing a camp keeps
 // walking to the pile.
 function plannedHere(state: NeedState, job: ActionId): boolean {
+  if (journeying(state)) return false;
+
   const plan = labourPlan(state);
 
   return plan !== undefined && plan.here && plan.job === job;
 }
 
 function labouringHere(state: NeedState): boolean {
-  if (!comfortable(state)) return false;
+  if (!comfortable(state) || journeying(state)) return false;
 
   const plan = labourPlan(state);
 
@@ -231,13 +251,33 @@ function labouringHere(state: NeedState): boolean {
 // Beside someone they know, with company preferred to wandering. The walk
 // that brought them here ends.
 function keepingHere(state: NeedState): boolean {
-  return comfortable(state) && state.hasKnownNeighbor && outranksWander(state, 'keep', state.loyalty);
+  return comfortable(state) && !journeying(state) && state.hasKnownNeighbor && outranksWander(state, 'keep', state.loyalty);
+}
+
+// Beside someone they know who wants food, with food in hand and bringing it
+// preferred to wandering. The walk that brought them here ends.
+function bringingHere(state: NeedState): boolean {
+  return comfortable(state) && state.heldFood >= 1 && state.hasRecipientNeighbor
+    && outranksWander(state, 'bring', state.empathy);
+}
+
+// Food in hand, nobody beside them who wants it, and someone they know
+// elsewhere who does. Labour that scores at least as high takes the walk.
+function seeksRecipient(state: NeedState): boolean {
+  if (!comfortable(state) || state.heldFood < 1 || state.hasRecipientNeighbor || !state.canReachRecipient) return false;
+  if (!outranksWander(state, 'bring', state.empathy)) return false;
+
+  if (labourTarget(state) === undefined) return true;
+
+  return biasedScore(state, 'bring', state.empathy) > biasedScore(state, labourPlan(state)!.job, labourPreference(state));
 }
 
 // Nobody they know is beside them, and company outranks wandering. Labour
-// that scores at least as high takes the walk instead.
+// that scores at least as high takes the walk instead, and a journey or food
+// to bring comes first.
 function seeksCompanion(state: NeedState): boolean {
   if (!comfortable(state) || state.hasKnownNeighbor || !state.canReachCompanion) return false;
+  if (journeying(state) || seeksRecipient(state)) return false;
   if (!outranksWander(state, 'keep', state.loyalty)) return false;
 
   if (labourTarget(state) === undefined) return true;
@@ -247,7 +287,7 @@ function seeksCompanion(state: NeedState): boolean {
 
 // Where the planned job happens, when it is elsewhere and outranks wandering.
 function labourTarget(state: NeedState): 'camp' | 'node' | undefined {
-  if (!comfortable(state)) return undefined;
+  if (!comfortable(state) || journeying(state)) return undefined;
 
   const plan = labourPlan(state);
 
@@ -279,7 +319,7 @@ interface ActionDefinition {
 }
 
 // Order is the tie break between different jobs: eat, then dine, then drink,
-// then rest, then work, then gather, then craft, then comfort, then keep,
+// then rest, then work, then gather, then craft, then bring, then comfort, then keep,
 // then confide, then bluff, then greet, then give, then buy, then move, then
 // idle. Jobs that share a score follow ACTION_PREFERENCES instead.
 export const actionDefinitions: readonly ActionDefinition[] = [
@@ -388,6 +428,21 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     losesTarget: false,
   },
   {
+    id: 'bring',
+    // Same preference as comfort. One food for someone they know who wants it.
+    score: (state) => state.empathy * comfort(state),
+    requiresLife: true,
+    ready: (state) => comfortable(state) && state.heldFood >= 1 && state.hasRecipientNeighbor,
+    holds: (state) => state.targetAdjacent && state.heldFood >= 1,
+    sustain: () => false,
+    urgent: () => false,
+    resting: false,
+    eating: false,
+    drinking: false,
+    working: false,
+    losesTarget: true,
+  },
+  {
     id: 'comfort',
     score: (state) => state.empathy * comfort(state),
     requiresLife: true,
@@ -408,7 +463,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     score: (state) => state.loyalty * comfort(state),
     requiresLife: true,
     // Only someone they have already met. The first meeting is still a greeting.
-    ready: (state) => comfortable(state) && state.hasKnownNeighbor,
+    ready: (state) => comfortable(state) && !journeying(state) && state.hasKnownNeighbor,
     holds: (state) => state.targetAdjacent,
     sustain: (state) => comfortable(state) && state.targetAdjacent,
     urgent: () => false,
@@ -496,8 +551,8 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     requiresLife: true,
     // In the water with a thirst to deal with, walking would carry them off
     // the only place they can drink.
-    ready: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state),
-    holds: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state),
+    ready: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state),
+    holds: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state),
     sustain: () => false,
     urgent: () => false,
     resting: false,
@@ -543,6 +598,7 @@ function needState(input: {
   loyalty?: number;
   honesty?: number;
   greed?: number;
+  ambition?: number;
   alive?: boolean;
   onWater?: boolean;
   onCamp?: boolean;
@@ -551,6 +607,9 @@ function needState(input: {
   canReachCamp?: boolean;
   canReachNode?: boolean;
   canReachCompanion?: boolean;
+  hasRecipientNeighbor?: boolean;
+  canReachRecipient?: boolean;
+  canReachQuest?: boolean;
   hasNeighbor?: boolean;
   hasKnownNeighbor?: boolean;
   canGive?: boolean;
@@ -576,6 +635,7 @@ function needState(input: {
     loyalty: Math.min(1, Math.max(0, input.loyalty ?? 0)),
     honesty: Math.min(1, Math.max(0, input.honesty ?? 0)),
     greed: Math.min(1, Math.max(0, input.greed ?? 0)),
+    ambition: Math.min(1, Math.max(0, input.ambition ?? 0)),
     alive: input.alive ?? true,
     onWater: input.onWater ?? false,
     onCamp: input.onCamp ?? false,
@@ -584,6 +644,9 @@ function needState(input: {
     canReachCamp: input.canReachCamp ?? false,
     canReachNode: input.canReachNode ?? false,
     canReachCompanion: input.canReachCompanion ?? false,
+    hasRecipientNeighbor: input.hasRecipientNeighbor ?? false,
+    canReachRecipient: input.canReachRecipient ?? false,
+    canReachQuest: input.canReachQuest ?? false,
     hasNeighbor: input.hasNeighbor ?? false,
     hasKnownNeighbor: input.hasKnownNeighbor ?? false,
     canGive: input.canGive ?? false,
@@ -682,6 +745,7 @@ export function actionAvailability(input: {
   loyalty?: number;
   honesty?: number;
   greed?: number;
+  ambition?: number;
   onWater?: boolean;
   onCamp?: boolean;
   canReachWater?: boolean;
@@ -689,6 +753,9 @@ export function actionAvailability(input: {
   canReachCamp?: boolean;
   canReachNode?: boolean;
   canReachCompanion?: boolean;
+  hasRecipientNeighbor?: boolean;
+  canReachRecipient?: boolean;
+  canReachQuest?: boolean;
   hasNeighbor?: boolean;
   hasKnownNeighbor?: boolean;
   canGive?: boolean;
@@ -831,25 +898,14 @@ function continueAction(action: ActionId, elapsed: number, state: NeedState): bo
   return definitionFor(action).sustain(state);
 }
 
-function readCooldowns(eid: number): ActionCooldowns {
-  return {
-    idle: Action.cooldown.idle[eid],
-    move: Action.cooldown.move[eid],
-    eat: Action.cooldown.eat[eid],
-    rest: Action.cooldown.rest[eid],
-    drink: Action.cooldown.drink[eid],
-    work: Action.cooldown.work[eid],
-    greet: Action.cooldown.greet[eid],
-    comfort: Action.cooldown.comfort[eid],
-    keep: Action.cooldown.keep[eid],
-    confide: Action.cooldown.confide[eid],
-    bluff: Action.cooldown.bluff[eid],
-    give: Action.cooldown.give[eid],
-    gather: Action.cooldown.gather[eid],
-    craft: Action.cooldown.craft[eid],
-    dine: Action.cooldown.dine[eid],
-    buy: Action.cooldown.buy[eid],
-  };
+export function readCooldowns(eid: number): ActionCooldowns {
+  const cooldowns = emptyCooldowns();
+
+  for (const id of ACTION_IDS) {
+    cooldowns[id] = Action.cooldown[id][eid];
+  }
+
+  return cooldowns;
 }
 
 function writeCooldowns(eid: number, cooldowns: ActionCooldowns): void {
@@ -916,6 +972,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const nearby = livingNeighbors(world, eid, occupancy);
     const neighborId = adjacentLivingId(nearby);
     const knownId = knownNeighborId(world, Identity.id[eid], nearby);
+    const recipientId = knownRecipientId(world, Identity.id[eid], nearby);
     const distressed = mostDistressedNeighbor(nearby);
     const targetId = Action.target[eid];
     const onWater = standingOnWater(world, Position.x[eid], Position.y[eid]);
@@ -936,6 +993,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       loyalty: Personality.loyalty[eid],
       honesty: Personality.honesty[eid],
       greed: Personality.greed[eid],
+      ambition: Personality.ambition[eid],
       alive: true,
       onWater,
       onCamp,
@@ -943,6 +1001,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       canReachLand: landRoute !== undefined && landRoute.distance > 0,
       canReachCamp: campRoute !== undefined && campRoute.distance > 0,
       canReachNode: nodeRoute !== undefined && nodeRoute.distance > 0,
+      hasRecipientNeighbor: recipientId !== undefined,
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
       canGive: heldQuantity(world, Identity.id[eid], CAMP_YIELD) >= 1,
@@ -958,18 +1017,29 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       profession: Profession.id[eid],
     });
     // Searched only when it could set the walk, so a crowd of the restless
-    // or the busy builds no routes.
-    const companion = seeksCompanion({ ...state, canReachCompanion: true })
-      ? companionRoute(world, eid, Identity.id[eid])
+    // or the busy builds no routes. The journey comes first because it
+    // decides whether the other walks are wanted.
+    const walks: Walks = {
+      quest: world.quests.has(Identity.id[eid]) ? questRoute(world, eid, Identity.id[eid]) : undefined,
+      recipient: undefined,
+      companion: undefined,
+    };
+    state.canReachQuest = walks.quest !== undefined;
+    walks.recipient = seeksRecipient({ ...state, canReachRecipient: true })
+      ? recipientRoute(world, eid, Identity.id[eid])?.route
       : undefined;
-    state.canReachCompanion = companion !== undefined;
+    state.canReachRecipient = walks.recipient !== undefined;
+    walks.companion = seeksCompanion({ ...state, canReachCompanion: true })
+      ? companionRoute(world, eid, Identity.id[eid])?.route
+      : undefined;
+    state.canReachCompanion = walks.companion !== undefined;
     const utilities = biasedUtilities(actionUtilities(state), bias);
     const current = ACTION_IDS[Action.kind[eid]] ?? 'move';
 
     if (Action.elapsed[eid] > 0 && continueAction(current, Action.elapsed[eid], state)) {
       Action.elapsed[eid] += deltaSeconds;
       applyAction(eid, current);
-      directMove(world, eid, current, state, companion);
+      directMove(world, eid, current, state, walks);
       continue;
     }
 
@@ -991,36 +1061,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
 
     const cooldowns = readCooldowns(eid);
     const available = actionAvailability({
-      alive: state.alive,
-      hunger: state.hunger,
-      thirst: state.thirst,
-      fatigue: state.fatigue,
-      curiosity: state.curiosity,
-      industriousness: state.industriousness,
-      sociability: state.sociability,
-      empathy: state.empathy,
-      loyalty: state.loyalty,
-      honesty: state.honesty,
-      greed: state.greed,
-      onWater: state.onWater,
-      canReachWater: state.canReachWater,
-      canReachLand: state.canReachLand,
-      onCamp: state.onCamp,
-      canReachCamp: state.canReachCamp,
-      canReachNode: state.canReachNode,
-      canReachCompanion: state.canReachCompanion,
-      hasNeighbor: state.hasNeighbor,
-      hasKnownNeighbor: state.hasKnownNeighbor,
-      canGive: state.canGive,
-      canPay: state.canPay,
-      neighborFood: state.neighborFood,
-      heldMaterial: state.heldMaterial,
-      heldFood: state.heldFood,
-      nodeStock: state.nodeStock,
-      targetAdjacent: state.targetAdjacent,
-      neighborDistress: state.neighborDistress,
-      targetDistress: state.targetDistress,
-      bias,
+      ...state,
       profession: Profession.id[eid],
       cooldowns,
     });
@@ -1033,10 +1074,18 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const next = chooseAction(utilities, available);
     Action.kind[eid] = ACTION_IDS.indexOf(next);
     Action.elapsed[eid] = deltaSeconds;
-    Action.target[eid] = socialTarget(next, neighborId, distressed?.id, knownId);
+    Action.target[eid] = socialTarget(next, neighborId, distressed?.id, knownId, recipientId);
     applyAction(eid, next);
-    directMove(world, eid, next, state, companion);
+    directMove(world, eid, next, state, walks);
   }
+}
+
+// Next steps for the walks that could steer this tick. Missing when that
+// walk is not wanted or has no way through.
+interface Walks {
+  quest: TerrainRoute | undefined;
+  recipient: TerrainRoute | undefined;
+  companion: TerrainRoute | undefined;
 }
 
 function socialTarget(
@@ -1044,9 +1093,11 @@ function socialTarget(
   neighborId: string | undefined,
   distressedId: string | undefined,
   knownId: string | undefined,
+  recipientId: string | undefined,
 ): string {
   if (action === 'greet') return neighborId ?? '';
   if (action === 'comfort') return distressedId ?? '';
+  if (action === 'bring') return recipientId ?? '';
   if (action === 'keep' || action === 'confide' || action === 'bluff' || action === 'give' || action === 'buy') return knownId ?? '';
 
   return '';
@@ -1074,20 +1125,24 @@ function directMove(
   eid: number,
   action: ActionId,
   state: NeedState,
-  companion: CompanionRoute | undefined,
+  walks: Walks,
 ): void {
   if (action !== 'move') return;
 
-  // Thirst aims at water. A quiet need aims at someone they know, or the
-  // place their profession puts first, and those routes may cross water.
-  // Otherwise leaving the water aims at land. Any other walk keeps its
-  // direction.
+  // Thirst aims at water. A quiet need aims at someone who wants the food
+  // in hand, then the journey's camp, then someone they know, then the place
+  // their profession puts first, and those routes may cross water. Otherwise
+  // leaving the water aims at land. Any other walk keeps its direction.
   if (state.thirst > THIRST_RESUME_AT && !state.onWater) {
     if (!state.canReachWater) return;
 
     steerToward(world, eid, 'water');
+  } else if (seeksRecipient(state)) {
+    steerAlong(world, eid, walks.recipient);
+  } else if (journeying(state)) {
+    steerAlong(world, eid, walks.quest);
   } else if (seeksCompanion(state)) {
-    steerAlong(world, eid, companion?.route);
+    steerAlong(world, eid, walks.companion);
   } else if (labourTarget(state) === 'camp') {
     steerToward(world, eid, 'camp');
   } else if (labourTarget(state) === 'node') {

@@ -31,6 +31,7 @@ function world(tick: number): PersistedWorld {
         color: 3,
         sprite: spriteIdFor(12345, 'character-0001'),
         profession: professionFor(12345, 'character-0001'),
+        practice: 0,
         resting: false,
         eating: false,
         drinking: false,
@@ -38,7 +39,7 @@ function world(tick: number): PersistedWorld {
         ageSeconds: startingAgeSeconds(12345, 'character-0001', profile.attributes.constitution),
         action: 'move',
         actionSeconds: 0,
-        cooldowns: { idle: 0, move: 0, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0 },
+        cooldowns: { idle: 0, move: 0, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0, bring: 0 },
         working: false,
         outcome: null,
         actionTarget: '',
@@ -52,6 +53,8 @@ function world(tick: number): PersistedWorld {
     nodes: [],
     returning: [],
     director: { lastActAt: null, targeted: [], hungrySince: [], cursedHoldings: [] },
+    quests: [],
+    questCooldowns: [],
   };
 }
 
@@ -391,6 +394,45 @@ describe('WorldStore', () => {
       ...world(2),
       log: [{ ...died, eventId: 'log-3', payload: { cause: 'boredom' as 'old_age', ageSeconds: 1 } }],
     })).toThrow('unknown cause of death');
+  });
+
+  it('stores the facts of a journey and refuses ones whose payload does not fit', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const quest = { questId: 'log-1', kind: 'journey' as const, destination: { x: 1, y: 1 } };
+    const base = { tick: 1, elapsedSeconds: 0.1, participants: ['character-0001'], location: { x: 0, y: 0 } };
+    const facts: SimulationLogEvent[] = [
+      { ...base, eventId: 'log-1', type: 'quest.started', payload: { ...quest, expiresAt: 600 } },
+      { ...base, eventId: 'log-2', type: 'quest.completed', payload: quest },
+      { ...base, eventId: 'log-3', type: 'character.encountered', payload: { questId: 'log-1', encounter: 'cache', item: 'food', quantity: 2 } },
+      { ...base, eventId: 'log-4', type: 'quest.abandoned', payload: { ...quest, reason: 'expired' } },
+    ];
+
+    store.save({ ...world(1), log: facts });
+
+    expect(store.eventsForParticipant('character-0001')).toEqual(facts);
+
+    const broken = (eventId: string, type: SimulationLogEvent['type'], payload: object) => () => store.save({
+      ...world(2),
+      log: [{ ...base, eventId, type, payload } as SimulationLogEvent],
+    });
+
+    expect(broken('log-5', 'quest.started', { ...quest, kind: 'pilgrimage' })).toThrow('unknown quest');
+    expect(broken('log-6', 'quest.abandoned', { ...quest, reason: 'bored' })).toThrow('unknown reason');
+    expect(broken('log-7', 'character.encountered', { questId: 'log-1', encounter: 'cache', item: 'gold', quantity: 2 })).toThrow('unknown item');
+    expect(broken('log-8', 'quest.completed', { kind: 'journey', destination: { x: 1, y: 1 } })).toThrow('no quest id');
+  });
+
+  it('restores a journey under way and refuses a quest for someone who is not in the world', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const quest = { questId: 'log-1', characterId: 'character-0001', kind: 'journey' as const, x: 1, y: 1, startedAt: 0, expiresAt: 600 };
+
+    store.save({ ...world(1), quests: [quest], questCooldowns: [{ characterId: 'character-0002', until: 900 }] });
+
+    expect(store.loadLatest()).toMatchObject({ quests: [quest], questCooldowns: [{ characterId: 'character-0002', until: 900 }] });
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), quests: [{ ...quest, characterId: 'nobody' }] })))
+      .toThrow('quests have an invalid entry');
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), quests: [{ ...quest, x: 2 }] })))
+      .toThrow('quests have an invalid entry');
   });
 
   it('refuses a saved world whose director memory is malformed', () => {

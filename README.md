@@ -1,6 +1,6 @@
 # Simsand — Persistent Fantasy World
 
-**Status:** Early development — Milestone 09  
+**Status:** Early development — Milestone 10  
 **Version:** 0.2.0  
 **Last updated:** 2026-11-12
 

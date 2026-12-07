@@ -166,5 +166,11 @@ Death is the first dramatic event the simulation produces on its own.
 The lifecycle system writes `character.died` with the cause, and the
 summary names only that cause ("…died of old age").
 
+Journeys are lifecycle facts too. Setting out and abandoning a journey
+are minor and stay out of the feed. Arriving is notable, and the
+encounter at the end is significant ("…found a cache of 2 food",
+"…met a traveller who shared a meal"). Bringing food is a transfer, and
+its summary says "brought" rather than "gave".
+
 Do not invent a second event model for stream stories. Do not drive
 ordinary AI from Twitch chat text.

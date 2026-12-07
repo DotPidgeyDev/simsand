@@ -9,7 +9,7 @@ export { Profession } from './components/profession.js';
 
 export type { CharacterDefinition } from './entities/create-character.js';
 
-export { createCharacter } from './entities/create-character.js';
+export { assertPractice, createCharacter } from './entities/create-character.js';
 export { removeCharacter } from './entities/remove-character.js';
 
 export { executeCommand } from './commands/execute-command.js';

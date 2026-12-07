@@ -231,8 +231,13 @@ beside a neighbour whose hunger, thirst or fatigue is above 0.3 and
 continues until that need recovers. Loyalty is read by keep, which
 starts only beside someone already met. Honesty is read by confide and
 bluff, which state or understate the speaker's own needs to someone
-already met. Aggression and courage wait for conflict, ambition for goals.
-Greed is read by give. Skills and goals stay later.
+already met. Aggression and courage wait for conflict.
+Greed is read by give. Empathy is also read by bring: a character
+holding food carries one to someone they have met who is hungry and has
+none, walking across the map if they must. Ambition sends a character
+on a journey to a distant camp, where they meet a cache or a traveller.
+Ten completed visits at their own job make a character skilled, and
+that job then yields twice.
 Relationships exist as sparse records written when a greet or a comfort
 completes. The first greeting and the first comfort are each one memory
 that points at that log event.

@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 09  
-**Version:** 1.19  
-**Last updated:** 2026-12-04
+**Status:** Active — Milestone 10  
+**Version:** 1.20  
+**Last updated:** 2026-12-07
 
 ## Guiding approach
 
@@ -702,7 +702,7 @@ Milestone 10. Piles that never deplete are not part of this cycle.
 
 ## Milestone 09 — Society and world depth
 
-**Status: Active**
+**Status: Complete**
 
 Start from `docs/roadmap/notes/09-from-08.md`.
 
@@ -741,11 +741,54 @@ Social loops. **Fixed.** A completed social action started no cooldown, so two a
 
 A depleted pile returns to stock 3 on the same tile after 90 seconds. Wildlife, weather, and farming here renew or replace that input. They start from that return, not from a pile that is gone for good.
 
+Bringing food. **Done.** `bring` is appended to `ACTION_IDS`. A character holding food, with their own needs quiet, hands one to someone they have met who holds none and is hungry past 0.3 or already at the free meal (`wantsFood` in `social/provision.ts`). It scores empathy like comfort and is preferred to it when both can start. The handover is one `item.transferred` event with action `bring`, and the first between a pair is one `bringing` memory. With nobody like that beside them, they walk to the one they have met most, read from where that person stands each tick, when bringing outranks wandering and labour does not score higher. Bring joins the social actions that pause each other for 30 seconds. It stays rare: in seeded 20-character worlds the hungry stretch before a free meal ends is short, and only seed 12345 saw handovers (5 in 30 minutes). A route to a stack, and taking from a body, are not part of this cycle.
+
+Specialization. **Done.** Practice counts completed visits at a character's own job, the first in their profession's order, and is saved. From 10 (`SKILLED_AT` in `economy/skill.ts`) that job yields twice (`SKILLED_YIELD`): two goods from work, two material from a pile that has them, two food from one material. Other jobs still yield one and add no practice. In the seeded worlds 16 of 80 characters were skilled after 30 minutes. Inspection reports practice and whether the character is skilled.
+
+Quests and special encounters. **Done.** A journey (`QUEST_KINDS`) is the first quest. The quest system in `quests/quests.ts` runs after movement. Every 5 seconds up to three characters with ambition of at least 0.6, quiet needs, no journey and no rest pending set out for a camp at least 16 walking steps away. While their needs are quiet they walk it, and do not stop to labour or keep company on the way. Arriving writes `quest.completed`, then one `character.encountered` fact chosen from the world seed and the quest: a cache of two of one item, or a traveller who shares a meal and water. Death or 600 seconds without arriving writes `quest.abandoned`. Any ending rests that character for 900 seconds. The four facts are lifecycle events; the chronicle keeps setting out and abandoning out of the feed, scores arriving notable and the encounter significant. The director does not issue quests. Journeys under way and rests are saved. In the seeded worlds 5–11 journeys started per 10 minutes and about three in four arrived. Ambition is no longer a stub.
+
+Saves are format version 27: `practice` and a bring cooldown on each character, plus `quests` and `questCooldowns`. A version 26 save gains zero practice, a zero cooldown and no journeys.
+
+Regression for this cycle is in
+`packages/simulation/src/regression.test.ts`. Quest facts and saved
+journeys are validated in `apps/server/src/world-store.ts` and covered
+in its tests. Notes for Milestone 10 are in
+`docs/roadmap/notes/10-from-09.md`. How to close a milestone is in
+`docs/roadmap/closeout.md`.
+
+### Scope of this cycle
+
+The potential areas above are more than one milestone. This cycle finishes the open rules it needs, then adds three things: bringing food to someone, getting better at your own job, and journeys that end in a special encounter. Settlements, factions, families and inheritance, combat, wildlife, weather, advanced trade, territory, and a belonging need move to the milestones that Milestone 11 plans. So do a route to a stack, taking from a body, and changing profession.
+
+### Definition of done
+
+- [x] A dead holder's stacks stay on the body through death and a save.
+- [x] A declared preference decides between jobs that share a score.
+- [x] Each character has a stored profession that orders their labour.
+- [x] A character walks across the map to someone they know, and follows them while they move.
+- [x] Labour and social actions are common in seeded 20-character worlds, and finishing a social action sets the others aside for a while.
+- [x] A character carrying food walks to an acquaintance who wants food and hands them one with `bring`. The handover is one `item.transferred` event.
+- [x] Practice at a character's own job is stored. A skilled character's own job yields twice.
+- [x] An ambitious character sets out on a journey to a distant camp. Setting out, arriving and abandoning it are recorded facts, and a journey under way survives a save.
+- [x] Arriving brings a special encounter, recorded as one fact the chronicle scores.
+- [x] A version 26 save loads into the new save format.
+- [x] Regression for this cycle is in `packages/simulation/src/regression.test.ts`, the suite passes, and notes for Milestone 10 are written.
+
+### Later, outside this milestone
+
+Settlements, factions, families and inheritance, combat, wildlife,
+weather, advanced trade, territory, a belonging need, a route to a
+stack, taking from a body, and changing profession wait for the
+milestones that Milestone 11 plans. Making bring less rare, and quest
+kinds beyond a journey, belong there too.
+
 ---
 
 ## Milestone 10 — Production readiness and expanded presentation
 
-**Status: Planned**
+**Status: Active**
+
+Start from `docs/roadmap/notes/10-from-09.md`.
 
 Improve operational reliability, administration, stream presentation and platform support.
 

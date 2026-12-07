@@ -29,6 +29,7 @@ export interface CharacterDefinition extends Partial<CharacterProfile> {
   sprite: SpriteId;
   // Seeded from the world seed and ID when missing.
   profession?: ProfessionId;
+  practice?: number;
   resting?: boolean;
   eating?: boolean;
   drinking?: boolean;
@@ -113,8 +114,17 @@ export function createCharacter(
   Appearance.color[eid] = definition.color;
   Appearance.sprite[eid] = assertSpriteId(definition.sprite);
   Profession.id[eid] = assertProfessionId(definition.profession ?? professionFor(world.seed, definition.id));
+  Profession.practice[eid] = assertPractice(definition.practice ?? 0);
 
   return eid;
+}
+
+export function assertPractice(value: unknown): number {
+  if (!Number.isInteger(value) || (value as number) < 0) {
+    throw new Error(`Practice must be a whole number zero or more: ${String(value)}`);
+  }
+
+  return value as number;
 }
 
 function claimViewer(

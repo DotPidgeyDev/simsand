@@ -8,6 +8,9 @@ import type {
   InterventionLogEvent,
   InterventionLogPayloads,
   InterventionLogType,
+  LifecycleLogEvent,
+  LifecycleLogPayloads,
+  LifecycleLogType,
   MemoryKind,
   SimulationLogEvent,
   SimulationLogType,
@@ -19,6 +22,7 @@ import { Position } from '../components/position.js';
 import type { SimulationWorld } from '../core/world.js';
 import { CAMP_YIELD, CAMP_YIELD_QUANTITY, CRAFT_INPUT, CRAFT_OUTPUT, CRAFT_QUANTITY, FOOD_PRICE, MEAL_ITEM, MEAL_QUANTITY, buyFood, grantItem, spendItem, transferItem } from '../economy/inventory.js';
 import { takeResource } from '../economy/nodes.js';
+import { labourYield, practise } from '../economy/skill.js';
 import { eventsFor, eventsForPair, indexLogEvent, unindexLogEvent } from '../history/records.js';
 import { rememberEvent } from '../social/memories.js';
 import { pairKey, rememberMeeting, sortedPair } from '../social/relationships.js';
@@ -222,6 +226,40 @@ export function recordGiving(
   return event;
 }
 
+// One food handed to someone who wants it. Same event type as a gift, with
+// its own memory.
+export function recordBringing(
+  world: SimulationWorld,
+  initiatorEid: number,
+  initiatorId: string,
+  otherId: string,
+): SimulationLogEvent | undefined {
+  const moved = transferItem(world, initiatorId, otherId, MEAL_ITEM, MEAL_QUANTITY);
+
+  if (!moved) return undefined;
+
+  const event: SimulationLogEvent = {
+    eventId: nextEventId(world),
+    type: 'item.transferred',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: sortedPair(initiatorId, otherId),
+    location: { x: Position.x[initiatorEid], y: Position.y[initiatorEid] },
+    payload: {
+      action: 'bring',
+      result: 'completed',
+      initiator: initiatorId,
+      item: MEAL_ITEM,
+      quantity: MEAL_QUANTITY,
+    },
+  };
+
+  append(world, event);
+  rememberEvent(world, 'bringing', event.eventId, initiatorId, otherId);
+
+  return event;
+}
+
 export function recordBuying(
   world: SimulationWorld,
   initiatorEid: number,
@@ -323,21 +361,34 @@ export function recordActionEnding(
     return recordBuying(world, eid, actorId, otherId);
   }
 
+  if (action === 'bring' && result === 'completed') {
+    if (!otherId) return undefined;
+
+    return recordBringing(world, eid, actorId, otherId);
+  }
+
   if (action === 'work' && result === 'completed') {
-    grantItem(world, actorId, CAMP_YIELD, CAMP_YIELD_QUANTITY);
+    grantItem(world, actorId, CAMP_YIELD, CAMP_YIELD_QUANTITY * labourYield(eid, action));
   }
 
   if (action === 'gather' && result === 'completed') {
-    const taken = takeResource(world, Position.x[eid], Position.y[eid]);
+    // A skilled gatherer takes a second unit when the pile still has one.
+    for (let i = 0; i < labourYield(eid, action); i++) {
+      const taken = takeResource(world, Position.x[eid], Position.y[eid]);
 
-    if (taken) grantItem(world, actorId, taken.item, taken.quantity);
+      if (!taken) break;
+
+      grantItem(world, actorId, taken.item, taken.quantity);
+    }
   }
 
   if (action === 'craft' && result === 'completed') {
     if (spendItem(world, actorId, CRAFT_INPUT, CRAFT_QUANTITY)) {
-      grantItem(world, actorId, CRAFT_OUTPUT, CRAFT_QUANTITY);
+      grantItem(world, actorId, CRAFT_OUTPUT, CRAFT_QUANTITY * labourYield(eid, action));
     }
   }
+
+  if (result === 'completed') practise(eid, action);
 
   if (action === 'dine' && result === 'completed') {
     if (spendItem(world, actorId, MEAL_ITEM, MEAL_QUANTITY)) {
@@ -378,6 +429,30 @@ export function recordIntervention<TType extends InterventionLogType>(
     location,
     payload,
   } as InterventionLogEvent;
+
+  append(world, event);
+  return event;
+}
+
+// One fact about one character outside any action or command. The payload
+// can read the event's own id, which is how a quest takes its id.
+export function recordLifecycleEvent<TType extends LifecycleLogType>(
+  world: SimulationWorld,
+  type: TType,
+  characterId: string,
+  location: { x: number; y: number },
+  payload: (eventId: string) => LifecycleLogPayloads[TType],
+): LifecycleLogEvent {
+  const eventId = nextEventId(world);
+  const event = {
+    eventId,
+    type,
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: [characterId],
+    location,
+    payload: payload(eventId),
+  } as LifecycleLogEvent;
 
   append(world, event);
   return event;

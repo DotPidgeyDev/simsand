@@ -7,6 +7,7 @@ import type {
   DirectorReason,
   InterventionLogEvent,
   LifecycleLogEvent,
+  QuestAbandonReason,
   SimulationLogEvent,
   SimulationLogType,
 } from '@simsand/shared';
@@ -28,6 +29,12 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'intervention.bounty': { score: 0.6, tier: 'significant' },
   'intervention.gifted': { score: 0.6, tier: 'significant' },
   'character.died': { score: 0.9, tier: 'dramatic' },
+  // Setting out and giving up stay out of the feed; arriving and what they
+  // met there are the story.
+  'quest.started': { score: 0.25, tier: 'minor' },
+  'quest.abandoned': { score: 0.3, tier: 'minor' },
+  'quest.completed': { score: 0.5, tier: 'notable' },
+  'character.encountered': { score: 0.65, tier: 'significant' },
 };
 
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {
@@ -50,8 +57,28 @@ const DIED_OF: Record<DeathCause, string> = {
   old_age: 'old age',
 };
 
+const ABANDONED_BECAUSE: Record<QuestAbandonReason, string> = {
+  expired: 'ran out of time',
+  died: 'died on the way',
+};
+
 function lifecycleSummary(event: LifecycleLogEvent): string {
-  return `${event.participants[0]} died of ${DIED_OF[event.payload.cause]}`;
+  const who = event.participants[0];
+
+  switch (event.type) {
+    case 'character.died':
+      return `${who} died of ${DIED_OF[event.payload.cause]}`;
+    case 'quest.started':
+      return `${who} set out on a journey to (${event.payload.destination.x}, ${event.payload.destination.y})`;
+    case 'quest.completed':
+      return `${who} reached the end of their journey`;
+    case 'quest.abandoned':
+      return `${who} gave up their journey: ${ABANDONED_BECAUSE[event.payload.reason]}`;
+    case 'character.encountered':
+      if (event.payload.encounter === 'traveller') return `${who} met a traveller who shared a meal`;
+
+      return `${who} found a cache of ${event.payload.quantity} ${event.payload.item}`;
+  }
 }
 
 // Why the world director acted, appended to what it did.
@@ -108,6 +135,8 @@ function actionSummary(event: ActionLogEvent): string | undefined {
     case 'item.transferred': {
       const quantity = event.payload.quantity ?? 1;
       const item = event.payload.item ?? 'goods';
+
+      if (event.payload.action === 'bring') return `${initiator} brought ${quantity} ${item} to ${other}`;
 
       return `${initiator} gave ${quantity} ${item} to ${other}`;
     }

@@ -10,6 +10,7 @@ import { updateLifecycle } from '../systems/lifecycle.js';
 import { updateMovement } from '../systems/movement.js';
 import { renewPiles } from '../economy/nodes.js';
 import { updateNeeds } from '../systems/needs.js';
+import { updateQuests } from '../quests/quests.js';
 
 export interface SimulationRunner {
   world: SimulationWorld;
@@ -50,6 +51,7 @@ export function tickSimulation(runner: SimulationRunner): void {
   updateActions(runner.world, deltaSeconds);
   updateNeeds(runner.world, deltaSeconds);
   updateMovement(runner.world, deltaSeconds);
+  updateQuests(runner.world, deltaSeconds);
   if (runner.director) updateDirector(runner.world, runner.clock, runner.director);
   advanceClock(runner.clock);
 }

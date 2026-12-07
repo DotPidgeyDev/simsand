@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { InventoryRecord, MemoryRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { InventoryRecord, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -44,6 +44,10 @@ export interface SimulationWorld {
   characterByViewer: Map<string, string>;
   viewerByCharacter: Map<string, string>;
   director: DirectorState;
+  // Journeys under way, by character. At most one each.
+  quests: Map<string, QuestRecord>;
+  // Character to the elapsed time when they may set out again.
+  questCooldowns: Map<string, number>;
 }
 
 // The world director's memory. Saved with the world.
@@ -82,5 +86,7 @@ export function createSimulationWorld(
     characterByViewer: new Map(),
     viewerByCharacter: new Map(),
     director: { lastActAt: null, targeted: new Map(), hungrySince: new Map(), cursedHoldings: new Map() },
+    quests: new Map(),
+    questCooldowns: new Map(),
   };
 }

@@ -57,7 +57,7 @@ export interface WorldDelta {
   nodes?: ResourceNode[];
 }
 
-export const PERSISTED_WORLD_VERSION = 26;
+export const PERSISTED_WORLD_VERSION = 27;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -168,7 +168,7 @@ export type BasicNeed = (typeof BASIC_NEEDS)[number];
 export type CharacterNeeds = Record<BasicNeed, number>;
 
 // Append only. Saved worlds store the name.
-export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy'] as const;
+export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy', 'bring'] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
 
@@ -191,6 +191,7 @@ export const SIMULATION_LOG_TYPES = [
   'item.transferred', 'item.traded',
   'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
   'character.died',
+  'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
 ] as const;
 
 export type SimulationLogType = (typeof SIMULATION_LOG_TYPES)[number];
@@ -202,7 +203,9 @@ export const INTERVENTION_LOG_TYPES = [
 export type InterventionLogType = (typeof INTERVENTION_LOG_TYPES)[number];
 
 // Facts the world records about a character outside any action or command.
-export const LIFECYCLE_LOG_TYPES = ['character.died'] as const satisfies readonly SimulationLogType[];
+export const LIFECYCLE_LOG_TYPES = [
+  'character.died', 'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
+] as const satisfies readonly SimulationLogType[];
 
 export type LifecycleLogType = (typeof LIFECYCLE_LOG_TYPES)[number];
 
@@ -212,6 +215,35 @@ export type ActionLogType = Exclude<SimulationLogType, InterventionLogType | Lif
 export const DEATH_CAUSES = ['old_age'] as const;
 
 export type DeathCause = (typeof DEATH_CAUSES)[number];
+
+// Append only. Saved quests and events keep the name. A journey is a walk to
+// a distant camp.
+export const QUEST_KINDS = ['journey'] as const;
+
+export type QuestKind = (typeof QUEST_KINDS)[number];
+
+// Append only. Why a quest ended without arriving.
+export const QUEST_ABANDON_REASONS = ['expired', 'died'] as const;
+
+export type QuestAbandonReason = (typeof QUEST_ABANDON_REASONS)[number];
+
+// Append only. What a character meets at the end of a journey.
+export const ENCOUNTER_KINDS = ['cache', 'traveller'] as const;
+
+export type EncounterKind = (typeof ENCOUNTER_KINDS)[number];
+
+// A quest under way. Its id is the id of the `quest.started` event. Times are
+// elapsed simulation seconds.
+export interface QuestRecord {
+  questId: string;
+  characterId: string;
+  kind: QuestKind;
+  // The destination tile.
+  x: number;
+  y: number;
+  startedAt: number;
+  expiresAt: number;
+}
 
 // How an action ended, and what it moved or claimed.
 export interface ActionLogPayload {
@@ -248,8 +280,19 @@ export interface InterventionLogPayloads {
   'intervention.gifted': InterventionCause & { target: string; item: ItemId; quantity: number };
 }
 
+interface QuestCause {
+  questId: string;
+  kind: QuestKind;
+  destination: { x: number; y: number };
+}
+
 export interface LifecycleLogPayloads {
   'character.died': { cause: DeathCause; ageSeconds: number };
+  'quest.started': QuestCause & { expiresAt: number };
+  'quest.completed': QuestCause;
+  'quest.abandoned': QuestCause & { reason: QuestAbandonReason };
+  // A cache names what was found. A traveller shares a meal and water.
+  'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
 }
 
 interface LogEventBase<TType extends SimulationLogType, TPayload> {
@@ -341,7 +384,7 @@ export interface CharacterRelationship {
 }
 
 // Append only. Saved worlds store the name.
-export const MEMORY_KINDS = ['greeting', 'comforting', 'keeping', 'confiding', 'bluffing', 'giving', 'trading'] as const;
+export const MEMORY_KINDS = ['greeting', 'comforting', 'keeping', 'confiding', 'bluffing', 'giving', 'trading', 'bringing'] as const;
 
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
 
@@ -384,6 +427,8 @@ export interface PersistedEntity extends CharacterProfile {
   sprite: SpriteId;
   // Seeded for a new character, then stored, so it can change later.
   profession: ProfessionId;
+  // Completed visits at their profession's own job.
+  practice: number;
   // Remembered so a save during the gap resumes the same recovery. The need
   // alone cannot say, because the same value occurs on the way up and down.
   resting: boolean;
@@ -422,6 +467,10 @@ export interface PersistedWorld {
   nodes: ResourceNode[];
   returning: PileReturn[];
   director: PersistedDirector;
+  // Journeys under way, at most one per character.
+  quests: QuestRecord[];
+  // When each character may set out again after their last quest ended.
+  questCooldowns: Array<{ characterId: string; until: number }>;
 }
 
 // What the world director remembers between checks. Times are elapsed
@@ -565,6 +614,10 @@ export interface EntityInspection extends CharacterProfile {
   color: number;
   sprite: SpriteId;
   profession: ProfessionId;
+  practice: number;
+  // Practice has reached the point where their own job yields twice.
+  skilled: boolean;
+  quest: QuestRecord | null;
   resting: boolean;
   eating: boolean;
   drinking: boolean;

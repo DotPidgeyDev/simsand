@@ -16,6 +16,8 @@ export function removeCharacter(
   removeEntity(world.ecs, eid);
   world.entityIds.delete(id);
   world.inventories.delete(id);
+  world.quests.delete(id);
+  world.questCooldowns.delete(id);
 
   const viewerId = world.viewerByCharacter.get(id);
 

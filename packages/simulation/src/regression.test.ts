@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSONALITY_TRAITS, PROFESSION_IDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, ENCOUNTER_KINDS, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -11,6 +11,7 @@ import { Lifecycle } from './components/lifecycle.js';
 import { Needs } from './components/needs.js';
 import { Personality } from './components/personality.js';
 import { Position } from './components/position.js';
+import { Profession } from './components/profession.js';
 import { Velocity } from './components/velocity.js';
 import { createSimulationClock } from './core/clock.js';
 import { RESOURCE_NODE_STOCK, createWorldMap, generateWorldMap, routeToTile, routesToward } from './core/map.js';
@@ -26,6 +27,8 @@ import { createCharacter } from './entities/create-character.js';
 import { removeCharacter } from './entities/remove-character.js';
 import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
+import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
+import { CACHE_QUANTITY, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_MIN_STEPS, QUEST_REST_SECONDS, encounterFor, updateQuests } from './quests/quests.js';
 import { PILE_RETURN_SECONDS, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
@@ -100,6 +103,7 @@ describe('saved character regression', () => {
         gather: 0.03511252806056291,
         craft: -0.04739880277775228,
         dine: -0.03395909960381687,
+        bring: -0.04536152319051326,
       },
     });
 
@@ -140,6 +144,7 @@ describe('saved character regression', () => {
         gather: 0.0003843397134914994,
         craft: -0.012971484987065197,
         dine: 0.001837380067445338,
+        bring: -0.04987590110395104,
       },
     });
   });
@@ -539,8 +544,8 @@ describe('milestone 05 behaviour', () => {
   it('keeps the economy catalogs after the social ones', () => {
     expect(ITEM_IDS).toEqual(['goods', 'material', 'food']);
     expect(FOOD_PRICE).toBe(2);
-    expect(ACTION_IDS.slice(11)).toEqual(['give', 'gather', 'craft', 'dine', 'buy']);
-    expect(MEMORY_KINDS.slice(5)).toEqual(['giving', 'trading']);
+    expect(ACTION_IDS.slice(11, 16)).toEqual(['give', 'gather', 'craft', 'dine', 'buy']);
+    expect(MEMORY_KINDS.slice(5, 7)).toEqual(['giving', 'trading']);
     expect(SIMULATION_LOG_TYPES.slice(6, 8)).toEqual(['item.transferred', 'item.traded']);
     expect(PILE_RETURN_SECONDS).toBeGreaterThan(HUNGER_RESUME_AT / HUNGER_GAIN_PER_SECOND);
   });
@@ -777,7 +782,7 @@ describe('milestone 08 behaviour', () => {
   }
 
   it('appends the intervention and lifecycle log types and keeps the presentation tiers', () => {
-    expect(SIMULATION_LOG_TYPES.slice(8)).toEqual([
+    expect(SIMULATION_LOG_TYPES.slice(8, 13)).toEqual([
       'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
       'character.died',
     ]);
@@ -946,7 +951,7 @@ describe('milestone 09 behaviour', () => {
   });
 
   it('declares which job wins when two share a score, whatever the bias', () => {
-    expect(ACTION_PREFERENCES).toEqual([['dine', 'eat']]);
+    expect(ACTION_PREFERENCES).toEqual([['dine', 'eat'], ['bring', 'comfort']]);
     expect(PROFESSION_IDS).toEqual(['worker', 'gatherer', 'crafter']);
     expect(PROFESSION_LABOUR).toEqual({
       worker: ['work', 'craft', 'gather'],
@@ -1217,7 +1222,7 @@ describe('milestone 09 behaviour', () => {
   });
 
   it('sets every social action aside for a while after finishing one', () => {
-    expect(SOCIAL_ACTIONS).toEqual(['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy']);
+    expect(SOCIAL_ACTIONS).toEqual(['greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'buy', 'bring']);
     expect(SOCIAL_COOLDOWN_SECONDS).toBe(30);
 
     const { world, left } = beside();
@@ -1271,5 +1276,195 @@ describe('milestone 09 behaviour', () => {
 
     expect(ACTION_IDS[Action.kind[eid]]).toBe('gather');
     expect(Math.floor(Position.x[eid])).toBe(10);
+  });
+
+  it('appends bring, its memory, and the quest facts to the catalogs', () => {
+    expect(ACTION_IDS.slice(16)).toEqual(['bring']);
+    expect(MEMORY_KINDS.slice(7)).toEqual(['bringing']);
+    expect(SIMULATION_LOG_TYPES.slice(13)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
+    expect(QUEST_KINDS).toEqual(['journey']);
+    expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died']);
+    expect(ENCOUNTER_KINDS).toEqual(['cache', 'traveller']);
+    expect(PERSISTED_WORLD_VERSION).toBe(27);
+  });
+
+  function hungerApart(recipientHunger = 0.5) {
+    const { world, ada, bea } = apart();
+    Personality.loyalty[ada] = 0;
+    Personality.empathy[ada] = 1;
+    Needs.hunger[bea] = recipientHunger;
+    grantItem(world, 'ada', 'food', 1);
+
+    return { world, ada, bea };
+  }
+
+  it('carries food across the map to someone they know who wants it, and hands over one', () => {
+    const { world, ada } = hungerApart();
+    const cursor = world.nextLogId;
+
+    for (let i = 0; i < 300 && ACTION_IDS[Action.kind[ada]] !== 'bring'; i++) {
+      updateActions(world, 0.1);
+      updateMovement(world, 0.1);
+    }
+
+    expect(ACTION_IDS[Action.kind[ada]]).toBe('bring');
+    expect(Action.target[ada]).toBe('bea');
+
+    Action.elapsed[ada] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(ada)).toEqual({ action: 'bring', result: 'completed' });
+    expect(heldQuantity(world, 'ada', 'food')).toBe(0);
+    expect(heldQuantity(world, 'bea', 'food')).toBe(1);
+    expect(world.log.filter((event) => event.type === 'item.transferred')).toMatchObject([
+      { participants: ['ada', 'bea'], payload: { action: 'bring', initiator: 'ada', item: 'food', quantity: 1 } },
+    ]);
+    expect(world.memories.map((memory) => memory.kind)).toEqual(['bringing']);
+    expect(chronicleSince(world, cursor).entries.map((entry) => entry.summary)).toEqual(['ada brought 1 food to bea']);
+    expect(economyViolations(world)).toEqual([]);
+  });
+
+  it('does not carry food to someone who is not hungry, holds food, or has never met them', () => {
+    const cases = [
+      (world: SimulationWorld, bea: number) => { Needs.hunger[bea] = 0.1; },
+      (world: SimulationWorld) => { grantItem(world, 'bea', 'food', 1); },
+      (world: SimulationWorld) => { world.relationships.clear(); world.relationshipsByParticipant.clear(); },
+    ];
+
+    for (const setUp of cases) {
+      const { world, ada, bea } = hungerApart();
+      setUp(world, bea);
+      updateActions(world, 0.1);
+
+      expect(ACTION_IDS[Action.kind[ada]]).toBe('idle');
+    }
+  });
+
+  it('counts practice only at their own job, and doubles that job once skilled', () => {
+    expect(SKILLED_AT).toBe(10);
+    expect(SKILLED_YIELD).toBe(2);
+
+    const { world, eid } = labourer(createWorldMap(8, 8, 'camp'), 'worker');
+
+    for (let i = 0; i < SKILLED_AT; i++) recordActionEnding(world, eid, 'maker', 'work', 'completed');
+
+    expect(Profession.practice[eid]).toBe(SKILLED_AT);
+    expect(heldQuantity(world, 'maker', 'goods')).toBe(SKILLED_AT);
+
+    recordActionEnding(world, eid, 'maker', 'work', 'completed');
+    expect(heldQuantity(world, 'maker', 'goods')).toBe(SKILLED_AT + SKILLED_YIELD);
+
+    grantItem(world, 'maker', 'material', 1);
+    recordActionEnding(world, eid, 'maker', 'craft', 'completed');
+    expect(heldQuantity(world, 'maker', 'food')).toBe(1);
+    expect(Profession.practice[eid]).toBe(SKILLED_AT + 1);
+    expect(inspectCharacter(world, 'maker')).toMatchObject({ practice: SKILLED_AT + 1, skilled: true });
+
+    const { world: restored } = restorePersistedWorld(structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed)));
+    expect(inspectCharacter(restored, 'maker')).toMatchObject({ practice: SKILLED_AT + 1, skilled: true });
+  });
+
+  function traveller() {
+    const map = createWorldMap(30, 4, 'grass');
+    map.tiles[nodeKey(30, 25, 1)] = TERRAIN_TYPES.indexOf('camp');
+    for (let y = 0; y < 4; y++) map.tiles[nodeKey(30, 0, y)] = TERRAIN_TYPES.indexOf('water');
+    const world = createSimulationWorld(map, 12345);
+    const eid = createCharacter(world, {
+      id: 'ada',
+      x: 1.5,
+      y: 1.5,
+      velocityX: 1,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+      profession: 'worker',
+    });
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0;
+    for (const trait of PERSONALITY_TRAITS) Personality[trait][eid] = 0;
+    // Lazy and incurious, so only the journey sets them walking.
+    Personality.ambition[eid] = 1;
+    Attributes.constitution[eid] = 10;
+    Lifecycle.ageSeconds[eid] = 0;
+
+    return { world, eid, runner: createSimulationRunner(world, createSimulationClock()) };
+  }
+
+  it('sends an ambitious character on a journey to a distant camp, then brings an encounter there', () => {
+    expect(QUEST_AMBITION).toBe(0.6);
+    expect(QUEST_MIN_STEPS).toBe(16);
+    expect(QUEST_LIMIT_SECONDS).toBe(600);
+    expect(QUEST_REST_SECONDS).toBe(900);
+
+    const { world, eid, runner } = traveller();
+    const cursor = world.nextLogId;
+
+    tickSimulation(runner);
+
+    const quest = world.quests.get('ada')!;
+    expect(quest).toMatchObject({ characterId: 'ada', kind: 'journey', x: 25, y: 1 });
+    expect(inspectCharacter(world, 'ada')?.quest).toEqual(quest);
+
+    for (let i = 0; i < 6000 && world.quests.has('ada'); i++) tickSimulation(runner);
+
+    const found = encounterFor(world.seed, quest.questId);
+    const facts = world.log.filter((event) => event.type.startsWith('quest.') || event.type === 'character.encountered');
+
+    expect(facts.map((event) => event.type)).toEqual(['quest.started', 'quest.completed', 'character.encountered']);
+    expect(facts[2]!.payload).toEqual({ questId: quest.questId, ...found });
+    expect(Math.floor(Position.x[eid])).toBe(25);
+    expect(world.questCooldowns.get('ada')).toBe(world.elapsedSeconds + QUEST_REST_SECONDS);
+    if (found.encounter === 'cache') expect(heldQuantity(world, 'ada', found.item!)).toBeGreaterThanOrEqual(CACHE_QUANTITY);
+    expect(chronicleSince(world, cursor).entries.map((entry) => entry.tier)).toEqual(['minor', 'notable', 'significant']);
+    expect(economyViolations(world)).toEqual([]);
+  });
+
+  it('does not work at a camp it passes while the journey is under way', () => {
+    const { world, eid, runner } = traveller();
+    Personality.industriousness[eid] = 1;
+    world.map.tiles[nodeKey(30, 3, 1)] = TERRAIN_TYPES.indexOf('camp');
+
+    tickSimulation(runner);
+    expect(world.quests.get('ada')).toMatchObject({ x: 25 });
+
+    for (let i = 0; i < 100; i++) tickSimulation(runner);
+
+    expect(Position.x[eid]).toBeGreaterThan(4);
+    expect(world.log.some((event) => event.type === 'action.ended' && event.payload.action === 'work')).toBe(false);
+  });
+
+  it('keeps a journey under way through a save, and abandons it on the time limit or death', () => {
+    for (const reason of ['expired', 'died'] as const) {
+      const { world, eid, runner } = traveller();
+      tickSimulation(runner);
+
+      const { world: restored } = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed)));
+      expect(restored.quests.get('ada')).toEqual(world.quests.get('ada'));
+
+      if (reason === 'expired') world.elapsedSeconds = world.quests.get('ada')!.expiresAt;
+      else Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
+
+      updateQuests(world, 0.1);
+
+      expect(world.quests.has('ada')).toBe(false);
+      expect(world.log.filter((event) => event.type === 'quest.abandoned')).toMatchObject([{ payload: { reason } }]);
+    }
+  });
+
+  it('upgrades a version 26 save with no practice, no bring cooldown and no quests', () => {
+    const { world, runner } = traveller();
+    const current = capturePersistedWorld(world, runner.clock, world.seed);
+    const older = structuredClone(current) as unknown as Record<string, unknown> & { entities: Record<string, unknown>[] };
+
+    older.version = 26;
+    delete older.quests;
+    delete older.questCooldowns;
+    for (const entity of older.entities) {
+      delete entity.practice;
+      delete (entity.cooldowns as Record<string, unknown>).bring;
+    }
+
+    expect(upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0])).toEqual(current);
   });
 });

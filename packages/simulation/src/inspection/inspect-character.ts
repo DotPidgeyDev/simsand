@@ -8,7 +8,10 @@ import { Personality } from '../components/personality.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
 import { Attributes } from '../components/attributes.js';
-import { actionAvailability, actionBias, actionUtilities, biasedUtilities, emptyCooldowns, readActionOutcome, standingOnCamp, standingOnWater } from '../systems/actions.js';
+import { actionAvailability, actionBias, actionUtilities, biasedUtilities, readActionOutcome, readCooldowns, standingOnCamp, standingOnWater } from '../systems/actions.js';
+import { isSkilled } from '../economy/skill.js';
+import { questFor, questRoute } from '../quests/quests.js';
+import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { derivedStats } from '../systems/needs.js';
 import { getTile, nearestTerrainTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity, inventoryFor } from '../economy/inventory.js';
@@ -49,25 +52,8 @@ export function inspectCharacter(
   const neighborId = adjacentLivingId(nearby);
   const knownId = knownNeighborId(world, id, nearby);
   const distressed = mostDistressedNeighbor(nearby);
-  const cooldowns = {
-    ...emptyCooldowns(),
-    idle: Action.cooldown.idle[eid],
-    move: Action.cooldown.move[eid],
-    eat: Action.cooldown.eat[eid],
-    rest: Action.cooldown.rest[eid],
-    drink: Action.cooldown.drink[eid],
-    work: Action.cooldown.work[eid],
-    greet: Action.cooldown.greet[eid],
-    comfort: Action.cooldown.comfort[eid],
-    keep: Action.cooldown.keep[eid],
-    confide: Action.cooldown.confide[eid],
-    bluff: Action.cooldown.bluff[eid],
-    give: Action.cooldown.give[eid],
-    gather: Action.cooldown.gather[eid],
-    craft: Action.cooldown.craft[eid],
-    dine: Action.cooldown.dine[eid],
-    buy: Action.cooldown.buy[eid],
-  };
+  const cooldowns = readCooldowns(eid);
+  const quest = questFor(world, id);
 
   return {
     id,
@@ -78,6 +64,9 @@ export function inspectCharacter(
     color: Appearance.color[eid],
     sprite: Appearance.sprite[eid],
     profession: Profession.id[eid],
+    practice: Profession.practice[eid],
+    skilled: isSkilled(eid),
+    quest: quest ? { ...quest } : null,
     ...readCharacterProfile(eid),
     resting: Condition.resting[eid] === 1,
     eating: Condition.eating[eid] === 1,
@@ -113,6 +102,7 @@ export function inspectCharacter(
       loyalty: Personality.loyalty[eid],
       honesty: Personality.honesty[eid],
       greed: Personality.greed[eid],
+      ambition: Personality.ambition[eid],
       onWater: standingOnWater(world, x, y),
       canReachWater: waterRoute !== undefined,
       canReachLand: landRoute !== undefined && landRoute.distance > 0,
@@ -120,6 +110,9 @@ export function inspectCharacter(
       canReachCamp: campRoute !== undefined && campRoute.distance > 0,
       canReachNode: nodeRoute !== undefined && nodeRoute.distance > 0,
       canReachCompanion: companionRoute(world, eid, id) !== undefined,
+      hasRecipientNeighbor: knownRecipientId(world, id, nearby) !== undefined,
+      canReachRecipient: recipientRoute(world, eid, id) !== undefined,
+      canReachQuest: questRoute(world, eid, id) !== undefined,
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
       canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,

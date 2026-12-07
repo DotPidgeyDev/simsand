@@ -2,10 +2,10 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN } from '@simsand/shared';
+import { ACCOUNT_STATUSES, ACTION_IDS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
-import { assertCharacterProfile, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
+import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
 import type { UpgradeableWorld } from '@simsand/simulation';
 
 import { log } from './logger.js';
@@ -888,17 +888,92 @@ function assertInterventionPayload(event: SimulationLogEvent): void {
 
 function assertLifecyclePayload(event: SimulationLogEvent): void {
   const payload = event.payload as unknown as Record<string, unknown>;
+  const fail = (what: string): never => {
+    throw new Error(`Log event ${event.eventId} ${what}`);
+  };
 
-  if (event.participants.length !== 1) {
-    throw new Error(`Log event ${event.eventId} must name exactly one character`);
+  if (event.participants.length !== 1) fail('must name exactly one character');
+
+  if (event.type === 'character.died') {
+    if (!(DEATH_CAUSES as readonly unknown[]).includes(payload.cause)) fail('names an unknown cause of death');
+    if (!isFiniteNumber(payload.ageSeconds) || payload.ageSeconds < 0) fail('age is invalid');
+    return;
   }
 
-  if (!(DEATH_CAUSES as readonly unknown[]).includes(payload.cause)) {
-    throw new Error(`Log event ${event.eventId} names an unknown cause of death`);
+  if (typeof payload.questId !== 'string' || payload.questId.length === 0) fail('has no quest id');
+
+  if (event.type === 'character.encountered') {
+    if (!(ENCOUNTER_KINDS as readonly unknown[]).includes(payload.encounter)) fail('names an unknown encounter');
+
+    if (payload.encounter === 'cache') {
+      if (!(ITEM_IDS as readonly unknown[]).includes(payload.item)) fail('names an unknown item');
+      if (!Number.isInteger(payload.quantity) || (payload.quantity as number) < 1) fail('quantity is not a positive integer');
+    }
+
+    return;
   }
 
-  if (!isFiniteNumber(payload.ageSeconds) || payload.ageSeconds < 0) {
-    throw new Error(`Log event ${event.eventId} age is invalid`);
+  if (!(QUEST_KINDS as readonly unknown[]).includes(payload.kind)) fail('names an unknown quest');
+
+  const destination = payload.destination as { x?: unknown; y?: unknown } | null | undefined;
+
+  if (typeof destination !== 'object' || destination === null || !Number.isInteger(destination.x) || !Number.isInteger(destination.y)) {
+    fail('has no destination');
+  }
+
+  if (event.type === 'quest.started' && (!isFiniteNumber(payload.expiresAt) || payload.expiresAt < 0)) fail('expiry is invalid');
+
+  if (event.type === 'quest.abandoned' && !(QUEST_ABANDON_REASONS as readonly unknown[]).includes(payload.reason)) {
+    fail('names an unknown reason');
+  }
+}
+
+function assertQuests(world: Record<string, unknown>): void {
+  if (!Array.isArray(world.quests) || !Array.isArray(world.questCooldowns)) {
+    throw new Error('World quests are missing');
+  }
+
+  const map = world.map as WorldMapData;
+  const ids = new Set((world.entities as { id: string }[]).map((entity) => entity.id));
+  const travellers = new Set<string>();
+
+  for (const quest of world.quests as Record<string, unknown>[]) {
+    const characterId = quest?.characterId;
+
+    if (
+      typeof quest?.questId !== 'string'
+      || quest.questId.length === 0
+      || typeof characterId !== 'string'
+      || !ids.has(characterId)
+      || travellers.has(characterId)
+      || !(QUEST_KINDS as readonly unknown[]).includes(quest.kind)
+      || !Number.isInteger(quest.x)
+      || !Number.isInteger(quest.y)
+      || (quest.x as number) < 0
+      || (quest.y as number) < 0
+      || (quest.x as number) >= map.width
+      || (quest.y as number) >= map.height
+      || !isFiniteNumber(quest.startedAt)
+      || !isFiniteNumber(quest.expiresAt)
+      || quest.startedAt < 0
+      || quest.expiresAt < quest.startedAt
+    ) {
+      throw new Error('World quests have an invalid entry');
+    }
+
+    travellers.add(characterId);
+  }
+
+  const resting = new Set<string>();
+
+  for (const entry of world.questCooldowns as Record<string, unknown>[]) {
+    const id = entry?.characterId;
+
+    if (typeof id !== 'string' || id.length === 0 || resting.has(id) || !isFiniteNumber(entry.until) || entry.until < 0) {
+      throw new Error('World quest cooldowns have an invalid entry');
+    }
+
+    resting.add(id);
   }
 }
 
@@ -1080,6 +1155,7 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
         if (id === 'craft' && Number(world.version) < 20) continue;
         if (id === 'dine' && Number(world.version) < 21) continue;
         if (id === 'buy' && Number(world.version) < 22) continue;
+        if (id === 'bring' && Number(world.version) < 27) continue;
 
         if (!isFiniteNumber(cooldowns[id]) || (cooldowns[id] as number) < 0) {
           throw new Error(`Character cooldown for ${id} is missing or invalid`);
@@ -1279,6 +1355,14 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
     for (const entity of world.entities as { profession?: unknown }[]) {
       assertProfessionId(entity.profession);
     }
+  }
+
+  if (Number(world.version) >= 27) {
+    for (const entity of world.entities as { practice?: unknown }[]) {
+      assertPractice(entity.practice);
+    }
+
+    assertQuests(world);
   }
 
   const ids = new Set(world.entities.map((entity) => entity.id));
