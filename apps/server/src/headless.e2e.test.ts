@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,8 @@ describe('headless server', () => {
   let commandUrl: string;
   let wsPort: number;
 
-  function waitForOutput(pattern: RegExp, timeoutMs = 15_000): Promise<RegExpMatchArray> {
+  // Only output written after `from` counts, so a line seen earlier is not matched again.
+  function waitForOutput(pattern: RegExp, timeoutMs = 15_000, from = 0): Promise<RegExpMatchArray> {
     return new Promise((resolve, reject) => {
       const deadline = setTimeout(() => {
         clearInterval(poll);
@@ -35,7 +36,7 @@ describe('headless server', () => {
       }, timeoutMs);
 
       const poll = setInterval(() => {
-        const match = output.match(pattern);
+        const match = output.slice(from).match(pattern);
         if (match) {
           clearInterval(poll);
           clearTimeout(deadline);
@@ -63,6 +64,8 @@ describe('headless server', () => {
         SIMSAND_INSPECT_PORT: '0',
         SIMSAND_COMMAND_PORT: '0',
         SIMSAND_LOG_LEVEL: 'info',
+        SIMSAND_BACKUP_INTERVAL_MS: '1500',
+        SIMSAND_BACKUP_KEEP: '2',
       },
     });
 
@@ -165,6 +168,21 @@ describe('headless server', () => {
     expect((await status()).simulation.population).toBe(21);
   }, 20_000);
 
+  it('reports health and metrics, and writes scheduled backups', async () => {
+    const seen = output.length;
+    const health = await fetch(`${inspectUrl}/health`);
+    expect(health.status).toBe(200);
+    expect(await health.json()).toMatchObject({ status: 'ok' });
+
+    const metrics = await (await fetch(`${inspectUrl}/metrics`)).text();
+    expect(metrics).toMatch(/^simsand_up 1$/m);
+    expect(Number(metrics.match(/^simsand_living (\d+)$/m)?.[1])).toBeGreaterThanOrEqual(20);
+    expect(metrics).toMatch(/^simsand_worker_restarts_total 0$/m);
+
+    const backupPath = (await waitForOutput(/Backed up the database to (\S+\.sqlite)/, 15_000, seen))[1];
+    expect(existsSync(backupPath)).toBe(true);
+  }, 15_000);
+
   it('saves and exits cleanly on SIGTERM', async () => {
     const exited = new Promise<number | null>((resolve) => server.once('exit', resolve));
 
@@ -173,4 +191,34 @@ describe('headless server', () => {
     expect(await exited).toBe(0);
     expect(output).toMatch(/Saved world at tick \d+ \(shutdown\)/);
   }, 15_000);
+
+  it('restores the newest backup into a new database, and a server started on it resumes that world', async () => {
+    // Beside the first database, so the default backup folder is the same one.
+    const restoredDb = join(dataDir, 'restored.sqlite');
+    const env = { ...process.env, SIMSAND_DB_PATH: restoredDb, SIMSAND_INSPECT_PORT: '0' };
+    const restore = spawn(TSX, ['src/restore.ts'], { cwd: SERVER_DIR, env });
+    let restoreOutput = '';
+    restore.stdout.on('data', (chunk) => { restoreOutput += chunk; });
+    restore.stderr.on('data', (chunk) => { restoreOutput += chunk; });
+
+    expect(await new Promise((resolve) => restore.once('exit', resolve))).toBe(0);
+    const backupTick = Number(restoreOutput.match(/world at tick (\d+)/)?.[1]);
+    expect(backupTick).toBeGreaterThan(0);
+
+    output = '';
+    server = spawn(TSX, ['src/index.ts'], {
+      cwd: SERVER_DIR,
+      env: { ...env, SIMSAND_WS_PORT: '0', SIMSAND_COMMAND_PORT: '0', SIMSAND_LOG_LEVEL: 'info' },
+    });
+    server.stdout.on('data', (chunk) => { output += chunk; });
+    server.stderr.on('data', (chunk) => { output += chunk; });
+
+    const ready = await waitForOutput(/Simulation ready at tick (\d+) with (\d+) entities \(restored\)/);
+    expect(Number(ready[1])).toBe(backupTick);
+    expect(Number(ready[2])).toBe(21);
+
+    inspectUrl = (await waitForOutput(/Inspection API listening on (http:\/\/\S+)/))[1];
+    const visitor = await fetch(`${inspectUrl}/entities/visitor-e2e`);
+    expect(visitor.status).toBe(200);
+  }, 30_000);
 });

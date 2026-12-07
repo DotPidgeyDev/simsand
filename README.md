@@ -197,6 +197,19 @@ You should see a tile map of grass, dirt, ponds, rock and gold camps with 20 col
 
 The server saves the world to `apps/server/data/simsand.sqlite` every 30 seconds and when stopped with Ctrl-C, then resumes from that save on the next start. Delete the `apps/server/data` directory to start a new world.
 
+Characters die of old age. While fewer than 20 are alive, a newcomer arrives about once a simulated minute, so a world left running does not empty out.
+
+Every 6 hours the server also copies the database into `apps/server/data/backups`, keeping the newest 8. To go back to one, stop the server and run:
+
+```bash
+pnpm --filter @simsand/server restore            # the newest backup
+pnpm --filter @simsand/server restore <file>     # a particular one
+```
+
+The database it replaces is kept beside it with a `.pre-restore-<time>` suffix. Start the server again to resume the restored world.
+
+If the simulation worker crashes, the server restarts it from the latest save, waiting 1 second and then twice as long after each further crash. After more than 5 crashes in 10 minutes it stops trying and reports itself failing.
+
 ### 4. Inspect the running simulation
 
 The server logs a status line every minute with the tick, population, connected browsers, tick timing and last save. It warns if the simulation falls behind and drops ticks.
@@ -205,6 +218,8 @@ A read-only inspection API listens on `http://127.0.0.1:8767` (local connections
 
 ```bash
 curl 127.0.0.1:8767/status                       # server and simulation status, tick timing
+curl 127.0.0.1:8767/health                       # ok, degraded or failing, with each check; 503 when failing
+curl 127.0.0.1:8767/metrics                      # Prometheus metrics: tick, living, save and backup age, worker restarts
 curl 127.0.0.1:8767/entities                     # every entity's ID and position
 curl 127.0.0.1:8767/entities/character-0001      # one entity, including velocity, the tile under it, its profile and relationships
 curl 127.0.0.1:8767/entities/character-0001/history  # events that involved that character
@@ -220,6 +235,11 @@ curl 127.0.0.1:8767/entities/character-0001/history  # events that involved that
 | `SIMSAND_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `SIMSAND_WS_PORT` | `8766` | Browser WebSocket port |
 | `SIMSAND_INSPECT_PORT` | `8767` | Inspection API port |
+| `SIMSAND_BACKUP_DIR` | `backups` beside the database | Where scheduled backups go |
+| `SIMSAND_BACKUP_INTERVAL_MS` | `21600000` | Time between backups. `0` turns them off |
+| `SIMSAND_BACKUP_KEEP` | `8` | Backups kept; older ones are deleted |
+| `SIMSAND_POPULATION_FLOOR` | `20` | A newcomer arrives while fewer are alive. `0` turns this off |
+| `SIMSAND_ARRIVAL_SECONDS` | `60` | Shortest simulated time between two arrivals |
 | `SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS` | `21600` | Seconds of life for each constitution point. `600` is a 10-minute life |
 | `SIMSAND_HUNGER_GAIN_PER_SECOND` | `0.004` | Hunger added each second while not eating |
 | `SIMSAND_HUNGER_RECOVERY_PER_SECOND` | `0.02` | Hunger removed each second while eating |

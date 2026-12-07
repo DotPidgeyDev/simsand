@@ -55,6 +55,7 @@ function world(tick: number): PersistedWorld {
     director: { lastActAt: null, targeted: [], hungrySince: [], cursedHoldings: [] },
     quests: [],
     questCooldowns: [],
+    population: { lastArrivalAt: null },
   };
 }
 
@@ -420,6 +421,32 @@ describe('WorldStore', () => {
     expect(broken('log-6', 'quest.abandoned', { ...quest, reason: 'bored' })).toThrow('unknown reason');
     expect(broken('log-7', 'character.encountered', { questId: 'log-1', encounter: 'cache', item: 'gold', quantity: 2 })).toThrow('unknown item');
     expect(broken('log-8', 'quest.completed', { kind: 'journey', destination: { x: 1, y: 1 } })).toThrow('no quest id');
+  });
+
+  it('stores an arrival and the time of the last one, and refuses either when malformed', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const arrived: SimulationLogEvent = {
+      eventId: 'log-1',
+      type: 'character.arrived',
+      tick: 1,
+      elapsedSeconds: 0.1,
+      participants: ['character-0001'],
+      location: { x: 1.5, y: 1.5 },
+      payload: { reason: 'population_floor', living: 2, floor: 3 },
+    };
+
+    store.save({ ...world(1), log: [arrived], population: { lastArrivalAt: 0.1 } });
+
+    expect(store.eventsForParticipant('character-0001')).toEqual([arrived]);
+    expect(store.loadLatest()?.population).toEqual({ lastArrivalAt: 0.1 });
+    expect(() => store.save({
+      ...world(2),
+      log: [{ ...arrived, eventId: 'log-2', payload: { ...arrived.payload, reason: 'birth' as 'population_floor' } }],
+    })).toThrow('unknown arrival reason');
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(3), population: { lastArrivalAt: -1 } })))
+      .toThrow('World population is invalid');
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(3), population: undefined })))
+      .toThrow('World population is invalid');
   });
 
   it('restores a journey under way and refuses a quest for someone who is not in the world', () => {

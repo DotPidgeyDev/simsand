@@ -12,7 +12,7 @@ import type { SimulationClock } from './clock.js';
 import { createSimulationClock } from './clock.js';
 import { fromWorldMapData, generateResourceNodes, generateWorldMap, stampCamps, stampRocks, toWorldMapData } from './map.js';
 import type { SimulationWorld } from './world.js';
-import { createSimulationWorld } from './world.js';
+import { createSimulationWorld, ResourceNodes } from './world.js';
 
 import { Lifecycle } from '../components/lifecycle.js';
 import { Identity } from '../components/identity.js';
@@ -44,6 +44,7 @@ import { pairKey } from '../social/relationships.js';
 // Version 22 predates a depleted pile's return.
 // Version 23 predates viewer ownership. Version 24 predates the world director.
 // Version 25 predates professions. Version 26 predates bring, practice and quests.
+// Version 27 predates repopulation.
 type PersistedEntityV2 = Omit<
   PersistedEntity,
   keyof CharacterProfile | 'resting' | 'eating' | 'drinking' | 'ageSeconds' | 'action' | 'actionSeconds' | 'cooldowns' | 'outcome'
@@ -53,7 +54,11 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV26 = Omit<PersistedWorld, 'version' | 'entities' | 'quests' | 'questCooldowns'> & {
+export type PersistedWorldV27 = Omit<PersistedWorld, 'version' | 'population'> & {
+  version: 27;
+};
+
+export type PersistedWorldV26 = Omit<PersistedWorldV27, 'version' | 'entities' | 'quests' | 'questCooldowns'> & {
   version: 26;
   entities: PersistedEntityV26[];
 };
@@ -214,6 +219,7 @@ export type UpgradeableWorld =
   | PersistedWorldV24
   | PersistedWorldV25
   | PersistedWorldV26
+  | PersistedWorldV27
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -279,6 +285,7 @@ export function capturePersistedWorld(
     },
     quests: [...world.quests.values()].map((quest) => ({ ...quest })),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
+    population: { lastArrivalAt: world.population.lastArrivalAt },
   };
 }
 
@@ -610,9 +617,9 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 26) {
-    return {
+    return upgradePersistedWorld({
       ...persisted,
-      version: PERSISTED_WORLD_VERSION,
+      version: 27,
       entities: persisted.entities.map((entity) => ({
         ...entity,
         practice: 0,
@@ -620,6 +627,14 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
       })),
       quests: [],
       questCooldowns: [],
+    });
+  }
+
+  if (persisted.version === 27) {
+    return {
+      ...persisted,
+      version: PERSISTED_WORLD_VERSION,
+      population: { lastArrivalAt: null },
     };
   }
 
@@ -671,7 +686,7 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
       { ...record },
     ]),
   );
-  world.nodes = new Map(
+  world.nodes = new ResourceNodes(
     persisted.nodes.map((node: ResourceNode) => [
       nodeKey(world.map.width, node.x, node.y),
       { ...node },
@@ -700,6 +715,7 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   };
   world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
+  world.population = { lastArrivalAt: persisted.population.lastArrivalAt };
   rebuildHistoryIndexes(world);
 
   return { world, clock };

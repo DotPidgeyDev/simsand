@@ -11,6 +11,7 @@ const status: SimulationStatus = {
   elapsedSeconds: 12,
   paused: false,
   population: 2,
+  living: 2,
   ticksRun: 120,
   ticksDropped: 0,
   recentTicks: 120,
@@ -79,6 +80,10 @@ function source(overrides: Partial<InspectionSource> = {}): InspectionSource {
       startedAt: new Date(Date.now() - 90_000),
       browserClients: 3,
       lastSave: { tick: 100, savedAt: '2026-11-13T07:00:00.000Z' },
+      lastBackup: undefined,
+      worker: { restarts: 0, lastCrashAt: null, gaveUp: false },
+      saveIntervalMs: 30_000,
+      backupIntervalMs: null,
     }),
     ...overrides,
   };
@@ -103,9 +108,42 @@ describe('inspection server', () => {
         uptimeSeconds: 90,
         browserClients: 3,
         lastSave: { tick: 100, savedAt: '2026-11-13T07:00:00.000Z' },
+        lastBackup: null,
+        worker: { restarts: 0, lastCrashAt: null, gaveUp: false },
       },
       simulation: status,
     });
+  });
+
+  it('reports health with a status code a load balancer can use, and metrics as text', async () => {
+    const fresh = () => ({
+      startedAt: new Date(Date.now() - 90_000),
+      browserClients: 0,
+      lastSave: { tick: 100, savedAt: new Date().toISOString() },
+      lastBackup: undefined,
+      worker: { restarts: 0, lastCrashAt: null, gaveUp: false },
+      saveIntervalMs: 30_000,
+      backupIntervalMs: null,
+    });
+    app = createInspectionServer(source({ getServerInfo: fresh }));
+
+    const healthy = await app.inject({ method: 'GET', url: '/health' });
+    expect(healthy.statusCode).toBe(200);
+    expect(healthy.json()).toMatchObject({ status: 'ok' });
+
+    const metrics = await app.inject({ method: 'GET', url: '/metrics' });
+    expect(metrics.headers['content-type']).toContain('text/plain');
+    expect(metrics.body).toContain('simsand_tick 120\n');
+
+    await app.close();
+    app = createInspectionServer(source({
+      getServerInfo: fresh,
+      getStatus: async () => { throw new Error('Simulation worker is not running'); },
+    }));
+
+    const down = await app.inject({ method: 'GET', url: '/health' });
+    expect(down.statusCode).toBe(503);
+    expect(down.json()).toMatchObject({ status: 'failing' });
   });
 
   it('returns 503 when the simulation does not answer', async () => {

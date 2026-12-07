@@ -235,8 +235,9 @@ model incrementally as simulation systems become real.
     save starts with an empty director. Version 26 gains `profession` on
     each character, seeded from the world seed and the character's ID.
     Version 27 gains `practice` of zero and a bring cooldown of zero on
-    each character, and empty `quests` and `questCooldowns`. The next
-    save writes version 27.
+    each character, and empty `quests` and `questCooldowns`. Version 28
+    gains `population`, holding when the last newcomer arrived, which
+    is null on an upgraded save. The next save writes version 28.
     The map and the profile are stored rather than regenerated, so a
     later change to either generator cannot reshuffle an existing world.
 -   **Capture:** the server sends `world.persist.request`; the worker
@@ -278,11 +279,31 @@ row. Version 6 creates `moderation_actions`, an append-only audit of
 ban and unban actions. The character's `viewerId` in the snapshot is the
 world-side ownership link.
 `WorldStore.backupTo` writes a consistent copy through SQLite's backup
-API. To restore it, stop the server, replace the database file with the
-copy, delete any `-wal` and `-shm` files beside that path, and start
-the server again.
+API. The server saves the world and then backs up every 6 hours
+(`SIMSAND_BACKUP_INTERVAL_MS`) into `backups` beside the database
+(`SIMSAND_BACKUP_DIR`), keeping the newest 8 (`SIMSAND_BACKUP_KEEP`).
+Each copy is written as `<name>.partial` and renamed when complete, so
+an interrupted backup never looks finished. Names sort by time:
+`simsand-20261207T120000000Z.sqlite`.
 
-Not yet implemented: world IDs for more than one world, and scheduled
-backups. A process that is killed without a signal loses up to one save
-interval of progress, including log events that had not been confirmed.
-Restart does not simulate the time the process was stopped.
+`pnpm --filter @simsand/server restore [file]` restores the named
+backup, or the newest. It refuses while a server answers on the
+inspection port. It copies the backup, opens the copy and loads its
+latest world, and only then moves the current database (with its
+`-wal` and `-shm` files) aside as `<db>.pre-restore-<time>` and puts
+the copy in its place. The backup file is never opened or changed. A
+backup this build cannot load leaves the database alone.
+
+The simulation worker runs under `SimulationSupervisor`. When the worker
+exits without being asked, requests waiting on it fail at once and the
+supervisor starts a new worker from the newest valid save after 1
+second, doubling for each crash in the last 10 minutes up to 1 minute.
+After more than 5 crashes in that window it stops, and `/health`
+reports the simulation as failing. A restart loses what happened since
+the last save, as an unclean exit does.
+
+Not yet implemented: world IDs for more than one world, and copying
+backups off the machine. A process that is killed without a signal
+loses up to one save interval of progress, including log events that
+had not been confirmed. Restart does not simulate the time the process
+was stopped.

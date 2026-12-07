@@ -78,4 +78,16 @@ describe('createWorldSnapshot', () => {
       { x: 1, y: 4, item: 'material', quantity: 1 },
     ]);
   });
+
+  it('shares one frozen copy of the static map across snapshots', () => {
+    const map = createWorldMap(4, 4, 'grass');
+    const world = createSimulationWorld(map, 1);
+
+    const first = createWorldSnapshot(world, 1, 0.1);
+    const second = createWorldSnapshot(world, 2, 0.2);
+
+    expect(second.map).toBe(first.map);
+    expect(Object.isFrozen(first.map.tiles)).toBe(true);
+    expect(first.map.tiles).toEqual(Array.from(map.tiles));
+  });
 });

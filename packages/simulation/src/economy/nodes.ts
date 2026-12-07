@@ -2,10 +2,11 @@ import type { ResourceNode } from '@simsand/shared';
 
 import { generateResourceNodes, RESOURCE_NODE_STOCK, routesToward } from '../core/map.js';
 import type { TerrainRoute } from '../core/map.js';
+import { ResourceNodes } from '../core/world.js';
 import type { SimulationWorld } from '../core/world.js';
 
 export function placeGeneratedNodes(world: SimulationWorld): void {
-  world.nodes = new Map(
+  world.nodes = new ResourceNodes(
     generateResourceNodes(world.map, world.seed).map((node) => [
       nodeKey(world.map.width, node.x, node.y),
       node,
@@ -21,21 +22,22 @@ export function nodeAt(world: SimulationWorld, x: number, y: number): ResourceNo
   return world.nodes.get(nodeKey(world.map.width, x, y));
 }
 
-const nodeRoutes = new WeakMap<SimulationWorld, { stamp: string; field: Array<TerrainRoute | undefined> }>();
-
-function nodeStamp(world: SimulationWorld): string {
-  return [...world.nodes.keys()].sort((left, right) => left - right).join(',');
+interface NodeRouteCache {
+  nodes: ResourceNodes;
+  generation: number;
+  field: Array<TerrainRoute | undefined>;
 }
+
+const nodeRoutes = new WeakMap<SimulationWorld, NodeRouteCache>();
 
 // The next step toward the nearest pile. Missing when rock, or a gap, blocks
 // every pile. Rebuilt only when a pile appears or disappears.
 export function nearestNodeTile(world: SimulationWorld, x: number, y: number): TerrainRoute | undefined {
-  const stamp = nodeStamp(world);
+  const { nodes } = world;
   let cached = nodeRoutes.get(world);
 
-  if (!cached || cached.stamp !== stamp) {
-    const goals = new Set(world.nodes.keys());
-    cached = { stamp, field: routesToward(world.map, (index) => goals.has(index)) };
+  if (!cached || cached.nodes !== nodes || cached.generation !== nodes.generation) {
+    cached = { nodes, generation: nodes.generation, field: routesToward(world.map, (index) => nodes.has(index)) };
     nodeRoutes.set(world, cached);
   }
 

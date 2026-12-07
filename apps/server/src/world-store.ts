@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN } from '@simsand/shared';
+import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -900,6 +900,13 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
     return;
   }
 
+  if (event.type === 'character.arrived') {
+    if (!(ARRIVAL_REASONS as readonly unknown[]).includes(payload.reason)) fail('names an unknown arrival reason');
+    if (!Number.isInteger(payload.living) || (payload.living as number) < 0) fail('living count is invalid');
+    if (!Number.isInteger(payload.floor) || (payload.floor as number) < 1) fail('floor is invalid');
+    return;
+  }
+
   if (typeof payload.questId !== 'string' || payload.questId.length === 0) fail('has no quest id');
 
   if (event.type === 'character.encountered') {
@@ -1363,6 +1370,18 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
     }
 
     assertQuests(world);
+  }
+
+  if (Number(world.version) >= 28) {
+    const population = world.population as { lastArrivalAt?: unknown } | null | undefined;
+
+    if (
+      typeof population !== 'object'
+      || population === null
+      || (population.lastArrivalAt !== null && (!isFiniteNumber(population.lastArrivalAt) || population.lastArrivalAt < 0))
+    ) {
+      throw new Error('World population is invalid');
+    }
   }
 
   const ids = new Set(world.entities.map((entity) => entity.id));

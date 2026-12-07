@@ -13,8 +13,9 @@ import { recordDeath } from '../log/events.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
-// Constitution 10 lives ten times as long as constitution 1. Nothing replaces
-// the dead yet. The length comes from tuning, so a test run can extend it.
+// Constitution 10 lives ten times as long as constitution 1. The dead stay
+// in the world; repopulation adds newcomers rather than replacing them. The
+// length comes from tuning, so a test run can extend it.
 export function lifespanSeconds(constitution: number): number {
   return tuning.lifespanPerConstitutionSeconds * constitution;
 }

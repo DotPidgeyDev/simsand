@@ -22,6 +22,8 @@ import {
   applyTuning,
   chronicleSince,
   readDirectorSettings,
+  readPopulationSettings,
+  livingCount,
 } from '@simsand/simulation';
 
 import type {
@@ -36,6 +38,7 @@ if (!parentPort) {
 
 applyTuning();
 const directorSettings = readDirectorSettings();
+const populationSettings = readPopulationSettings();
 
 let loop: ReturnType<typeof createSimulationLoop> | undefined;
 let snapshot: WorldSnapshot | undefined;
@@ -85,7 +88,10 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
           createPopulation(world, message.data?.population ?? 20, seed);
         }
 
-        const runner = createSimulationRunner(world, clock, { director: directorSettings });
+        const runner = createSimulationRunner(world, clock, {
+          director: directorSettings,
+          population: populationSettings,
+        });
 
         loop = createSimulationLoop(runner);
 
@@ -201,6 +207,7 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
               elapsedSeconds: clock.elapsedSeconds,
               paused,
               population: world.entityIds.size,
+              living: livingCount(world),
               ...getSimulationLoopTiming(loop),
             },
           },

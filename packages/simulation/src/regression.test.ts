@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, ENCOUNTER_KINDS, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, ENCOUNTER_KINDS, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -29,7 +29,10 @@ import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
 import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
 import { CACHE_QUANTITY, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_MIN_STEPS, QUEST_REST_SECONDS, encounterFor, updateQuests } from './quests/quests.js';
-import { PILE_RETURN_SECONDS, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
+import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
+import { createPopulation } from './entities/create-population.js';
+import { populationDefaults } from './population/population.js';
+import { createWorldSnapshot } from './systems/snapshot.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
 import { LOG_LIMIT, recordActionEnding } from './log/events.js';
@@ -1281,11 +1284,11 @@ describe('milestone 09 behaviour', () => {
   it('appends bring, its memory, and the quest facts to the catalogs', () => {
     expect(ACTION_IDS.slice(16)).toEqual(['bring']);
     expect(MEMORY_KINDS.slice(7)).toEqual(['bringing']);
-    expect(SIMULATION_LOG_TYPES.slice(13)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
+    expect(SIMULATION_LOG_TYPES.slice(13, 17)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
     expect(QUEST_KINDS).toEqual(['journey']);
     expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died']);
     expect(ENCOUNTER_KINDS).toEqual(['cache', 'traveller']);
-    expect(PERSISTED_WORLD_VERSION).toBe(27);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(27);
   });
 
   function hungerApart(recipientHunger = 0.5) {
@@ -1464,6 +1467,93 @@ describe('milestone 09 behaviour', () => {
       delete entity.practice;
       delete (entity.cooldowns as Record<string, unknown>).bring;
     }
+
+    expect(upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0])).toEqual(current);
+  });
+});
+
+// Milestone 10 close-out, first cycle. A held action is checked against
+// what it reads and nothing else, piles and the map are cached without
+// changing any route, and a world below its floor gains newcomers.
+describe('milestone 10 behaviour', () => {
+  it('ends a held meal or company on the tick it can no longer hold', () => {
+    const { world, left, right } = beside();
+    world.map.tiles[2 * 8 + 5] = TERRAIN_TYPES.indexOf('water');
+    rememberMeeting(world, 'left', 'right', 'log-0', 0);
+
+    Action.kind[left] = ACTION_IDS.indexOf('eat');
+    Action.elapsed[left] = 1;
+    Needs.hunger[left] = 0.6;
+    Action.kind[right] = ACTION_IDS.indexOf('keep');
+    Action.elapsed[right] = 1;
+    Action.target[right] = 'left';
+    Personality.loyalty[right] = 1;
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[left]]).toBe('eat');
+    expect(ACTION_IDS[Action.kind[right]]).toBe('keep');
+
+    Position.x[left] = 5.5;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(left)).toEqual({ action: 'eat', result: 'failed' });
+    expect(readActionOutcome(right)).toEqual({ action: 'keep', result: 'failed' });
+  });
+
+  it('routes to piles as they come and go, however the pile map is changed', () => {
+    const world = createSimulationWorld(createWorldMap(10, 1, 'grass'));
+    world.nodes.set(nodeKey(10, 9, 0), { x: 9, y: 0, item: 'material', quantity: 1 });
+    expect(nearestNodeTile(world, 0.5, 0.5)?.distance).toBe(9);
+
+    world.nodes.set(nodeKey(10, 2, 0), { x: 2, y: 0, item: 'material', quantity: 1 });
+    expect(nearestNodeTile(world, 0.5, 0.5)?.distance).toBe(2);
+
+    takeResource(world, 2.5, 0.5);
+    expect(nearestNodeTile(world, 0.5, 0.5)?.distance).toBe(9);
+  });
+
+  it('shares one copy of the map across snapshots of a world', () => {
+    const world = createSimulationWorld(generateWorldMap(12345), 12345);
+
+    expect(createWorldSnapshot(world, 1, 0.1).map).toBe(createWorldSnapshot(world, 2, 0.2).map);
+  });
+
+  it('brings a newcomer when the living fall below the floor, at most once a minute, and only when asked', () => {
+    const world = createSimulationWorld(generateWorldMap(12345), 12345);
+    createPopulation(world, 2, 12345);
+    for (const eid of world.entityIds.values()) Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
+
+    const off = createSimulationRunner(world, createSimulationClock());
+    for (let i = 0; i < 10; i++) tickSimulation(off);
+    expect(world.entityIds.size).toBe(2);
+
+    const runner = createSimulationRunner(world, off.clock, { population: true });
+    for (let i = 0; i < 10 * 61; i++) tickSimulation(runner);
+
+    const arrivals = world.log.filter((event) => event.type === 'character.arrived');
+    expect(populationDefaults).toEqual({ floor: 20, arrivalSeconds: 60 });
+    expect(arrivals.map((event) => event.participants[0])).toEqual(['character-0003', 'character-0004']);
+    expect(arrivals[0]).toMatchObject({ payload: { reason: 'population_floor', living: 0, floor: 20 } });
+    expect(arrivals[1].elapsedSeconds - arrivals[0].elapsedSeconds).toBeCloseTo(60, 5);
+    expect(Lifecycle.ageSeconds[world.entityIds.get('character-0004')!]).toBeLessThan(1);
+    expect(chronicleSince(world, 1).entries.map((entry) => entry.summary)).toContain('character-0003 arrived in the world');
+
+    const { world: restored } = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed)));
+    expect(restored.population.lastArrivalAt).toBe(world.population.lastArrivalAt);
+    expect(restored.entityIds.has('character-0004')).toBe(true);
+  });
+
+  it('appends the arrival to the catalogs and upgrades a version 27 save with no arrival yet', () => {
+    expect(SIMULATION_LOG_TYPES.slice(17)).toEqual(['character.arrived']);
+    expect(ARRIVAL_REASONS).toEqual(['population_floor']);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(28);
+
+    const world = createSimulationWorld(generateWorldMap(7), 7);
+    createPopulation(world, 2, 7);
+    const current = capturePersistedWorld(world, createSimulationClock(), 7);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 27;
+    delete older.population;
 
     expect(upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0])).toEqual(current);
   });

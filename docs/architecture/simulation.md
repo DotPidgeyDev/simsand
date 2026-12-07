@@ -646,3 +646,18 @@ These are architectural intent, not a commitment to implement every lever immedi
 6. **Re-measure, do not inherit baselines.** Milestone 01 numbers described a bounce-only world. Re-run the 1,000-entity test (and larger samples) after material systems land.
 
 Milestone 10 owns the first concrete pass: commitment-aware actions, pile-route stamp fix, static-map snapshot handling, then capacity levers if still needed.
+
+**Measured in Milestone 10.** 1,000 characters on the generated seed-12345 map, director on, 3,000 ticks (5 simulated minutes), a snapshot and delta every second tick, each system timed on its own and with a V8 CPU profile.
+
+| | Mean tick | `updateActions` | Movement | Snapshot and delta |
+|---|---|---|---|---|
+| Before | 6.1–6.4 ms | 5.9 ms (93%) | 0.21 ms | 0.16 ms |
+| After | 3.1–3.3 ms | 2.8–3.1 ms (88%) | 0.21 ms | 0.11 ms |
+
+Before, a quarter of the profile was rebuilding the pile-route key (`nodeStamp`, 12%) and looking up who a character knows (`knownNeighborId` and `knownRecipientId`, 20%), and another 9% was rehashing each character's fixed bias. Three changes landed:
+
+- **Commitment.** A character holding a meal, drink, rest, labour or a social action other than `buy` is checked against a small state (needs, held items, the tile underfoot, the target). Only when that action ends is the full state built: neighbours, routes, scores. Move, idle and buy read the neighbourhood every tick and always take the full path. The list is `COMMITTED_ACTIONS` in `systems/actions.ts`.
+- **Pile routes.** `world.nodes` is a `ResourceNodes` map whose `generation` changes when a tile gains or loses a pile. The route field is rebuilt only then.
+- **Static map.** Each map's tile array is copied once and frozen, and every snapshot shares that copy.
+
+The bias is now hashed once per character. A seeded 300- and 1,000-character world produces the same entities, piles and log after 5 simulated minutes as before these changes. The remaining time is spread across many small functions. Single ticks of 20–150 ms appeared in both versions at different ticks on repeat runs, under a load average near 5, while garbage collection pauses stayed near 1 ms. They are scheduling, not simulation work. No capacity lever is needed at 1,000 characters.

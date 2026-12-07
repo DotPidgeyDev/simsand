@@ -13,18 +13,39 @@ import type {
 
 import { log } from './logger.js';
 
+export interface SimulationWorkerOptions {
+  // The worker script. Tests replace it with a fixture.
+  workerUrl?: URL;
+  // Called when the worker exits without stop() asking it to.
+  onUnexpectedExit?: (code: number) => void;
+}
+
+interface PendingReply {
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+}
+
 export class SimulationWorker {
   private worker: Worker | undefined;
 
   private nextRequestId = 1;
 
-  private pendingReplies = new Map<string, (value: unknown) => void>();
+  private pendingReplies = new Map<string, PendingReply>();
+
+  private readonly workerUrl: URL;
 
   constructor(
     private readonly onMessage: (
       message: WorkerToServerMessage,
     ) => void,
-  ) {}
+    private readonly options: SimulationWorkerOptions = {},
+  ) {
+    this.workerUrl = options.workerUrl ?? new URL('./worker.ts', import.meta.url);
+  }
+
+  get running(): boolean {
+    return this.worker !== undefined;
+  }
 
   start(
     options: {
@@ -38,7 +59,7 @@ export class SimulationWorker {
     }
 
     this.worker = new Worker(
-      new URL('./worker.ts', import.meta.url),
+      this.workerUrl,
       {
         execArgv: process.execArgv,
       },
@@ -87,10 +108,9 @@ export class SimulationWorker {
       if (this.worker !== worker) return;
 
       this.worker = undefined;
-
-      if (code !== 0) {
-        log.error(`Simulation worker exited with code ${code}`);
-      }
+      this.rejectPending(new Error(`Simulation worker exited with code ${code}`));
+      log.error(`Simulation worker exited unexpectedly with code ${code}`);
+      this.options.onUnexpectedExit?.(code);
     });
 
     this.send({
@@ -183,7 +203,15 @@ export class SimulationWorker {
     if (!worker) return;
 
     this.worker = undefined;
+    this.rejectPending(new Error('Simulation worker stopped'));
     await worker.terminate();
+  }
+
+  private rejectPending(error: Error): void {
+    const pending = [...this.pendingReplies.values()];
+    this.pendingReplies.clear();
+
+    for (const reply of pending) reply.reject(error);
   }
 
   private request<T>(
@@ -198,9 +226,15 @@ export class SimulationWorker {
         reject(new Error(`Simulation worker did not provide ${description} within ${timeoutMs}ms`));
       }, timeoutMs);
 
-      this.pendingReplies.set(key, (value) => {
-        clearTimeout(timer);
-        resolve(value as T);
+      this.pendingReplies.set(key, {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value as T);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        },
       });
 
       try {
@@ -214,7 +248,7 @@ export class SimulationWorker {
   }
 
   private resolveReply(key: string, value: unknown): void {
-    this.pendingReplies.get(key)?.(value);
+    this.pendingReplies.get(key)?.resolve(value);
     this.pendingReplies.delete(key);
   }
 

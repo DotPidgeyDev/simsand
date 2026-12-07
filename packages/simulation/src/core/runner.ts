@@ -11,6 +11,8 @@ import { updateMovement } from '../systems/movement.js';
 import { renewPiles } from '../economy/nodes.js';
 import { updateNeeds } from '../systems/needs.js';
 import { updateQuests } from '../quests/quests.js';
+import { populationDefaults, updatePopulation } from '../population/population.js';
+import type { PopulationSettings } from '../population/population.js';
 
 export interface SimulationRunner {
   world: SimulationWorld;
@@ -18,20 +20,25 @@ export interface SimulationRunner {
   paused: boolean;
   // Off (null) unless asked for, so a test world behaves only by its own rules.
   director: Readonly<DirectorSettings> | null;
+  population: Readonly<PopulationSettings> | null;
 }
 
 export function createSimulationRunner(
   world: SimulationWorld,
   clock: SimulationClock,
-  options: { director?: boolean | Readonly<DirectorSettings> | null } = {},
+  options: {
+    director?: boolean | Readonly<DirectorSettings> | null;
+    population?: boolean | Readonly<PopulationSettings> | null;
+  } = {},
 ): SimulationRunner {
-  const { director = null } = options;
+  const { director = null, population = null } = options;
 
   return {
     world,
     clock,
     paused: false,
     director: director === true ? directorDefaults : director || null,
+    population: population === true ? populationDefaults : population || null,
   };
 }
 
@@ -48,6 +55,7 @@ export function tickSimulation(runner: SimulationRunner): void {
   renewPiles(runner.world);
 
   updateLifecycle(runner.world, deltaSeconds);
+  if (runner.population) updatePopulation(runner.world, runner.population);
   updateActions(runner.world, deltaSeconds);
   updateNeeds(runner.world, deltaSeconds);
   updateMovement(runner.world, deltaSeconds);

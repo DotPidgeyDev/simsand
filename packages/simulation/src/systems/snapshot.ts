@@ -1,9 +1,10 @@
 import { query } from 'bitecs';
 
 import { LIFECYCLE_STATES } from '@simsand/shared';
-import type { EntitySnapshot, ResourceNode, WorldSnapshot } from '@simsand/shared';
+import type { EntitySnapshot, ResourceNode, WorldMapData, WorldSnapshot } from '@simsand/shared';
 
 import { toWorldMapData } from '../core/map.js';
+import type { WorldMap } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
 import { inventoryFor } from '../economy/inventory.js';
 
@@ -12,6 +13,23 @@ import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Position } from '../components/position.js';
 import { Appearance } from '../components/appearance.js';
+
+// Terrain is fixed once a map is generated or restored, so every snapshot
+// of a world shares one frozen copy of its tiles.
+const mapData = new WeakMap<WorldMap, Readonly<WorldMapData>>();
+
+function snapshotMap(map: WorldMap): WorldMapData {
+  let data = mapData.get(map);
+
+  if (!data) {
+    const copy = toWorldMapData(map);
+    Object.freeze(copy.tiles);
+    data = Object.freeze(copy);
+    mapData.set(map, data);
+  }
+
+  return data;
+}
 
 function snapshotNodes(world: SimulationWorld): ResourceNode[] {
   return [...world.nodes.values()]
@@ -53,7 +71,7 @@ export function createWorldSnapshot(
   return {
     tick,
     elapsedSeconds,
-    map: toWorldMapData(world.map),
+    map: snapshotMap(world.map),
     entities: entitySnapshots,
     nodes: snapshotNodes(world),
   };

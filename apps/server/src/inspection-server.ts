@@ -4,11 +4,10 @@ import type { FastifyInstance } from 'fastify';
 import type { ChronicleEntry, EntityInspection, SimulationLogEvent, SimulationStatus, WorldSnapshot } from '@simsand/shared';
 import { chronicleFromEvents } from '@simsand/simulation';
 
-export interface ServerInfo {
-  startedAt: Date;
-  browserClients: number;
-  lastSave: { tick: number; savedAt: string } | undefined;
-}
+import { assessHealth, renderMetrics } from './health.js';
+import type { ServerInfo } from './health.js';
+
+export type { ServerInfo } from './health.js';
 
 export interface InspectionSource {
   getStatus(): Promise<SimulationStatus>;
@@ -48,9 +47,31 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
         uptimeSeconds: Math.round((Date.now() - info.startedAt.getTime()) / 1000),
         browserClients: info.browserClients,
         lastSave: info.lastSave ?? null,
+        lastBackup: info.lastBackup ?? null,
+        worker: info.worker,
       },
       simulation,
     };
+  });
+
+  async function simulationOrError(): Promise<SimulationStatus | Error> {
+    try {
+      return await source.getStatus();
+    } catch (error) {
+      return error instanceof Error ? error : new Error(String(error));
+    }
+  }
+
+  app.get('/health', async (_request, reply) => {
+    const report = assessHealth(source.getServerInfo(), await simulationOrError());
+
+    return reply.code(report.status === 'failing' ? 503 : 200).send(report);
+  });
+
+  app.get('/metrics', async (_request, reply) => {
+    const body = renderMetrics(source.getServerInfo(), await simulationOrError());
+
+    return reply.type('text/plain; version=0.0.4').send(body);
   });
 
   app.get('/entities', async (_request, reply) => {

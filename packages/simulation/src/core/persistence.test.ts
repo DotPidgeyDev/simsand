@@ -411,8 +411,8 @@ describe('world persistence', () => {
     const world = createSimulationWorld();
     const persisted = capturePersistedWorld(world, createSimulationClock(), 1);
 
-    expect(() => restorePersistedWorld({ ...persisted, version: 28 })).toThrow(
-      'Unsupported persisted world version: 28',
+    expect(() => restorePersistedWorld({ ...persisted, version: PERSISTED_WORLD_VERSION + 1 })).toThrow(
+      `Unsupported persisted world version: ${PERSISTED_WORLD_VERSION + 1}`,
     );
   });
 

@@ -716,6 +716,27 @@ export function actionBias(worldSeed: number, characterId: string): Record<Actio
   return bias;
 }
 
+const biasCache = new WeakMap<SimulationWorld, { seed: number; byId: Map<string, Record<ActionId, number>> }>();
+
+// The bias never changes for a character in a world, so it is hashed once.
+function cachedBias(world: SimulationWorld, characterId: string): Record<ActionId, number> {
+  let cache = biasCache.get(world);
+
+  if (!cache || cache.seed !== world.seed) {
+    cache = { seed: world.seed, byId: new Map() };
+    biasCache.set(world, cache);
+  }
+
+  let bias = cache.byId.get(characterId);
+
+  if (!bias) {
+    bias = actionBias(world.seed, characterId);
+    cache.byId.set(characterId, bias);
+  }
+
+  return bias;
+}
+
 export function biasedUtilities(
   utilities: Record<ActionId, number>,
   bias: Record<ActionId, number>,
@@ -969,6 +990,15 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       continue;
     }
 
+    const held = ACTION_IDS[Action.kind[eid]] ?? 'move';
+
+    if (Action.elapsed[eid] > 0 && COMMITTED_ACTIONS.has(held)
+      && continueAction(held, Action.elapsed[eid], committedState(world, eid))) {
+      Action.elapsed[eid] += deltaSeconds;
+      applyAction(eid, held);
+      continue;
+    }
+
     const nearby = livingNeighbors(world, eid, occupancy);
     const neighborId = adjacentLivingId(nearby);
     const knownId = knownNeighborId(world, Identity.id[eid], nearby);
@@ -981,7 +1011,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const landRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'land');
     const campRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'camp');
     const nodeRoute = nearestNodeTile(world, Position.x[eid], Position.y[eid]);
-    const bias = actionBias(world.seed, Identity.id[eid]);
+    const bias = cachedBias(world, Identity.id[eid]);
     const state = needState({
       hunger: Needs.hunger[eid],
       thirst: Needs.thirst[eid],
@@ -1078,6 +1108,36 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     applyAction(eid, next);
     directMove(world, eid, next, state, walks);
   }
+}
+
+// Actions whose urgency, holds and sustain read only the character's needs,
+// what they hold, the tile under them and their target. While one of these
+// continues, nothing else about the neighbourhood or the routes can change
+// the outcome, so neither is built. Move and idle read every walk, and buy
+// reads whichever known neighbour is beside them. A new action joins this
+// list only if `committedState` covers everything it reads.
+const COMMITTED_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>([
+  'eat', 'dine', 'drink', 'rest', 'work', 'gather', 'craft',
+  'bring', 'comfort', 'keep', 'confide', 'bluff', 'greet', 'give',
+]);
+
+function committedState(world: SimulationWorld, eid: number): NeedState {
+  const id = Identity.id[eid];
+  const targetId = Action.target[eid];
+
+  return needState({
+    hunger: Needs.hunger[eid],
+    thirst: Needs.thirst[eid],
+    fatigue: Needs.fatigue[eid],
+    onWater: standingOnWater(world, Position.x[eid], Position.y[eid]),
+    onCamp: standingOnCamp(world, Position.x[eid], Position.y[eid]),
+    canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
+    heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
+    heldFood: heldQuantity(world, id, MEAL_ITEM),
+    nodeStock: nodeAt(world, Position.x[eid], Position.y[eid])?.quantity ?? 0,
+    targetAdjacent: Boolean(targetId) && isAdjacentLiving(world, eid, targetId),
+    targetDistress: targetId ? distressOf(world, targetId) : 0,
+  });
 }
 
 // Next steps for the walks that could steer this tick. Missing when that

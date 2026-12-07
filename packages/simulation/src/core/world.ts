@@ -5,6 +5,28 @@ import type { InventoryRecord, MemoryRecord, QuestRecord, RelationshipRecord, Re
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
 
+// Piles by tile key. The generation changes whenever a tile gains or loses
+// its pile, so a route toward the piles is rebuilt only then.
+export class ResourceNodes extends Map<number, ResourceNode> {
+  generation = 0;
+
+  override set(key: number, node: ResourceNode): this {
+    if (!this.has(key)) this.generation += 1;
+    return super.set(key, node);
+  }
+
+  override delete(key: number): boolean {
+    const removed = super.delete(key);
+    if (removed) this.generation += 1;
+    return removed;
+  }
+
+  override clear(): void {
+    if (this.size > 0) this.generation += 1;
+    super.clear();
+  }
+}
+
 export interface SimulationWorld {
   ecs: ReturnType<typeof createWorld>;
   // Stable entity IDs are what leave the simulation; bitECS handles are
@@ -37,7 +59,7 @@ export interface SimulationWorld {
   // Sparse: a holder appears only once they carry something.
   inventories: Map<string, InventoryRecord>;
   // Sparse: a tile appears only while its pile has quantity left.
-  nodes: Map<number, ResourceNode>;
+  nodes: ResourceNodes;
   // Tile key to the elapsed time when that pile returns at full stock.
   returning: Map<number, number>;
   // Derived from the character record. One viewer owns at most one character.
@@ -48,6 +70,12 @@ export interface SimulationWorld {
   quests: Map<string, QuestRecord>;
   // Character to the elapsed time when they may set out again.
   questCooldowns: Map<string, number>;
+  population: PopulationState;
+}
+
+// Repopulation's memory. Saved with the world.
+export interface PopulationState {
+  lastArrivalAt: number | null;
 }
 
 // The world director's memory. Saved with the world.
@@ -81,12 +109,13 @@ export function createSimulationWorld(
     memoriesByParticipant: new Map(),
     memoryByPairKind: new Map(),
     inventories: new Map(),
-    nodes: new Map(),
+    nodes: new ResourceNodes(),
     returning: new Map(),
     characterByViewer: new Map(),
     viewerByCharacter: new Map(),
     director: { lastActAt: null, targeted: new Map(), hungrySince: new Map(), cursedHoldings: new Map() },
     quests: new Map(),
     questCooldowns: new Map(),
+    population: { lastArrivalAt: null },
   };
 }

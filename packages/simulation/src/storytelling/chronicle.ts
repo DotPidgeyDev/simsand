@@ -35,6 +35,7 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'quest.abandoned': { score: 0.3, tier: 'minor' },
   'quest.completed': { score: 0.5, tier: 'notable' },
   'character.encountered': { score: 0.65, tier: 'significant' },
+  'character.arrived': { score: 0.6, tier: 'significant' },
 };
 
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {
@@ -78,6 +79,8 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
       if (event.payload.encounter === 'traveller') return `${who} met a traveller who shared a meal`;
 
       return `${who} found a cache of ${event.payload.quantity} ${event.payload.item}`;
+    case 'character.arrived':
+      return `${who} arrived in the world`;
   }
 }
 

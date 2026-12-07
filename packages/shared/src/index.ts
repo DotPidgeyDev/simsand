@@ -57,7 +57,7 @@ export interface WorldDelta {
   nodes?: ResourceNode[];
 }
 
-export const PERSISTED_WORLD_VERSION = 27;
+export const PERSISTED_WORLD_VERSION = 28;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -192,6 +192,7 @@ export const SIMULATION_LOG_TYPES = [
   'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
   'character.died',
   'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
+  'character.arrived',
 ] as const;
 
 export type SimulationLogType = (typeof SIMULATION_LOG_TYPES)[number];
@@ -205,9 +206,15 @@ export type InterventionLogType = (typeof INTERVENTION_LOG_TYPES)[number];
 // Facts the world records about a character outside any action or command.
 export const LIFECYCLE_LOG_TYPES = [
   'character.died', 'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
+  'character.arrived',
 ] as const satisfies readonly SimulationLogType[];
 
 export type LifecycleLogType = (typeof LIFECYCLE_LOG_TYPES)[number];
+
+// Append only. Why a newcomer joined the world.
+export const ARRIVAL_REASONS = ['population_floor'] as const;
+
+export type ArrivalReason = (typeof ARRIVAL_REASONS)[number];
 
 export type ActionLogType = Exclude<SimulationLogType, InterventionLogType | LifecycleLogType>;
 
@@ -293,6 +300,8 @@ export interface LifecycleLogPayloads {
   'quest.abandoned': QuestCause & { reason: QuestAbandonReason };
   // A cache names what was found. A traveller shares a meal and water.
   'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
+  // Living characters before the arrival, and the floor that was under them.
+  'character.arrived': { reason: ArrivalReason; living: number; floor: number };
 }
 
 interface LogEventBase<TType extends SimulationLogType, TPayload> {
@@ -471,6 +480,13 @@ export interface PersistedWorld {
   quests: QuestRecord[];
   // When each character may set out again after their last quest ended.
   questCooldowns: Array<{ characterId: string; until: number }>;
+  population: PersistedPopulation;
+}
+
+// What repopulation remembers. Times are elapsed simulation seconds.
+export interface PersistedPopulation {
+  // When the last newcomer arrived. Null before the first.
+  lastArrivalAt: number | null;
 }
 
 // What the world director remembers between checks. Times are elapsed
@@ -594,7 +610,9 @@ export interface SimulationStatus {
   tick: number;
   elapsedSeconds: number;
   paused: boolean;
+  // Every character, the dead included.
   population: number;
+  living: number;
   // Since the worker started.
   ticksRun: number;
   // Ticks skipped because the loop fell further behind than its catch-up limit.

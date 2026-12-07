@@ -15,9 +15,10 @@ const TICKS = 1000;
 const SEEKING_TICKS = 200;
 
 // At 10 ticks per second each tick has 100 ms. Keep simulation work under
-// 10% of that so later systems have room. After Milestone 07 a 1,000-entity
-// tick is about 4–5 ms (mostly updateActions). The Milestone 01 figure of
-// ~0.2 ms described a bounce-only world and is not the current baseline.
+// 10% of that so later systems have room. After Milestone 09 a 1,000-entity
+// tick on the generated map was about 6 ms (93% updateActions); Milestone 10
+// brought it to about 3 ms. The Milestone 01 figure of ~0.2 ms described a
+// bounce-only world and is not the current baseline.
 const TICK_BUDGET_MS = 10;
 
 // Saves run every 30 seconds off the tick path. Budget 100 ms; after

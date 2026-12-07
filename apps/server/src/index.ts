@@ -1,10 +1,10 @@
-import { fileURLToPath } from 'node:url';
-
 import { randomUUID } from 'node:crypto';
 
 import { INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
 
+import { writeBackup } from './backups.js';
 import { ChronicleFeed } from './chronicle-feed.js';
+import { backupSettings, dbPath, inspectPort } from './config.js';
 import { CommandGateway } from './command-gateway.js';
 import { createCommandServer } from './command-server.js';
 import { viewerFeedback } from './platform/feedback.js';
@@ -14,16 +14,16 @@ import { mergeHistory } from './log-history.js';
 import { createInspectionServer } from './inspection-server.js';
 import type { ServerInfo } from './inspection-server.js';
 import { log } from './logger.js';
-import { SimulationWorker } from './simulation-worker.js';
+import { SimulationSupervisor } from './supervisor.js';
 import { BrowserWebSocketServer } from './websocket-server.js';
 import { WorldStore } from './world-store.js';
 
-const DB_PATH = process.env.SIMSAND_DB_PATH
-  ?? fileURLToPath(new URL('../data/simsand.sqlite', import.meta.url));
+const DB_PATH = dbPath();
+const BACKUPS = backupSettings();
 const SAVE_INTERVAL_MS = Number(process.env.SIMSAND_SAVE_INTERVAL_MS ?? 30_000);
 const STATUS_INTERVAL_MS = Number(process.env.SIMSAND_STATUS_INTERVAL_MS ?? 60_000);
 const WS_PORT = Number(process.env.SIMSAND_WS_PORT ?? 8766);
-const INSPECT_PORT = Number(process.env.SIMSAND_INSPECT_PORT ?? 8767);
+const INSPECT_PORT = inspectPort();
 const COMMAND_PORT = Number(process.env.SIMSAND_COMMAND_PORT ?? 8768);
 const LOCAL_HOST = '127.0.0.1';
 
@@ -48,15 +48,33 @@ for (const [name, value] of [
 }
 
 const store = WorldStore.open(DB_PATH, LOG_RETENTION, COMMAND_RECEIPT_MS);
-const savedWorld = store.loadLatest();
 
 const chronicleFeed = new ChronicleFeed();
 const browserServer = new BrowserWebSocketServer(WS_PORT, () => chronicleFeed.recent());
 
 let saveTimer: ReturnType<typeof setInterval> | undefined;
 let statusTimer: ReturnType<typeof setInterval> | undefined;
+let backupTimer: ReturnType<typeof setInterval> | undefined;
 let lastSave: ServerInfo['lastSave'];
+let lastBackup: ServerInfo['lastBackup'];
 let lastTicksDropped = 0;
+let backingUp = false;
+
+async function backupWorld(): Promise<void> {
+  if (backingUp) return;
+  backingUp = true;
+
+  try {
+    await saveWorld('backup');
+    const path = await writeBackup(store, BACKUPS.dir, BACKUPS.keep);
+    lastBackup = { path, at: new Date().toISOString() };
+    log.info(`Backed up the database to ${path}`);
+  } catch (error) {
+    log.error('Failed to back up the database:', error);
+  } finally {
+    backingUp = false;
+  }
+}
 
 async function saveWorld(reason: string): Promise<void> {
   try {
@@ -81,7 +99,7 @@ async function logStatus(): Promise<void> {
 
     log.info(
       `Status: tick ${status.tick}${status.paused ? ' (paused)' : ''}, ` +
-      `${status.population} entities, ${browserServer.clientCount} browser clients, ` +
+      `${status.living} living of ${status.population}, ${browserServer.clientCount} browser clients, ` +
       `tick mean ${status.meanTickMs.toFixed(3)} ms / max ${status.maxTickMs.toFixed(3)} ms, ` +
       `last save ${lastSave ? `tick ${lastSave.tick}` : 'none'}`,
     );
@@ -94,7 +112,7 @@ async function logStatus(): Promise<void> {
   }
 }
 
-const simulation = new SimulationWorker((message) => {
+const supervisor = new SimulationSupervisor((message) => {
   switch (message.type) {
     case 'world.ready':
       log.info(
@@ -103,6 +121,9 @@ const simulation = new SimulationWorker((message) => {
       );
       simulation.requestSnapshot();
       void saveWorld('baseline');
+      // A restarted worker is ready again; the timers from its last run are replaced.
+      clearInterval(saveTimer);
+      clearInterval(statusTimer);
       saveTimer = setInterval(() => void saveWorld('periodic'), SAVE_INTERVAL_MS);
       statusTimer = setInterval(() => void logStatus(), STATUS_INTERVAL_MS);
       break;
@@ -137,7 +158,11 @@ const simulation = new SimulationWorker((message) => {
       log.error(`Simulation error: ${message.data.message}`);
       break;
   }
+}, {
+  loadLatest: () => store.loadLatest(),
+  fresh: { seed: 12345, population: 20 },
 });
+const simulation = supervisor.worker;
 
 const inspectionServer = createInspectionServer({
   getStatus: () => simulation.getStatus(),
@@ -151,7 +176,15 @@ const inspectionServer = createInspectionServer({
   },
   getSnapshot: () => browserServer.getLatestSnapshot(),
   getRecentChronicle: () => chronicleFeed.recent(),
-  getServerInfo: () => ({ startedAt, browserClients: browserServer.clientCount, lastSave }),
+  getServerInfo: () => ({
+    startedAt,
+    browserClients: browserServer.clientCount,
+    lastSave,
+    lastBackup,
+    worker: supervisor.status,
+    saveIntervalMs: SAVE_INTERVAL_MS,
+    backupIntervalMs: BACKUPS.intervalMs,
+  }),
 });
 
 const commandGateway = new CommandGateway(simulation, {
@@ -197,12 +230,12 @@ if (twitchChannel && twitchNick && twitchToken) {
   log.warn('Twitch IRC ignored because SIMSAND_TWITCH_CHANNEL, SIMSAND_TWITCH_NICK and SIMSAND_TWITCH_TOKEN must all be set');
 }
 
-if (savedWorld) {
-  log.info(`Restoring world from ${DB_PATH} at tick ${savedWorld.tick}`);
-  simulation.start({ restore: savedWorld });
-} else {
-  log.info(`No saved world in ${DB_PATH}; creating a new world`);
-  simulation.start({ seed: 12345, population: 20 });
+log.info(`Opening the world in ${DB_PATH}`);
+supervisor.start();
+
+if (BACKUPS.intervalMs !== null) {
+  log.info(`Backing up every ${BACKUPS.intervalMs} ms to ${BACKUPS.dir}, keeping ${BACKUPS.keep}`);
+  backupTimer = setInterval(() => void backupWorld(), BACKUPS.intervalMs);
 }
 
 let stopping = false;
@@ -214,9 +247,10 @@ async function shutdown(signal: string): Promise<void> {
   log.info(`Received ${signal}; saving and stopping simulation...`);
   clearInterval(saveTimer);
   clearInterval(statusTimer);
+  clearInterval(backupTimer);
   await saveWorld('shutdown');
   twitchAdapter?.stop();
-  await simulation.stop();
+  await supervisor.stop();
   await commandServer.close();
   await inspectionServer.close();
   await browserServer.close();
