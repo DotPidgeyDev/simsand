@@ -23,6 +23,9 @@ const PILE_COLORS: Record<ItemId, number> = {
   food: 0xc45c48,
 };
 
+// Matches the director's hubris floor so a curse for hoarding is readable.
+const HOARD_AT = 12;
+
 export async function createRenderer(container: HTMLElement) {
   const app = new Application();
 
@@ -53,8 +56,17 @@ export async function createRenderer(container: HTMLElement) {
   const piles = new Graphics();
   world.addChild(piles);
 
+  // Empty sites a bounty can refill. Drawn under live piles.
+  const returningSites = new Graphics();
+  world.addChild(returningSites);
+
+  // Journey paths sit under characters and above piles.
+  const journeys = new Graphics();
+  world.addChild(journeys);
+
   // Store graphics objects so we can update existing entities.
   const entities = new Map<string, Graphics>();
+  const entityState = new Map<string, EntitySnapshot>();
 
   // Re-added on each frame with a ring, so it stays above characters
   // created after it.
@@ -111,7 +123,7 @@ export async function createRenderer(container: HTMLElement) {
 
   // Placeholder shapes until there is real sprite art. Resting overrides the
   // shape, a ring shows a character who has stopped to eat or drink, and a
-  // dead character is an X.
+  // dead character is an X. A filled bag gets a gold rim so hoarding reads.
   function drawCharacter(
     graphic: Graphics,
     color: number,
@@ -120,6 +132,7 @@ export async function createRenderer(container: HTMLElement) {
     sustaining: boolean,
     working: boolean,
     dead: boolean,
+    hoarding: boolean,
   ): void {
     graphic.clear();
 
@@ -146,10 +159,40 @@ export async function createRenderer(container: HTMLElement) {
     if (working) {
       graphic.rect(-6, -6, 12, 12).stroke({ color: 0xf0d78c, alpha: 0.95, width: 1 });
     }
+
+    if (hoarding) {
+      graphic.circle(0, 0, 10).stroke({ color: 0xe8c872, alpha: 0.95, width: 2 });
+    }
+  }
+
+  function inventoryTotal(entity: EntitySnapshot): number {
+    return entity.inventory.reduce((sum, stack) => sum + stack.quantity, 0);
+  }
+
+  function redrawJourneys(): void {
+    journeys.clear();
+
+    for (const entity of entityState.values()) {
+      if (!entity.destination || entity.lifecycle === 'dead') continue;
+
+      const fromX = entity.x * TILE_SIZE;
+      const fromY = entity.y * TILE_SIZE;
+      const toX = (entity.destination.x + 0.5) * TILE_SIZE;
+      const toY = (entity.destination.y + 0.5) * TILE_SIZE;
+
+      journeys.moveTo(fromX, fromY).lineTo(toX, toY).stroke({
+        color: 0xc9d6ff,
+        alpha: 0.55,
+        width: 1.5,
+      });
+      journeys.circle(toX, toY, 4).stroke({ color: 0xc9d6ff, alpha: 0.9, width: 1.5 });
+    }
   }
 
   function updateEntities(snapshots: EntitySnapshot[]): void {
     for (const entity of snapshots) {
+      entityState.set(entity.id, entity);
+
       let graphic = entities.get(entity.id);
 
       if (!graphic) {
@@ -161,10 +204,20 @@ export async function createRenderer(container: HTMLElement) {
       const dead = entity.lifecycle === 'dead';
       const sustaining = !dead && (entity.eating || entity.drinking);
       const working = !dead && entity.working;
-      const appearance = `${entity.sprite}:${entity.resting}:${sustaining}:${working}:${entity.lifecycle}`;
+      const hoarding = !dead && inventoryTotal(entity) >= HOARD_AT;
+      const appearance = `${entity.sprite}:${entity.resting}:${sustaining}:${working}:${entity.lifecycle}:${hoarding}`;
 
       if (appearanceDrawn.get(entity.id) !== appearance) {
-        drawCharacter(graphic, entity.color, entity.sprite, entity.resting, sustaining, working, dead);
+        drawCharacter(
+          graphic,
+          entity.color,
+          entity.sprite,
+          entity.resting,
+          sustaining,
+          working,
+          dead,
+          hoarding,
+        );
         appearanceDrawn.set(entity.id, appearance);
       }
 
@@ -173,14 +226,19 @@ export async function createRenderer(container: HTMLElement) {
         entity.y * TILE_SIZE,
       );
     }
+
+    redrawJourneys();
   }
 
   function removeEntities(ids: string[]): void {
     for (const id of ids) {
       entities.get(id)?.destroy();
       entities.delete(id);
+      entityState.delete(id);
       appearanceDrawn.delete(id);
     }
+
+    redrawJourneys();
   }
 
   function replaceEntities(snapshots: EntitySnapshot[]): void {
@@ -312,12 +370,24 @@ export async function createRenderer(container: HTMLElement) {
     }
   }
 
+  // Hollow marks for depleted sites. A bounty works on these and on live piles.
+  function replaceReturning(sites: readonly { x: number; y: number }[]): void {
+    returningSites.clear();
+
+    for (const site of sites) {
+      returningSites
+        .circle((site.x + 0.5) * TILE_SIZE, (site.y + 0.5) * TILE_SIZE, 4)
+        .stroke({ color: 0xb08968, alpha: 0.85, width: 1.5 });
+    }
+  }
+
   return {
     setMap,
     updateEntities,
     removeEntities,
     replaceEntities,
     replaceNodes,
+    replaceReturning,
     pulse,
     focus,
     select,

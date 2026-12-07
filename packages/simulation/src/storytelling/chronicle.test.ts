@@ -195,6 +195,24 @@ describe('chronicle', () => {
     });
   });
 
+  it('keeps arrivals in the feed without a notify pulse', () => {
+    const arrived: LifecycleLogEvent = {
+      eventId: 'log-1',
+      type: 'character.arrived',
+      tick: 4,
+      elapsedSeconds: 0.4,
+      participants: ['newcomer'],
+      location: { x: 2.5, y: 2.5 },
+      payload: { reason: 'population_floor', living: 19, floor: 20 },
+    };
+
+    expect(chronicleEntryFromEvent(arrived)).toMatchObject({
+      tier: 'notable',
+      score: 0.4,
+      summary: 'newcomer arrived in the world',
+    });
+  });
+
   it('exposes a character chronicle from the live log without changing actions', () => {
     const { world, left, right } = neighbours();
 

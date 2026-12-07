@@ -9,10 +9,11 @@ const snapshot: WorldSnapshot = {
   elapsedSeconds: 1,
   map: { width: 1, height: 1, tiles: [0] },
   entities: [
-    { id: 'character-0001', x: 1, y: 2, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [] },
-    { id: 'character-0002', x: 3, y: 4, color: 2, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'goods', quantity: 2 }] },
+    { id: 'character-0001', x: 1, y: 2, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
+    { id: 'character-0002', x: 3, y: 4, color: 2, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'goods', quantity: 2 }], destination: null },
   ],
   nodes: [{ x: 0, y: 0, item: 'material', quantity: 3 }],
+    returning: [],
 };
 
 describe('applyDeltaToSnapshot', () => {
@@ -20,7 +21,7 @@ describe('applyDeltaToSnapshot', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 12,
       entities: [
-        { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [] },
+        { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
       ],
       removed: [],
     });
@@ -30,7 +31,7 @@ describe('applyDeltaToSnapshot', () => {
     expect(updated.map).toBe(snapshot.map);
     expect(updated.nodes).toBe(snapshot.nodes);
     expect(updated.entities).toEqual([
-      { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [] },
+      { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
       snapshot.entities[1],
     ]);
   });
@@ -41,7 +42,7 @@ describe('applyDeltaToSnapshot', () => {
       x: 5,
       y: 6,
       color: 3,
-      sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [],
+      sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null,
     };
 
     const updated = applyDeltaToSnapshot(snapshot, {
@@ -72,5 +73,18 @@ describe('applyDeltaToSnapshot', () => {
     });
 
     expect(updated.nodes).toEqual([{ x: 1, y: 1, item: 'material', quantity: 1 }]);
+    expect(updated.returning).toBe(snapshot.returning);
+  });
+
+  it('replaces waiting sites when the delta carries a returning list', () => {
+    const updated = applyDeltaToSnapshot(snapshot, {
+      tick: 11,
+      entities: [],
+      removed: [],
+      returning: [{ x: 2, y: 3 }],
+    });
+
+    expect(updated.returning).toEqual([{ x: 2, y: 3 }]);
+    expect(updated.nodes).toBe(snapshot.nodes);
   });
 });

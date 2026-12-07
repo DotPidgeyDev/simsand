@@ -23,7 +23,7 @@ describe('createWorldDelta', () => {
         drinking: false,
         working: false,
         lifecycle: 'alive',
-        inventory: [],
+        inventory: [], destination: null,
       },
       {
         id: 'character-0002',
@@ -36,10 +36,11 @@ describe('createWorldDelta', () => {
         drinking: false,
         working: false,
         lifecycle: 'alive',
-        inventory: [{ item: 'goods', quantity: 1 }],
+        inventory: [{ item: 'goods', quantity: 1 }], destination: null,
       },
     ],
     nodes: [{ x: 0, y: 0, item: 'material', quantity: 3 }],
+    returning: [],
   };
 
   it('only includes entities whose state changed', () => {
@@ -52,6 +53,7 @@ describe('createWorldDelta', () => {
         previous.entities[1]!,
       ],
       nodes: previous.nodes,
+      returning: previous.returning,
     };
 
     const delta = createWorldDelta(previous, current);
@@ -80,10 +82,11 @@ describe('createWorldDelta', () => {
           drinking: false,
           working: false,
           lifecycle: 'alive',
-          inventory: [],
+          inventory: [], destination: null,
         },
       ],
       nodes: previous.nodes,
+      returning: previous.returning,
     };
 
     const delta = createWorldDelta(previous, current);
@@ -99,6 +102,7 @@ describe('createWorldDelta', () => {
       map,
       entities: [previous.entities[1]!],
       nodes: previous.nodes,
+      returning: previous.returning,
     };
 
     const delta = createWorldDelta(previous, current);
@@ -138,13 +142,27 @@ describe('createWorldDelta', () => {
       ...previous,
       tick: 11,
       entities: [
-        { ...previous.entities[0]!, inventory: [{ item: 'goods', quantity: 1 }] },
+        { ...previous.entities[0]!, inventory: [{ item: 'goods', quantity: 1 }], destination: null },
         previous.entities[1]!,
       ],
     });
 
     expect(delta.entities.map((entity) => entity.id)).toEqual(['character-0001']);
     expect(delta.entities[0]!.inventory).toEqual([{ item: 'goods', quantity: 1 }]);
+  });
+
+  it('includes a character who set out or arrived without moving', () => {
+    const delta = createWorldDelta(previous, {
+      ...previous,
+      tick: 11,
+      entities: [
+        { ...previous.entities[0]!, destination: { x: 4, y: 5 } },
+        previous.entities[1]!,
+      ],
+    });
+
+    expect(delta.entities.map((entity) => entity.id)).toEqual(['character-0001']);
+    expect(delta.entities[0]!.destination).toEqual({ x: 4, y: 5 });
   });
 
   it('replaces the node list when a pile changes', () => {
@@ -156,6 +174,18 @@ describe('createWorldDelta', () => {
 
     expect(delta.entities).toHaveLength(0);
     expect(delta.nodes).toEqual([{ x: 0, y: 0, item: 'material', quantity: 2 }]);
+    expect(delta.returning).toBeUndefined();
+  });
+
+  it('replaces the returning list when a waiting site changes', () => {
+    const delta = createWorldDelta(previous, {
+      ...previous,
+      tick: 11,
+      returning: [{ x: 2, y: 3 }],
+    });
+
+    expect(delta.nodes).toBeUndefined();
+    expect(delta.returning).toEqual([{ x: 2, y: 3 }]);
   });
 
   it('returns an empty delta when nothing changed', () => {
@@ -168,5 +198,6 @@ describe('createWorldDelta', () => {
     expect(delta.entities).toHaveLength(0);
     expect(delta.removed).toHaveLength(0);
     expect(delta.nodes).toBeUndefined();
+    expect(delta.returning).toBeUndefined();
   });
 });

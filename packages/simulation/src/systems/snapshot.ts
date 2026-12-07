@@ -37,6 +37,24 @@ function snapshotNodes(world: SimulationWorld): ResourceNode[] {
     .sort((left, right) => left.y - right.y || left.x - right.x);
 }
 
+function snapshotReturning(world: SimulationWorld): Array<{ x: number; y: number }> {
+  return [...world.returning.keys()]
+    .map((key) => ({
+      x: key % world.map.width,
+      y: Math.floor(key / world.map.width),
+    }))
+    .sort((left, right) => left.y - right.y || left.x - right.x);
+}
+
+function questDestination(
+  world: SimulationWorld,
+  id: string,
+): { x: number; y: number } | null {
+  const quest = world.quests.get(id);
+
+  return quest ? { x: quest.x, y: quest.y } : null;
+}
+
 export function createWorldSnapshot(
   world: SimulationWorld,
   tick: number,
@@ -65,6 +83,7 @@ export function createWorldSnapshot(
       working: Condition.working[eid] === 1,
       lifecycle: LIFECYCLE_STATES[Lifecycle.state[eid]],
       inventory: inventoryFor(world, id),
+      destination: questDestination(world, id),
     });
   }
 
@@ -74,5 +93,6 @@ export function createWorldSnapshot(
     map: snapshotMap(world.map),
     entities: entitySnapshots,
     nodes: snapshotNodes(world),
+    returning: snapshotReturning(world),
   };
 }

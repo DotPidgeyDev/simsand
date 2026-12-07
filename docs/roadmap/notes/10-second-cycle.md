@@ -1,7 +1,7 @@
 # Milestone 10 notes, for the second cycle
 
 **Written:** 2026-12-07, closing the first Milestone 10 cycle  
-**Updated:** 2026-12-08, after the admin log browser  
+**Updated:** 2026-12-08, after stream presentation pass  
 **Use when:** continuing presentation, moderation, platform and
 deployment work in Milestone 10
 
@@ -33,6 +33,10 @@ deployment work in Milestone 10
   newest first (`before`, `limit`, `type`, `participant`). `GET /admin`
   is the localhost browser. `logSequence` lives in `@simsand/shared`.
   Per-character history is unchanged.
+- **Stream view.** Default client hides `#streamer` unless `?streamer`
+  is set. Entity snapshots carry `destination` for an active journey.
+  A gold rim marks 12+ items held. Arrivals are notable, not
+  significant.
 
 ## What the rest of this cycle will find in the way
 
@@ -50,15 +54,15 @@ deployment work in Milestone 10
    manager (systemd or similar) has to restart the server process
    itself. Backups should be copied off the machine. `/admin` is the
    same unauthenticated localhost surface.
-3. **Stream presentation.** Arrivals are significant, so they pulse a
-   ring and do not take the camera. A world refilling after many deaths
-   produces one a minute. Check that the feed does not fill with them.
-4. **Director controls and the floor.** The floor and arrival interval
+3. **Director controls and the floor.** The floor and arrival interval
    are startup settings. If a streamer should change them, that goes
    through the command path, like the director thresholds in the
    original scope.
-5. **Streamer panel.** Still on the captured page, with no bounty-tile
-   marks, no cooldown readout, and only the Vite proxy for commands.
+4. **Streamer panel.** Open with `?streamer`. Waiting pile sites are on
+   the snapshot as `returning`, drawn as hollow marks. Cooldown
+   remaining is on `GET /streamer/cooldowns` and on the buttons. Still
+   missing production command auth beyond the Vite proxy, and live
+   director controls.
 
 ## Persistence, inspection and test constraints
 

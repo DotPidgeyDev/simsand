@@ -222,6 +222,26 @@ export class CommandGateway {
     return result;
   }
 
+  // Milliseconds until each cooled command type is free again for this issuer.
+  remainingCooldowns(
+    issuer: CommandIssuer,
+    types: readonly CommandType[] = INTERVENTION_COMMAND_TYPES,
+    at = this.now(),
+  ): Record<string, number> {
+    const remaining: Record<string, number> = {};
+
+    for (const type of types) {
+      const cooldownMs = this.options.cooldowns?.[type];
+      const lastApplied = this.lastApplied.get(`${issuer.source}\0${issuer.id}\0${type}`);
+
+      remaining[type] = cooldownMs !== undefined && lastApplied !== undefined
+        ? Math.max(0, cooldownMs - (at - lastApplied))
+        : 0;
+    }
+
+    return remaining;
+  }
+
   // One window per issuer. A remembered retry does not take a slot.
   private allow(issuer: CommandIssuer, at: number): boolean {
     const policy = this.options.rateLimit;

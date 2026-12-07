@@ -24,5 +24,6 @@ export function applyDeltaToSnapshot(
     tick: delta.tick,
     entities,
     nodes: delta.nodes ?? snapshot.nodes,
+    returning: delta.returning ?? snapshot.returning,
   };
 }

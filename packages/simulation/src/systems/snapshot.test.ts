@@ -16,7 +16,7 @@ import { createWorldDelta } from './delta.js';
 import { createWorldSnapshot } from './snapshot.js';
 
 describe('createWorldSnapshot', () => {
-  it('puts inventories and resource piles on the render snapshot', () => {
+  it('puts inventories, piles and journey destinations on the render snapshot', () => {
     const map = createWorldMap(8, 8, 'grass');
     const world = createSimulationWorld(map, 1);
     world.nodes.set(nodeKey(map.width, 3, 2), { x: 3, y: 2, item: 'material', quantity: 3 });
@@ -32,6 +32,15 @@ describe('createWorldSnapshot', () => {
       sprite: 'wanderer',
     });
     grantItem(world, 'carrier', 'goods', 2);
+    world.quests.set('carrier', {
+      questId: 'log-1',
+      characterId: 'carrier',
+      kind: 'journey',
+      x: 6,
+      y: 1,
+      startedAt: 0,
+      expiresAt: 600,
+    });
 
     const snapshot = createWorldSnapshot(world, 7, 0.7);
 
@@ -48,12 +57,14 @@ describe('createWorldSnapshot', () => {
         working: false,
         lifecycle: 'alive',
         inventory: [{ item: 'goods', quantity: 2 }],
+        destination: { x: 6, y: 1 },
       },
     ]);
     expect(snapshot.nodes).toEqual([
       { x: 3, y: 2, item: 'material', quantity: 3 },
       { x: 1, y: 4, item: 'material', quantity: 1 },
     ]);
+    expect(snapshot.returning).toEqual([]);
 
     Action.kind[eid] = ACTION_IDS.indexOf('gather');
     Action.elapsed[eid] = MIN_ACTION_SECONDS;
@@ -77,6 +88,14 @@ describe('createWorldSnapshot', () => {
       { x: 3, y: 2, item: 'material', quantity: 2 },
       { x: 1, y: 4, item: 'material', quantity: 1 },
     ]);
+    expect(delta.returning).toBeUndefined();
+
+    world.nodes.delete(nodeKey(map.width, 1, 4));
+    world.returning.set(nodeKey(map.width, 1, 4), world.elapsedSeconds + 90);
+    const depleted = createWorldSnapshot(world, 9, 0.9);
+
+    expect(depleted.returning).toEqual([{ x: 1, y: 4 }]);
+    expect(createWorldDelta(after, depleted).returning).toEqual([{ x: 1, y: 4 }]);
   });
 
   it('shares one frozen copy of the static map across snapshots', () => {

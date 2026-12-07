@@ -71,10 +71,11 @@ describe('executeCommand', () => {
         drinking: false,
         working: false,
         lifecycle: 'alive',
-        inventory: [],
+        inventory: [], destination: null,
       },
     ]);
     expect(createWorldSnapshot(world, 0, 0).nodes).toEqual([]);
+    expect(createWorldSnapshot(world, 0, 0).returning).toEqual([]);
   });
 
   it('removes a character and emits character.removed', () => {

@@ -47,6 +47,30 @@ function sameNodes(
   return true;
 }
 
+function sameReturning(
+  previous: WorldSnapshot['returning'],
+  current: WorldSnapshot['returning'],
+): boolean {
+  if (previous.length !== current.length) return false;
+
+  for (let i = 0; i < previous.length; i++) {
+    if (previous[i]!.x !== current[i]!.x || previous[i]!.y !== current[i]!.y) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function sameDestination(
+  previous: EntitySnapshot['destination'],
+  current: EntitySnapshot['destination'],
+): boolean {
+  if (previous === null || current === null) return previous === current;
+
+  return previous.x === current.x && previous.y === current.y;
+}
+
 function hasChanged(
   previous: EntitySnapshot,
   current: EntitySnapshot,
@@ -61,7 +85,8 @@ function hasChanged(
     previous.drinking !== current.drinking ||
     previous.working !== current.working ||
     previous.lifecycle !== current.lifecycle ||
-    !sameInventory(previous.inventory, current.inventory)
+    !sameInventory(previous.inventory, current.inventory) ||
+    !sameDestination(previous.destination, current.destination)
   );
 }
 
@@ -96,6 +121,10 @@ export function createWorldDelta(
 
   if (!sameNodes(previous.nodes, current.nodes)) {
     delta.nodes = current.nodes;
+  }
+
+  if (!sameReturning(previous.returning, current.returning)) {
+    delta.returning = current.returning;
   }
 
   return delta;

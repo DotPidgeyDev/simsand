@@ -14,12 +14,20 @@ if (!container || !feedList || !streamerForm) {
   throw new Error('World, chronicle or streamer panel container not found');
 }
 
+// Controls stay off the captured stream view unless ?streamer is set.
+const streamerMode = new URLSearchParams(window.location.search).has('streamer');
+streamerForm.hidden = !streamerMode;
+
 const renderer = await createRenderer(container);
 createFullscreenToggle(container);
 const feed = createChronicleFeed(feedList);
-const panel = createStreamerPanel(streamerForm, { onSelect: (id) => renderer.select(id) });
+const panel = streamerMode
+  ? createStreamerPanel(streamerForm, { onSelect: (id) => renderer.select(id) })
+  : undefined;
 
-renderer.onMapClick((point) => panel.handleMapClick(point));
+if (panel) {
+  renderer.onMapClick((point) => panel.handleMapClick(point));
+}
 
 connectToSimulation((message) => {
   switch (message.type) {
@@ -27,19 +35,23 @@ connectToSimulation((message) => {
       console.log('World snapshot received at tick', message.data.tick);
       renderer.setMap(message.data.map);
       renderer.replaceNodes(message.data.nodes);
+      renderer.replaceReturning(message.data.returning);
       renderer.replaceEntities(message.data.entities);
-      panel.replaceCharacters(message.data.entities);
+      panel?.replaceCharacters(message.data.entities);
       break;
 
     case 'world.delta':
-        renderer.removeEntities(message.data.removed);
-        renderer.updateEntities(message.data.entities);
-        panel.removeCharacters(message.data.removed);
-        panel.updateCharacters(message.data.entities);
-        if (message.data.nodes) {
-          renderer.replaceNodes(message.data.nodes);
-        }
-        break;
+      renderer.removeEntities(message.data.removed);
+      renderer.updateEntities(message.data.entities);
+      panel?.removeCharacters(message.data.removed);
+      panel?.updateCharacters(message.data.entities);
+      if (message.data.nodes) {
+        renderer.replaceNodes(message.data.nodes);
+      }
+      if (message.data.returning) {
+        renderer.replaceReturning(message.data.returning);
+      }
+      break;
 
     case 'world.chronicle':
       feed.add(message.data.entries);
@@ -54,5 +66,5 @@ connectToSimulation((message) => {
         }
       }
       break;
-    }
+  }
 });

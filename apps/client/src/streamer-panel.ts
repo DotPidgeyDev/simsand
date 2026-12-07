@@ -1,9 +1,25 @@
-import { COMMAND_PROTOCOL_VERSION } from '@simsand/shared';
-import type { BasicNeed, CommandRequest, CommandResult, EntitySnapshot, ItemId } from '@simsand/shared';
+import { COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
+import type {
+  BasicNeed,
+  CommandRequest,
+  CommandResult,
+  EntitySnapshot,
+  InterventionCommandType,
+  ItemId,
+} from '@simsand/shared';
 
 const COMMAND_URL = '/streamer/commands';
+const COOLDOWNS_URL = '/streamer/cooldowns';
 // A click this many tiles from a character still selects them.
 const PICK_RADIUS = 1.5;
+const COOLDOWN_POLL_MS = 500;
+
+const BUTTON_LABELS: Record<InterventionCommandType, string> = {
+  'intervention.bless': 'Bless',
+  'intervention.curse': 'Curse',
+  'intervention.gift': 'Gift',
+  'intervention.bounty': 'Place',
+};
 
 // The streamer's intervention controls. Characters come from the same
 // snapshots and deltas the map draws. Every command goes through the
@@ -19,10 +35,23 @@ export function createStreamerPanel(
   const bountyQuantity = field<HTMLInputElement>(form, 'bountyQuantity');
   const bountyButton = form.querySelector<HTMLButtonElement>('[data-intervention="bounty"]')!;
   const status = form.querySelector<HTMLElement>('#streamer-status')!;
+  const buttons = new Map(
+    INTERVENTION_COMMAND_TYPES.map((type) => {
+      const short = type.slice('intervention.'.length);
+      const button = form.querySelector<HTMLButtonElement>(`[data-intervention="${short}"]`);
+
+      if (!button) throw new Error(`Streamer panel is missing ${type}`);
+
+      return [type, button] as const;
+    }),
+  );
 
   const characters = new Map<string, EntitySnapshot>();
   let listed = '';
   let bountyArmed = false;
+  let remaining: Record<string, number> = Object.fromEntries(
+    INTERVENTION_COMMAND_TYPES.map((type) => [type, 0]),
+  );
 
   function replaceCharacters(entities: readonly EntitySnapshot[]): void {
     characters.clear();
@@ -98,7 +127,31 @@ export function createStreamerPanel(
   function setBountyArmed(armed: boolean): void {
     bountyArmed = armed;
     bountyButton.setAttribute('aria-pressed', String(armed));
-    if (armed) show('Click a pile or a grass tile on the map', false);
+    if (armed) show('Click a filled or hollow pile mark, or grass', false);
+  }
+
+  function paintCooldowns(): void {
+    for (const type of INTERVENTION_COMMAND_TYPES) {
+      const button = buttons.get(type)!;
+      const ms = remaining[type] ?? 0;
+      const ready = ms <= 0;
+      const label = BUTTON_LABELS[type];
+
+      button.disabled = !ready && !(type === 'intervention.bounty' && bountyArmed);
+      button.textContent = ready ? label : `${label} ${Math.ceil(ms / 1000)}s`;
+    }
+  }
+
+  async function refreshCooldowns(): Promise<void> {
+    try {
+      const response = await fetch(COOLDOWNS_URL);
+      if (!response.ok) return;
+      const body = await response.json() as { cooldowns?: Record<string, number> };
+      remaining = { ...remaining, ...body.cooldowns };
+      paintCooldowns();
+    } catch {
+      // The command server may be down; leave the last known values.
+    }
   }
 
   async function send(command: CommandRequest): Promise<void> {
@@ -114,6 +167,8 @@ export function createStreamerPanel(
 
       if (result.status === 'applied') show(`${command.type} applied`, false);
       else show(result.message, true);
+
+      await refreshCooldowns();
     } catch {
       show('The command server is not reachable', true);
     }
@@ -138,7 +193,7 @@ export function createStreamerPanel(
   form.addEventListener('click', (event) => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-intervention]');
 
-    if (!button) return;
+    if (!button || button.disabled) return;
 
     switch (button.dataset.intervention) {
       case 'bless': {
@@ -170,6 +225,28 @@ export function createStreamerPanel(
         break;
     }
   });
+
+  void refreshCooldowns();
+  const timer = window.setInterval(() => {
+    let dirty = false;
+
+    for (const type of INTERVENTION_COMMAND_TYPES) {
+      const ms = remaining[type] ?? 0;
+      if (ms <= 0) continue;
+      remaining[type] = Math.max(0, ms - COOLDOWN_POLL_MS);
+      dirty = true;
+    }
+
+    if (dirty) paintCooldowns();
+    else void refreshCooldowns();
+  }, COOLDOWN_POLL_MS);
+
+  form.addEventListener('remove', () => window.clearInterval(timer));
+
+  const bountyHint = form.querySelector('.bounty-hint');
+  if (bountyHint) {
+    bountyHint.textContent = 'Bounty: filled piles or hollow waiting sites';
+  }
 
   return { replaceCharacters, updateCharacters, removeCharacters, handleMapClick };
 }

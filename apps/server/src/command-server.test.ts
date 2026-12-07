@@ -128,6 +128,7 @@ describe('command server', () => {
 
   it('submits streamer interventions as the local streamer', async () => {
     const sent: CommandIssuer[] = [];
+    let now = 1_000;
 
     app = createCommandServer({
       viewers: directory(),
@@ -136,7 +137,11 @@ describe('command server', () => {
           sent.push(command.issuer);
           return { commandId: command.commandId, status: 'applied', tick: 1, events: [] };
         },
-      }, { now: () => 1_000, newId: () => 'command-1' }),
+      }, {
+        now: () => now,
+        newId: () => 'command-1',
+        cooldowns: { 'intervention.bless': 30_000 },
+      }),
     });
 
     const response = await app.inject({
@@ -150,6 +155,18 @@ describe('command server', () => {
 
     expect(response.json()).toMatchObject({ commandId: 'command-1', status: 'applied' });
     expect(sent).toEqual([{ source: 'streamer', id: 'local-streamer' }]);
+
+    now = 11_000;
+    const cooldowns = await app.inject({ method: 'GET', url: '/streamer/cooldowns' });
+
+    expect(cooldowns.json()).toEqual({
+      cooldowns: {
+        'intervention.bless': 20_000,
+        'intervention.curse': 0,
+        'intervention.bounty': 0,
+        'intervention.gift': 0,
+      },
+    });
   });
 
   it('does not accept a command for an unknown viewer', async () => {

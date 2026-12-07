@@ -63,10 +63,11 @@ const snapshot: WorldSnapshot = {
   elapsedSeconds: 11.8,
   map: { width: 1, height: 1, tiles: [0] },
   entities: [
-    { id: 'character-0001', x: 1.5, y: 2.5, color: 0xff0000, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [] },
-    { id: 'character-0002', x: 3, y: 4, color: 0x00ff00, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'food', quantity: 1 }] },
+    { id: 'character-0001', x: 1.5, y: 2.5, color: 0xff0000, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
+    { id: 'character-0002', x: 3, y: 4, color: 0x00ff00, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'food', quantity: 1 }], destination: null },
   ],
   nodes: [{ x: 0, y: 0, item: 'material', quantity: 2 }],
+    returning: [],
 };
 
 function source(overrides: Partial<InspectionSource> = {}): InspectionSource {

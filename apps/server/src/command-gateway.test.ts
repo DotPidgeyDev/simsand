@@ -246,6 +246,11 @@ describe('CommandGateway', () => {
       command: { type: 'intervention.curse', params: { characterId: 'ada', need: 'thirst' } },
     }, streamer)).status).toBe('applied');
 
+    now = 25_000;
+    expect(gateway.remainingCooldowns(streamer, ['intervention.bless'], now)).toEqual({
+      'intervention.bless': 5_000,
+    });
+
     now = 30_000;
     expect((await gateway.submit(bless, streamer)).status).toBe('applied');
     expect(sent).toHaveLength(5);

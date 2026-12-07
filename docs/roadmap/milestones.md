@@ -839,7 +839,7 @@ Backups and restore. **Done.** Every 6 hours the server saves, then copies the d
 
 Health and recovery. **Done.** `/health` on the inspection port reports the simulation, the last save, the last backup and the living population as ok, degraded or failing, and answers 503 when failing. `/metrics` serves the same numbers, tick timing and worker restarts in Prometheus text. `SimulationSupervisor` restarts a worker that exits unexpectedly from the latest save, backing off from 1 second to 1 minute, and stops after more than 5 crashes in 10 minutes. Requests waiting on a dead worker fail at once instead of timing out.
 
-Repopulation. **Done.** While fewer than `SIMSAND_POPULATION_FLOOR` characters (20) are alive, one newcomer arrives at most every `SIMSAND_ARRIVAL_SECONDS` (60) simulated seconds. They take the next unused `character-NNNN` ID and start at age zero. Their profile and the land tile where they arrive are seeded from the world seed and that ID. Each arrival is a `character.arrived` lifecycle fact, which the chronicle scores as significant. Like the director, repopulation is off unless the runner is given settings, so test worlds keep their own rules. The dead stay in the world.
+Repopulation. **Done.** While fewer than `SIMSAND_POPULATION_FLOOR` characters (20) are alive, one newcomer arrives at most every `SIMSAND_ARRIVAL_SECONDS` (60) simulated seconds. They take the next unused `character-NNNN` ID and start at age zero. Their profile and the land tile where they arrive are seeded from the world seed and that ID. Each arrival is a `character.arrived` lifecycle fact. The second cycle scores it notable so a refill stays in the feed without a pulse. Like the director, repopulation is off unless the runner is given settings, so test worlds keep their own rules. The dead stay in the world.
 
 Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains null. The database schema is still version 6. Notes for the next cycle are in `docs/roadmap/notes/10-second-cycle.md`.
 
@@ -848,13 +848,21 @@ Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains
 - [x] The retained log and the live window can be paged world-wide by sequence, type and participant.
 - [x] `GET /events` on the inspection port returns that page with a `next` cursor and a chronicle summary when one exists.
 - [x] `GET /admin` serves a localhost page that browses those events.
-- [ ] Streamer panel refinements from the milestone scope, or that scope is deferred.
-- [ ] Stream presentation, deeper moderation, platform adapters and deployment documentation are done or deferred.
+- [x] The streamer panel stays off the captured view unless `?streamer` is set.
+- [x] Journeys under way appear on the render snapshot, and the browser draws the path to the destination.
+- [x] A character holding at least 12 items is marked on the map so hoarding reads without inspection.
+- [x] Arrivals stay in the chronicle feed but no longer pulse as significant.
+- [x] Waiting pile sites are on the render snapshot, and the browser marks them for bounties.
+- [x] The streamer panel shows remaining intervention cooldowns.
+- [ ] Remaining streamer panel refinements (production command auth, director controls), or that scope is deferred.
+- [ ] Deeper moderation, platform adapters and deployment documentation are done or deferred.
 - [ ] Regression for this cycle is updated if behaviour must not regress, the suite passes, and notes for the next cycle are written.
 
 ### What the second cycle has built so far
 
 Admin log browser. **Done.** `WorldStore.eventsPage` and `inspectLog` each return one page newest first. The server merges them in `mergeLogPage`. `GET /events` accepts `before`, `limit`, `type` and `participant`. `GET /admin` is a filterable table over that route. Save format and database schema are unchanged.
+
+Stream presentation. **Done for this pass.** The default browser page hides the streamer form; open `?streamer` to show it. Entity snapshots carry `destination` while a journey is under way, and the client draws a line to that tile. Characters with 12 or more items get a gold rim (the same floor the director uses for hubris). Arrivals score as notable, so a refill still appears in the feed without a notify pulse. Waiting pile sites are on the snapshot as `returning` (hollow marks on the map). `GET /streamer/cooldowns` reports remaining intervention cooldowns for the local streamer, and the panel shows them on each button. Save format is unchanged.
 
 ---
 

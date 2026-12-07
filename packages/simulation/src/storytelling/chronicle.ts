@@ -35,7 +35,8 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'quest.abandoned': { score: 0.3, tier: 'minor' },
   'quest.completed': { score: 0.5, tier: 'notable' },
   'character.encountered': { score: 0.65, tier: 'significant' },
-  'character.arrived': { score: 0.6, tier: 'significant' },
+  // Feed only: a refill can land one a minute, and that should not pulse.
+  'character.arrived': { score: 0.4, tier: 'notable' },
 };
 
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {

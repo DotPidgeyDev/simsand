@@ -25,6 +25,8 @@ export interface EntitySnapshot {
   lifecycle: LifecycleState;
   // Sparse stacks this character holds. Empty when they hold nothing.
   inventory: InventoryStack[];
+  // Destination tile while on a journey. Null when they are not.
+  destination: { x: number; y: number } | null;
 }
 
 // A tile's terrain is stored as its index in this list, so entries may be
@@ -47,6 +49,8 @@ export interface WorldSnapshot {
   entities: EntitySnapshot[];
   // Live piles on the map. A tile with nothing is absent from this list.
   nodes: ResourceNode[];
+  // Depleted pile sites waiting to return. A bounty works on these too.
+  returning: Array<{ x: number; y: number }>;
 }
 
 export interface WorldDelta {
@@ -55,6 +59,8 @@ export interface WorldDelta {
   removed: string[];
   // Present when any pile changed. Replaces the full cached list.
   nodes?: ResourceNode[];
+  // Present when any waiting site changed. Replaces the full cached list.
+  returning?: Array<{ x: number; y: number }>;
 }
 
 export const PERSISTED_WORLD_VERSION = 28;

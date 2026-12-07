@@ -119,6 +119,10 @@ export function createCommandServer(options: {
     options.gateway.submit(request.body, { source: 'streamer', id: LOCAL_STREAMER })
   ));
 
+  app.get('/streamer/cooldowns', async () => ({
+    cooldowns: options.gateway.remainingCooldowns({ source: 'streamer', id: LOCAL_STREAMER }),
+  }));
+
   app.post('/platform/chat', async (request, reply) => {
     let message;
 
