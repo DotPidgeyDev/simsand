@@ -197,7 +197,11 @@ const commandGateway = new CommandGateway(simulation, {
   receipts: store,
   cooldowns: Object.fromEntries(INTERVENTION_COMMAND_TYPES.map((type) => [type, INTERVENTION_COOLDOWN_MS])),
 });
-const commandServer = createCommandServer({ viewers: store, gateway: commandGateway });
+const commandServer = createCommandServer({
+  viewers: store,
+  gateway: commandGateway,
+  getDirector: async () => (await simulation.getStatus()).director,
+});
 
 inspectionServer
   .listen({ host: LOCAL_HOST, port: INSPECT_PORT })

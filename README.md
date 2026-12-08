@@ -191,7 +191,7 @@ Vite will display the local development URL, normally:
 http://localhost:5173
 ```
 
-Open that URL in your browser. Add `?streamer` for the intervention panel (cooldown countdown and bounty marks); the default page is the stream view only.
+Open that URL in your browser. Add `?streamer` for the intervention panel (cooldowns, bounty marks, director controls); the default page is the stream view only.
 
 You should see a tile map of grass, dirt, ponds, rock and gold camps with 20 coloured characters moving around independently. Each character is a square, a diamond or a triangle, depending on its sprite. A resting character is a circle. A character who has stopped to eat or drink has a ring around them. A character working at a camp has a gold square around them. A dead character is an X.
 

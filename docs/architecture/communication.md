@@ -263,8 +263,9 @@ The command types are:
 | `intervention.curse` | `characterId`, `need` (`hunger`, `thirst` or `fatigue`) | admin, streamer, system |
 | `intervention.bounty` | `x`, `y` (integer tile), optional `quantity` 1–5 (default 3) | admin, streamer, system |
 | `intervention.gift` | `characterId`, `item`, `quantity` 1–5 | admin, streamer, system |
+| `director.configure` | Optional `enabled`, `rules`, and threshold numbers | admin, streamer, system |
 
-The world director issues interventions as `{ source: 'system', id: 'world-director' }` from inside the simulation, through `executeCommand` rather than the gateway. Only it sets the command's `reason`; the gateway schema has no such field.
+The world director issues interventions as `{ source: 'system', id: 'world-director' }` from inside the simulation, through `executeCommand` rather than the gateway. Only it sets the command's `reason`; the gateway schema has no such field. `director.configure` changes the running settings only; process restart reloads `SIMSAND_DIRECTOR*`.
 
 A viewer may create one character. The world rejects a second create with `viewer_has_character`, including when the first character is dead. Viewers cannot remove a character.
 
@@ -275,6 +276,8 @@ A viewer may create one character. The world rejects a second create with `viewe
 | `POST /viewers` | Stores a viewer with a server-issued id and the display name from the body. Returns that record. |
 | `POST /viewers/:id/commands` | Submits the body to `CommandGateway` as `{ source: 'viewer', id }`. Unknown viewers are 404. The response is the `CommandResult`. |
 | `POST /streamer/commands` | Submits the body to `CommandGateway` as `{ source: 'streamer', id: 'local-streamer' }`. The response is the `CommandResult`. |
+| `GET /streamer/cooldowns` | Remaining intervention cooldown ms for the local streamer. |
+| `GET /streamer/director` | Live director config from the simulation worker. |
 | `POST /platform/chat` | Accepts a `NormalizedChatMessage`. Maps the platform user to a viewer when needed, parses `!join`, and submits through the gateway. Returns the outcome plus a `feedback` string (or null when ignored). |
 | `POST /moderation/bans` | Bans a viewer or platform account. Writes an audit row. Does not remove the character. |
 | `POST /moderation/unbans` | Clears a ban for a viewer or platform account. |

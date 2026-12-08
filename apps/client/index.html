@@ -144,6 +144,42 @@
         color: #f0a08c;
       }
 
+      #streamer .director {
+        margin: 8px 0 0;
+        padding: 8px;
+        border: 1px solid #3a463c;
+        border-radius: 4px;
+      }
+
+      #streamer .director legend {
+        padding: 0 4px;
+        color: #c4b06a;
+      }
+
+      #streamer .director .check {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        margin: 2px 8px 2px 0;
+        font-size: 13px;
+      }
+
+      #streamer .director .rules {
+        margin: 6px 0;
+      }
+
+      #streamer .director label:not(.check) {
+        display: grid;
+        gap: 2px;
+        flex: 1;
+        font-size: 12px;
+        color: #9aa894;
+      }
+
+      #streamer .director input[type='number'] {
+        width: 100%;
+      }
+
       #chronicle {
         margin: 0;
         padding: 0;
@@ -199,6 +235,28 @@
             <input name="bountyQuantity" type="number" min="1" max="5" value="3" aria-label="Bounty quantity" />
             <button type="button" data-intervention="bounty" aria-pressed="false">Place</button>
           </div>
+          <fieldset id="director" class="director">
+            <legend>Director</legend>
+            <label class="check"><input type="checkbox" name="directorEnabled" /> Enabled</label>
+            <div class="rules">
+              <label class="check"><input type="checkbox" name="ruleMercy" /> mercy</label>
+              <label class="check"><input type="checkbox" name="ruleScarcity" /> scarcity</label>
+              <label class="check"><input type="checkbox" name="ruleKindness" /> kindness</label>
+              <label class="check"><input type="checkbox" name="ruleHubris" /> hubris</label>
+            </div>
+            <div class="row">
+              <label>Act gap (s)<input name="actSeconds" type="number" min="0" step="1" /></label>
+              <label>Target gap (s)<input name="targetSeconds" type="number" min="0" step="1" /></label>
+            </div>
+            <div class="row">
+              <label>Mercy after (s)<input name="mercyAfterSeconds" type="number" min="0" step="1" /></label>
+              <label>Hoard min<input name="hoardMinItems" type="number" min="1" step="1" /></label>
+            </div>
+            <div class="row">
+              <span style="flex: 1"></span>
+              <button type="button" data-director="apply">Apply</button>
+            </div>
+          </fieldset>
           <p id="streamer-status" role="status"></p>
         </form>
         <ul id="chronicle" aria-label="Recent events"></ul>

@@ -854,7 +854,8 @@ Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains
 - [x] Arrivals stay in the chronicle feed but no longer pulse as significant.
 - [x] Waiting pile sites are on the render snapshot, and the browser marks them for bounties.
 - [x] The streamer panel shows remaining intervention cooldowns.
-- [ ] Remaining streamer panel refinements (production command auth, director controls), or that scope is deferred.
+- [x] Streamer and admin can change live director rules and thresholds through `director.configure`; startup env stays the default.
+- [ ] Remaining streamer panel refinements (production command auth), or that scope is deferred.
 - [ ] Deeper moderation, platform adapters and deployment documentation are done or deferred.
 - [ ] Regression for this cycle is updated if behaviour must not regress, the suite passes, and notes for the next cycle are written.
 
@@ -863,6 +864,8 @@ Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains
 Admin log browser. **Done.** `WorldStore.eventsPage` and `inspectLog` each return one page newest first. The server merges them in `mergeLogPage`. `GET /events` accepts `before`, `limit`, `type` and `participant`. `GET /admin` is a filterable table over that route. Save format and database schema are unchanged.
 
 Stream presentation. **Done for this pass.** The default browser page hides the streamer form; open `?streamer` to show it. Entity snapshots carry `destination` while a journey is under way, and the client draws a line to that tile. Characters with 12 or more items get a gold rim (the same floor the director uses for hubris). Arrivals score as notable, so a refill still appears in the feed without a notify pulse. Waiting pile sites are on the snapshot as `returning` (hollow marks on the map). `GET /streamer/cooldowns` reports remaining intervention cooldowns for the local streamer, and the panel shows them on each button. Save format is unchanged.
+
+Director controls. **Done.** `director.configure` patches the running `DirectorSettings` (or turns the director off) through the command gateway for admin and streamer. The result is one `director.configured` log fact and domain event; chronicle scores it minor. `GET /streamer/director` and `/status` expose the live config. Startup `SIMSAND_DIRECTOR*` env is still the default on process start. The `?streamer` panel edits enabled, rules, act/target/mercy gaps and hoard min.
 
 ---
 

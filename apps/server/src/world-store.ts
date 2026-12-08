@@ -827,10 +827,12 @@ function assertLogEvent(value: unknown): asserts value is SimulationLogEvent {
     throw new Error(`Log event ${event.eventId} time is invalid`);
   }
 
-  // Only a fact about a place, such as a bounty pile, may have nobody in it.
+  // Only a fact about a place or the running director may have nobody in it.
   if (
     !Array.isArray(event.participants)
-    || (event.participants.length === 0 && event.type !== 'intervention.bounty')
+    || (event.participants.length === 0
+      && event.type !== 'intervention.bounty'
+      && event.type !== 'director.configured')
     || event.participants.some((id) => typeof id !== 'string' || id.length === 0)
   ) {
     throw new Error(`Log event ${event.eventId} participants are missing`);
@@ -916,6 +918,12 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
     throw new Error(`Log event ${event.eventId} ${what}`);
   };
 
+  if (event.type === 'director.configured') {
+    if (event.participants.length !== 0) fail('must name nobody');
+    assertDirectorConfigPayload(payload, fail);
+    return;
+  }
+
   if (event.participants.length !== 1) fail('must name exactly one character');
 
   if (event.type === 'character.died') {
@@ -956,6 +964,43 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
 
   if (event.type === 'quest.abandoned' && !(QUEST_ABANDON_REASONS as readonly unknown[]).includes(payload.reason)) {
     fail('names an unknown reason');
+  }
+}
+
+function assertDirectorConfigPayload(
+  payload: Record<string, unknown>,
+  fail: (what: string) => never,
+): void {
+  if (typeof payload.commandId !== 'string' || payload.commandId.length === 0) fail('has no command id');
+
+  const issuer = payload.issuer as { source?: unknown; id?: unknown } | null | undefined;
+
+  if (
+    !issuer
+    || !(COMMAND_SOURCES as readonly unknown[]).includes(issuer.source)
+    || typeof issuer.id !== 'string'
+    || issuer.id.length === 0
+  ) {
+    fail('issuer is missing');
+  }
+
+  const config = payload.config as Record<string, unknown> | null | undefined;
+
+  if (!config || typeof config.enabled !== 'boolean') fail('config is missing');
+
+  const rules = config.rules as Record<string, unknown> | null | undefined;
+
+  if (!rules) fail('config rules are missing');
+
+  for (const rule of DIRECTOR_REASONS) {
+    if (typeof rules[rule] !== 'boolean') fail(`config rule ${rule} is missing`);
+  }
+
+  for (const key of [
+    'checkSeconds', 'actSeconds', 'targetSeconds', 'mercyAfterSeconds', 'mercyRadius',
+    'kindnessWindowSeconds', 'kindnessActs', 'hoardMinItems', 'hoardFactor', 'scarcityBounty',
+  ] as const) {
+    if (!isFiniteNumber(config[key]) || (config[key] as number) < 0) fail(`config ${key} is invalid`);
   }
 }
 

@@ -58,6 +58,31 @@ const commandRequestSchema = z.strictObject({
       type: z.literal('intervention.gift'),
       params: z.strictObject({ characterId, item, quantity: interventionQuantity }),
     }),
+    z.strictObject({
+      type: z.literal('director.configure'),
+      params: z.strictObject({
+        enabled: z.boolean().optional(),
+        rules: z.strictObject({
+          mercy: z.boolean().optional(),
+          scarcity: z.boolean().optional(),
+          kindness: z.boolean().optional(),
+          hubris: z.boolean().optional(),
+        }).optional(),
+        checkSeconds: z.number().finite().optional(),
+        actSeconds: z.number().finite().optional(),
+        targetSeconds: z.number().finite().optional(),
+        mercyAfterSeconds: z.number().finite().optional(),
+        mercyRadius: z.number().finite().optional(),
+        kindnessWindowSeconds: z.number().finite().optional(),
+        kindnessActs: z.number().finite().optional(),
+        hoardMinItems: z.number().finite().optional(),
+        hoardFactor: z.number().finite().optional(),
+        scarcityBounty: z.number().finite().optional(),
+      }).refine(
+        (params) => Object.keys(params).length > 0,
+        'At least one director setting is required',
+      ),
+    }),
   ]),
 });
 
@@ -65,9 +90,9 @@ const commandRequestSchema = z.strictObject({
 // interventions stay with admin, streamer, and system; the world director
 // will issue as system.
 const PERMISSIONS: Record<CommandSource, readonly CommandType[]> = {
-  admin: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES],
-  streamer: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES],
-  system: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES],
+  admin: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
+  streamer: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
+  system: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
   viewer: ['character.create'],
 };
 

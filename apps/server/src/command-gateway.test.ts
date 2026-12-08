@@ -201,6 +201,27 @@ describe('CommandGateway', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('lets a streamer configure the director and keeps it from viewers', async () => {
+    const sent: SimulationCommand[] = [];
+    const gateway = new CommandGateway({
+      executeCommand: async (command) => {
+        sent.push(command);
+        return { commandId: command.commandId, status: 'applied', tick: 1, events: [] };
+      },
+    }, { now: () => 1, newId: () => 'command-1' });
+
+    expect((await gateway.submit({
+      protocolVersion: 1,
+      command: { type: 'director.configure', params: { enabled: false } },
+    }, { source: 'streamer', id: 'local-streamer' })).status).toBe('applied');
+    expect(sent[0]).toMatchObject({ type: 'director.configure', params: { enabled: false } });
+
+    expect(await gateway.submit({
+      protocolVersion: 1,
+      command: { type: 'director.configure', params: { enabled: true } },
+    }, { source: 'viewer', id: 'viewer-1' })).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+  });
+
   it('keeps interventions away from viewers', async () => {
     const { gateway, sent } = setup();
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };

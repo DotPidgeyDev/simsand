@@ -169,6 +169,38 @@ describe('command server', () => {
     });
   });
 
+  it('exposes the live director config for the streamer panel', async () => {
+    const director = {
+      enabled: true,
+      rules: { mercy: true, scarcity: false, kindness: true, hubris: true },
+      checkSeconds: 5,
+      actSeconds: 90,
+      targetSeconds: 300,
+      mercyAfterSeconds: 60,
+      mercyRadius: 8,
+      kindnessWindowSeconds: 300,
+      kindnessActs: 3,
+      hoardMinItems: 12,
+      hoardFactor: 3,
+      scarcityBounty: 3,
+    };
+
+    app = createCommandServer({
+      viewers: directory(),
+      gateway: new CommandGateway({
+        executeCommand: async () => {
+          throw new Error('unused');
+        },
+      }),
+      getDirector: async () => director,
+    });
+
+    const response = await app.inject({ method: 'GET', url: '/streamer/director' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ director });
+  });
+
   it('does not accept a command for an unknown viewer', async () => {
     app = createCommandServer({
       viewers: directory(),

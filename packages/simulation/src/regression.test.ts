@@ -1544,7 +1544,7 @@ describe('milestone 10 behaviour', () => {
   });
 
   it('appends the arrival to the catalogs and upgrades a version 27 save with no arrival yet', () => {
-    expect(SIMULATION_LOG_TYPES.slice(17)).toEqual(['character.arrived']);
+    expect(SIMULATION_LOG_TYPES.slice(17)).toEqual(['character.arrived', 'director.configured']);
     expect(ARRIVAL_REASONS).toEqual(['population_floor']);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(28);
 

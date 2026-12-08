@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { PLATFORM_IDS, VIEWER_ID_PATTERN } from '@simsand/shared';
+import type { DirectorConfig } from '@simsand/shared';
 
 import type { CommandGateway } from './command-gateway.js';
 import { viewerFeedback } from './platform/feedback.js';
@@ -62,6 +63,7 @@ const banBodySchema = z.discriminatedUnion('type', [
 export function createCommandServer(options: {
   viewers: ViewerDirectory;
   gateway: CommandGateway;
+  getDirector?: () => Promise<DirectorConfig>;
   now?: () => Date;
   newViewerId?: () => string;
 }): FastifyInstance {
@@ -122,6 +124,21 @@ export function createCommandServer(options: {
   app.get('/streamer/cooldowns', async () => ({
     cooldowns: options.gateway.remainingCooldowns({ source: 'streamer', id: LOCAL_STREAMER }),
   }));
+
+  app.get('/streamer/director', async (_request, reply) => {
+    if (!options.getDirector) {
+      return reply.code(503).send({ error: 'simulation_unavailable', message: 'Director settings are not available' });
+    }
+
+    try {
+      return { director: await options.getDirector() };
+    } catch (error) {
+      return reply.code(503).send({
+        error: 'simulation_unavailable',
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  });
 
   app.post('/platform/chat', async (request, reply) => {
     let message;

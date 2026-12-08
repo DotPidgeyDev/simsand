@@ -1,7 +1,7 @@
 # Milestone 10 notes, for the second cycle
 
 **Written:** 2026-12-07, closing the first Milestone 10 cycle  
-**Updated:** 2026-12-08, after stream presentation pass  
+**Updated:** 2026-12-08, after director controls  
 **Use when:** continuing presentation, moderation, platform and
 deployment work in Milestone 10
 
@@ -54,15 +54,15 @@ deployment work in Milestone 10
    manager (systemd or similar) has to restart the server process
    itself. Backups should be copied off the machine. `/admin` is the
    same unauthenticated localhost surface.
-3. **Director controls and the floor.** The floor and arrival interval
-   are startup settings. If a streamer should change them, that goes
-   through the command path, like the director thresholds in the
-   original scope.
+3. **Population floor.** Arrival interval and floor are still startup
+   settings only. Live director controls are in; the floor can follow
+   the same `*.configure` pattern later if needed.
 4. **Streamer panel.** Open with `?streamer`. Waiting pile sites are on
    the snapshot as `returning`, drawn as hollow marks. Cooldown
-   remaining is on `GET /streamer/cooldowns` and on the buttons. Still
-   missing production command auth beyond the Vite proxy, and live
-   director controls.
+   remaining is on `GET /streamer/cooldowns` and on the buttons. Live
+   director settings are on `GET /streamer/director` and
+   `director.configure`. Still missing production command auth beyond
+   the Vite proxy.
 
 ## Persistence, inspection and test constraints
 

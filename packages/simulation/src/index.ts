@@ -21,6 +21,7 @@ export { updateLifecycle, lifespanSeconds } from './systems/lifecycle.js';
 export { applyTuning, tuning, tuningDefaults } from './tuning.js';
 export { directorDefaults, readDirectorSettings } from './director/settings.js';
 export type { DirectorSettings } from './director/settings.js';
+export { configureDirector, directorConfigOf } from './director/configure.js';
 export { livingCount, populationDefaults, readPopulationSettings, updatePopulation } from './population/population.js';
 export type { PopulationSettings } from './population/population.js';
 export { updateNeeds, derivedStats, fatigueGainPerSecond } from './systems/needs.js';

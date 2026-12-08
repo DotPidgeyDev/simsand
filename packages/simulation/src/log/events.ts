@@ -458,6 +458,22 @@ export function recordLifecycleEvent<TType extends LifecycleLogType>(
   return event;
 }
 
+// World-level fact: who changed the running director, and to what.
+export function recordDirectorConfigured(
+  world: SimulationWorld,
+  payload: LifecycleLogPayloads['director.configured'],
+): LifecycleLogEvent {
+  return append(world, {
+    eventId: nextEventId(world),
+    type: 'director.configured',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: [],
+    location: { x: 0, y: 0 },
+    payload,
+  }) as LifecycleLogEvent;
+}
+
 export function recordDeath(
   world: SimulationWorld,
   eid: number,

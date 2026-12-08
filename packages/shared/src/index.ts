@@ -199,6 +199,7 @@ export const SIMULATION_LOG_TYPES = [
   'character.died',
   'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
+  'director.configured',
 ] as const;
 
 export type SimulationLogType = (typeof SIMULATION_LOG_TYPES)[number];
@@ -213,6 +214,7 @@ export type InterventionLogType = (typeof INTERVENTION_LOG_TYPES)[number];
 export const LIFECYCLE_LOG_TYPES = [
   'character.died', 'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
+  'director.configured',
 ] as const satisfies readonly SimulationLogType[];
 
 export type LifecycleLogType = (typeof LIFECYCLE_LOG_TYPES)[number];
@@ -278,6 +280,38 @@ export const DIRECTOR_REASONS = ['mercy', 'scarcity', 'kindness', 'hubris'] as c
 
 export type DirectorReason = (typeof DIRECTOR_REASONS)[number];
 
+// Live director settings as seen by inspection and the streamer panel.
+// Startup env is the default; a configure command changes the running copy.
+export interface DirectorConfig {
+  enabled: boolean;
+  rules: Record<DirectorReason, boolean>;
+  checkSeconds: number;
+  actSeconds: number;
+  targetSeconds: number;
+  mercyAfterSeconds: number;
+  mercyRadius: number;
+  kindnessWindowSeconds: number;
+  kindnessActs: number;
+  hoardMinItems: number;
+  hoardFactor: number;
+  scarcityBounty: number;
+}
+
+export type DirectorConfigureParams = {
+  enabled?: boolean;
+  rules?: Partial<Record<DirectorReason, boolean>>;
+  checkSeconds?: number;
+  actSeconds?: number;
+  targetSeconds?: number;
+  mercyAfterSeconds?: number;
+  mercyRadius?: number;
+  kindnessWindowSeconds?: number;
+  kindnessActs?: number;
+  hoardMinItems?: number;
+  hoardFactor?: number;
+  scarcityBounty?: number;
+};
+
 // Who asked for an intervention, and the director's reason when it was
 // the director. The command receipt holds the rest.
 interface InterventionCause {
@@ -308,6 +342,8 @@ export interface LifecycleLogPayloads {
   'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
   // Living characters before the arrival, and the floor that was under them.
   'character.arrived': { reason: ArrivalReason; living: number; floor: number };
+  // Resulting live settings after a configure command. Names nobody.
+  'director.configured': { commandId: string; issuer: CommandIssuer; config: DirectorConfig };
 }
 
 interface LogEventBase<TType extends SimulationLogType, TPayload> {
@@ -569,6 +605,12 @@ export type CommandRequest =
   | {
       type: 'intervention.gift';
       params: { characterId: string; item: ItemId; quantity: number };
+    }
+  | {
+      // Patch the running director. Omitted fields stay as they are. Startup
+      // env is unchanged and becomes the default again on the next process.
+      type: 'director.configure';
+      params: DirectorConfigureParams;
     };
 
 export type CommandType = CommandRequest['type'];
@@ -604,7 +646,8 @@ export type DomainEvent =
   | DomainEventBase<'character.created', { characterId: string; x: number; y: number }>
   | DomainEventBase<'character.removed', { characterId: string }>
   // The intervention itself is a log fact. This points at it.
-  | DomainEventBase<'intervention.applied', { logEventId: string; logType: InterventionLogType }>;
+  | DomainEventBase<'intervention.applied', { logEventId: string; logType: InterventionLogType }>
+  | DomainEventBase<'director.configured', { logEventId: string; config: DirectorConfig }>;
 
 export type CommandRejectionReason =
   | 'invalid_command'
@@ -634,6 +677,8 @@ export interface SimulationStatus {
   // Every character, the dead included.
   population: number;
   living: number;
+  // Live director settings. enabled is false when the director is off.
+  director: DirectorConfig;
   // Since the worker started.
   ticksRun: number;
   // Ticks skipped because the loop fell further behind than its catch-up limit.

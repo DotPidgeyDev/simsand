@@ -6,8 +6,10 @@ import type {
 } from '@simsand/shared';
 
 import type { SimulationClock } from '../core/clock.js';
+import type { SimulationRunner } from '../core/runner.js';
 import type { SimulationWorld } from '../core/world.js';
 import { generateCharacterProfile, spriteIdFor } from '../characters/profile.js';
+import { configureDirector } from '../director/configure.js';
 import { createCharacter } from '../entities/create-character.js';
 import { removeCharacter } from '../entities/remove-character.js';
 import { blessCharacter } from '../interventions/bless.js';
@@ -79,13 +81,23 @@ function interventionResult(
 }
 
 // Gameplay validation happens here; the server has already checked syntax
-// and permissions. Must run between ticks.
+// and permissions. Must run between ticks. Director configure needs the
+// runner so it can replace the live settings object.
 export function executeCommand(
   world: SimulationWorld,
   clock: SimulationClock,
   command: SimulationCommand,
+  runner?: SimulationRunner,
 ): CommandResult {
   switch (command.type) {
+    case 'director.configure': {
+      if (!runner) {
+        return rejected(command, 'simulation_unavailable', 'Director settings are not available');
+      }
+
+      return configureDirector(runner, command);
+    }
+
     case 'character.create': {
       const { characterId, x, y, velocityX = 0, velocityY = 0, color = DEFAULT_COLOR } = command.params;
       const viewerId = viewerFor(command);

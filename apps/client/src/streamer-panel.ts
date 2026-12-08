@@ -3,6 +3,8 @@ import type {
   BasicNeed,
   CommandRequest,
   CommandResult,
+  DirectorConfig,
+  DirectorConfigureParams,
   EntitySnapshot,
   InterventionCommandType,
   ItemId,
@@ -10,6 +12,7 @@ import type {
 
 const COMMAND_URL = '/streamer/commands';
 const COOLDOWNS_URL = '/streamer/cooldowns';
+const DIRECTOR_URL = '/streamer/director';
 // A click this many tiles from a character still selects them.
 const PICK_RADIUS = 1.5;
 const COOLDOWN_POLL_MS = 500;
@@ -247,6 +250,59 @@ export function createStreamerPanel(
   if (bountyHint) {
     bountyHint.textContent = 'Bounty: filled piles or hollow waiting sites';
   }
+
+  const directorEnabled = field<HTMLInputElement>(form, 'directorEnabled');
+  const ruleMercy = field<HTMLInputElement>(form, 'ruleMercy');
+  const ruleScarcity = field<HTMLInputElement>(form, 'ruleScarcity');
+  const ruleKindness = field<HTMLInputElement>(form, 'ruleKindness');
+  const ruleHubris = field<HTMLInputElement>(form, 'ruleHubris');
+  const actSeconds = field<HTMLInputElement>(form, 'actSeconds');
+  const targetSeconds = field<HTMLInputElement>(form, 'targetSeconds');
+  const mercyAfterSeconds = field<HTMLInputElement>(form, 'mercyAfterSeconds');
+  const hoardMinItems = field<HTMLInputElement>(form, 'hoardMinItems');
+
+  function fillDirector(config: DirectorConfig): void {
+    directorEnabled.checked = config.enabled;
+    ruleMercy.checked = config.rules.mercy;
+    ruleScarcity.checked = config.rules.scarcity;
+    ruleKindness.checked = config.rules.kindness;
+    ruleHubris.checked = config.rules.hubris;
+    actSeconds.value = String(config.actSeconds);
+    targetSeconds.value = String(config.targetSeconds);
+    mercyAfterSeconds.value = String(config.mercyAfterSeconds);
+    hoardMinItems.value = String(config.hoardMinItems);
+  }
+
+  async function refreshDirector(): Promise<void> {
+    try {
+      const response = await fetch(DIRECTOR_URL);
+      if (!response.ok) return;
+      const body = await response.json() as { director: DirectorConfig };
+      fillDirector(body.director);
+    } catch {
+      // Leave the form as-is if the command server is down.
+    }
+  }
+
+  form.querySelector('[data-director="apply"]')?.addEventListener('click', () => {
+    const params: DirectorConfigureParams = {
+      enabled: directorEnabled.checked,
+      rules: {
+        mercy: ruleMercy.checked,
+        scarcity: ruleScarcity.checked,
+        kindness: ruleKindness.checked,
+        hubris: ruleHubris.checked,
+      },
+      actSeconds: Number(actSeconds.value),
+      targetSeconds: Number(targetSeconds.value),
+      mercyAfterSeconds: Number(mercyAfterSeconds.value),
+      hoardMinItems: Number(hoardMinItems.value),
+    };
+
+    void send({ type: 'director.configure', params }).then(() => refreshDirector());
+  });
+
+  void refreshDirector();
 
   return { replaceCharacters, updateCharacters, removeCharacters, handleMapClick };
 }

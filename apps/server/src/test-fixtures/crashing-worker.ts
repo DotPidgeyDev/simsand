@@ -22,7 +22,32 @@ parentPort?.on('message', (message: { type: string; data?: { restore?: { tick: n
       type: 'world.status',
       data: {
         requestId: message.data?.requestId,
-        status: { tick, elapsedSeconds: tick / 10, paused: false, population: 1, living: 1, ticksRun: 0, ticksDropped: 0, recentTicks: 0, meanTickMs: 0, maxTickMs: 0 },
+        status: {
+          tick,
+          elapsedSeconds: tick / 10,
+          paused: false,
+          population: 1,
+          living: 1,
+          director: {
+            enabled: false,
+            rules: { mercy: true, scarcity: true, kindness: true, hubris: true },
+            checkSeconds: 5,
+            actSeconds: 60,
+            targetSeconds: 300,
+            mercyAfterSeconds: 60,
+            mercyRadius: 8,
+            kindnessWindowSeconds: 300,
+            kindnessActs: 3,
+            hoardMinItems: 12,
+            hoardFactor: 3,
+            scarcityBounty: 3,
+          },
+          ticksRun: 0,
+          ticksDropped: 0,
+          recentTicks: 0,
+          meanTickMs: 0,
+          maxTickMs: 0,
+        },
       },
     });
   }

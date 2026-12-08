@@ -37,6 +37,8 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'character.encountered': { score: 0.65, tier: 'significant' },
   // Feed only: a refill can land one a minute, and that should not pulse.
   'character.arrived': { score: 0.4, tier: 'notable' },
+  // Operator audit; stays out of the stream feed.
+  'director.configured': { score: 0.2, tier: 'minor' },
 };
 
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {
@@ -82,7 +84,20 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
       return `${who} found a cache of ${event.payload.quantity} ${event.payload.item}`;
     case 'character.arrived':
       return `${who} arrived in the world`;
+    case 'director.configured': {
+      const { config, issuer } = event.payload;
+
+      return config.enabled
+        ? `${issuer.source} ${issuer.id} set the director (${enabledRules(config.rules)})`
+        : `${issuer.source} ${issuer.id} turned the director off`;
+    }
   }
+}
+
+function enabledRules(rules: Record<string, boolean>): string {
+  const on = Object.entries(rules).filter(([, value]) => value).map(([rule]) => rule);
+
+  return on.length > 0 ? on.join(', ') : 'no rules';
 }
 
 // Why the world director acted, appended to what it did.

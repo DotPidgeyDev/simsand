@@ -25,6 +25,7 @@ import {
   readDirectorSettings,
   readPopulationSettings,
   livingCount,
+  directorConfigOf,
 } from '@simsand/simulation';
 
 import type {
@@ -209,6 +210,7 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
               paused,
               population: world.entityIds.size,
               living: livingCount(world),
+              director: directorConfigOf(loop.runner),
               ...getSimulationLoopTiming(loop),
             },
           },
@@ -284,7 +286,7 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
 
         send({
           type: 'world.command.result',
-          data: executeCommand(world, clock, message.data),
+          data: executeCommand(world, clock, message.data, loop.runner),
         });
 
         break;
