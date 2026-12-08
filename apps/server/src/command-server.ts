@@ -11,6 +11,7 @@ import type { CommandGateway } from './command-gateway.js';
 import { viewerFeedback } from './platform/feedback.js';
 import { parseNormalizedChatMessage } from './platform/normalize.js';
 import { processChatMessage, type PlatformViewerDirectory } from './platform/process-chat.js';
+import { applyCommandCors, streamerAuthorized, unauthorized } from './streamer-auth.js';
 import type { ModerationAction, ViewerRecord } from './world-store.js';
 
 export interface ViewerDirectory extends PlatformViewerDirectory {
@@ -57,19 +58,31 @@ const banBodySchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-// Local only, until a platform adapter authenticates the viewer. The
-// command body cannot name the issuer. The server uses the viewer id
-// from the route, and only after that viewer was registered here.
+// Viewer routes stay local-trust. Streamer routes accept a shared bearer
+// token when SIMSAND_STREAMER_TOKEN is set, so a production client can
+// reach them outside the Vite proxy.
 export function createCommandServer(options: {
   viewers: ViewerDirectory;
   gateway: CommandGateway;
   getDirector?: () => Promise<DirectorConfig>;
+  // When set, /streamer/* requires Authorization: Bearer <token>.
+  streamerToken?: string;
+  // When set, CORS headers allow that origin to call the command API.
+  corsOrigin?: string;
   now?: () => Date;
   newViewerId?: () => string;
 }): FastifyInstance {
   const now = options.now ?? (() => new Date());
   const newViewerId = options.newViewerId ?? (() => `viewer-${randomUUID().replace(/-/g, '')}`);
   const app = Fastify({ logger: false });
+
+  app.addHook('onRequest', async (request, reply) => {
+    applyCommandCors(request, reply, options.corsOrigin);
+  });
+
+  if (options.corsOrigin) {
+    app.options('/streamer/*', async (_request, reply) => reply.code(204).send());
+  }
 
   app.post('/viewers', async (request, reply) => {
     const parsed = z.strictObject({ displayName: displayNameSchema }).safeParse(request.body);
@@ -115,17 +128,23 @@ export function createCommandServer(options: {
     return options.gateway.submit(request.body, { source: 'viewer', id: viewer.id });
   });
 
-  // The streamer's own controls. Local only, like every route here, until
-  // a platform adapter can authenticate the broadcaster.
-  app.post('/streamer/commands', async (request) => (
-    options.gateway.submit(request.body, { source: 'streamer', id: LOCAL_STREAMER })
-  ));
+  app.post('/streamer/commands', async (request, reply) => {
+    if (!streamerAuthorized(request, options.streamerToken)) return unauthorized(reply);
 
-  app.get('/streamer/cooldowns', async () => ({
-    cooldowns: options.gateway.remainingCooldowns({ source: 'streamer', id: LOCAL_STREAMER }),
-  }));
+    return options.gateway.submit(request.body, { source: 'streamer', id: LOCAL_STREAMER });
+  });
 
-  app.get('/streamer/director', async (_request, reply) => {
+  app.get('/streamer/cooldowns', async (request, reply) => {
+    if (!streamerAuthorized(request, options.streamerToken)) return unauthorized(reply);
+
+    return {
+      cooldowns: options.gateway.remainingCooldowns({ source: 'streamer', id: LOCAL_STREAMER }),
+    };
+  });
+
+  app.get('/streamer/director', async (request, reply) => {
+    if (!streamerAuthorized(request, options.streamerToken)) return unauthorized(reply);
+
     if (!options.getDirector) {
       return reply.code(503).send({ error: 'simulation_unavailable', message: 'Director settings are not available' });
     }

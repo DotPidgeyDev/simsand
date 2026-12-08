@@ -1,6 +1,6 @@
 # Simsand — Persistent Fantasy World
 
-**Status:** Early development — Milestone 10  
+**Status:** Early development — Milestone 11  
 **Version:** 0.2.0  
 **Last updated:** 2026-11-12
 
@@ -191,7 +191,15 @@ Vite will display the local development URL, normally:
 http://localhost:5173
 ```
 
-Open that URL in your browser. Add `?streamer` for the intervention panel (cooldowns, bounty marks, director controls); the default page is the stream view only.
+Open that URL in your browser. Add `?streamer` for the intervention panel (cooldowns, bounty marks, director controls); the default page is the stream view only. Locally the Vite proxy forwards `/streamer` to the command API with no token.
+
+For a production client build that talks to the command API directly:
+
+```bash
+VITE_SIMSAND_COMMAND_URL=https://commands.example pnpm --filter @simsand/client build
+```
+
+On the server set `SIMSAND_STREAMER_TOKEN`, bind with `SIMSAND_COMMAND_HOST` if needed, and set `SIMSAND_COMMAND_CORS_ORIGIN` to the page origin. Open the panel with `?streamer&token=<same secret>` once; the client stores the token in `sessionStorage` and strips it from the address bar.
 
 You should see a tile map of grass, dirt, ponds, rock and gold camps with 20 coloured characters moving around independently. Each character is a square, a diamond or a triangle, depending on its sprite. A resting character is a circle. A character who has stopped to eat or drink has a ring around them. A character working at a camp has a gold square around them. A dead character is an X.
 
@@ -238,6 +246,10 @@ open http://127.0.0.1:8767/admin                 # page over that log (type and 
 | `SIMSAND_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 | `SIMSAND_WS_PORT` | `8766` | Browser WebSocket port |
 | `SIMSAND_INSPECT_PORT` | `8767` | Inspection API port |
+| `SIMSAND_COMMAND_PORT` | `8768` | Command API port |
+| `SIMSAND_COMMAND_HOST` | `127.0.0.1` | Command API bind address. Use a wider bind only with a streamer token |
+| `SIMSAND_STREAMER_TOKEN` | unset | When set, `/streamer/*` requires `Authorization: Bearer <token>` |
+| `SIMSAND_COMMAND_CORS_ORIGIN` | unset | When set, command responses allow that browser origin |
 | `SIMSAND_BACKUP_DIR` | `backups` beside the database | Where scheduled backups go |
 | `SIMSAND_BACKUP_INTERVAL_MS` | `21600000` | Time between backups. `0` turns them off |
 | `SIMSAND_BACKUP_KEEP` | `8` | Backups kept; older ones are deleted |

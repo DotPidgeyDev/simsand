@@ -2,8 +2,9 @@ import { defineConfig } from 'vite';
 
 const COMMAND_SERVER = `http://127.0.0.1:${process.env.SIMSAND_COMMAND_PORT ?? 8768}`;
 
-// The command server sends no CORS headers and stays on localhost. The dev
-// server forwards streamer routes to it so the page can use them.
+// Locally the command API stays on loopback with no token. Vite forwards
+// /streamer so the panel can use relative URLs. Production builds set
+// VITE_SIMSAND_COMMAND_URL (+ CORS / bearer token on the server) instead.
 export default defineConfig({
   server: {
     proxy: {

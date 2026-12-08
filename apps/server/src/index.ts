@@ -4,7 +4,7 @@ import { INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
 
 import { writeBackup } from './backups.js';
 import { ChronicleFeed } from './chronicle-feed.js';
-import { backupSettings, dbPath, inspectPort } from './config.js';
+import { backupSettings, commandCorsOrigin, commandHost, commandPort, dbPath, inspectPort, streamerToken } from './config.js';
 import { CommandGateway } from './command-gateway.js';
 import { createCommandServer } from './command-server.js';
 import { viewerFeedback } from './platform/feedback.js';
@@ -24,7 +24,10 @@ const SAVE_INTERVAL_MS = Number(process.env.SIMSAND_SAVE_INTERVAL_MS ?? 30_000);
 const STATUS_INTERVAL_MS = Number(process.env.SIMSAND_STATUS_INTERVAL_MS ?? 60_000);
 const WS_PORT = Number(process.env.SIMSAND_WS_PORT ?? 8766);
 const INSPECT_PORT = inspectPort();
-const COMMAND_PORT = Number(process.env.SIMSAND_COMMAND_PORT ?? 8768);
+const COMMAND_PORT = commandPort();
+const COMMAND_HOST = commandHost();
+const STREAMER_TOKEN = streamerToken();
+const COMMAND_CORS_ORIGIN = commandCorsOrigin();
 const LOCAL_HOST = '127.0.0.1';
 
 const startedAt = new Date();
@@ -201,6 +204,8 @@ const commandServer = createCommandServer({
   viewers: store,
   gateway: commandGateway,
   getDirector: async () => (await simulation.getStatus()).director,
+  streamerToken: STREAMER_TOKEN,
+  corsOrigin: COMMAND_CORS_ORIGIN,
 });
 
 inspectionServer
@@ -209,8 +214,11 @@ inspectionServer
   .catch((error) => log.error('Failed to start the inspection API:', error));
 
 commandServer
-  .listen({ host: LOCAL_HOST, port: COMMAND_PORT })
-  .then((address) => log.info(`Command API listening on ${address}`))
+  .listen({ host: COMMAND_HOST, port: COMMAND_PORT })
+  .then((address) => {
+    log.info(`Command API listening on ${address}`);
+    if (STREAMER_TOKEN) log.info('Streamer routes require Authorization: Bearer <SIMSAND_STREAMER_TOKEN>');
+  })
   .catch((error) => log.error('Failed to start the command API:', error));
 
 const twitchChannel = process.env.SIMSAND_TWITCH_CHANNEL;

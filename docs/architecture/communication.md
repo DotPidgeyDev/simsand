@@ -269,15 +269,15 @@ The world director issues interventions as `{ source: 'system', id: 'world-direc
 
 A viewer may create one character. The world rejects a second create with `viewer_has_character`, including when the first character is dead. Viewers cannot remove a character.
 
-`createCommandServer` (`apps/server/src/command-server.ts`) is a Fastify server on `127.0.0.1:8768` (`SIMSAND_COMMAND_PORT`). It has no authentication, so it must not be bound to a public interface.
+`createCommandServer` (`apps/server/src/command-server.ts`) is a Fastify server on `SIMSAND_COMMAND_HOST` (default `127.0.0.1`) port `SIMSAND_COMMAND_PORT` (default `8768`). Viewer and moderation routes stay unauthenticated and should stay on loopback or behind another gate. Streamer routes accept an optional shared secret: when `SIMSAND_STREAMER_TOKEN` is set, every `/streamer/*` request needs `Authorization: Bearer <token>` (compared with `timingSafeEqual`). When unset, streamer routes stay open for the local Vite proxy. `SIMSAND_COMMAND_CORS_ORIGIN`, when set, adds CORS allow-origin/methods/headers and answers `OPTIONS` so a separately hosted static client can call the API. The production client reads `VITE_SIMSAND_COMMAND_URL` as the command base (empty keeps relative `/streamer…` paths), takes `?token=` once into `sessionStorage`, and sends the bearer on streamer fetches.
 
 | Route | What it does |
 |---|---|
 | `POST /viewers` | Stores a viewer with a server-issued id and the display name from the body. Returns that record. |
 | `POST /viewers/:id/commands` | Submits the body to `CommandGateway` as `{ source: 'viewer', id }`. Unknown viewers are 404. The response is the `CommandResult`. |
-| `POST /streamer/commands` | Submits the body to `CommandGateway` as `{ source: 'streamer', id: 'local-streamer' }`. The response is the `CommandResult`. |
-| `GET /streamer/cooldowns` | Remaining intervention cooldown ms for the local streamer. |
-| `GET /streamer/director` | Live director config from the simulation worker. |
+| `POST /streamer/commands` | Submits the body to `CommandGateway` as `{ source: 'streamer', id: 'local-streamer' }`. Bearer token required when configured. The response is the `CommandResult`. |
+| `GET /streamer/cooldowns` | Remaining intervention cooldown ms for the local streamer. Bearer token required when configured. |
+| `GET /streamer/director` | Live director config from the simulation worker. Bearer token required when configured. |
 | `POST /platform/chat` | Accepts a `NormalizedChatMessage`. Maps the platform user to a viewer when needed, parses `!join`, and submits through the gateway. Returns the outcome plus a `feedback` string (or null when ignored). |
 | `POST /moderation/bans` | Bans a viewer or platform account. Writes an audit row. Does not remove the character. |
 | `POST /moderation/unbans` | Clears a ban for a viewer or platform account. |

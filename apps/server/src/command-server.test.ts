@@ -365,4 +365,122 @@ describe('command server', () => {
     expect(response.statusCode).toBe(400);
     expect(response.json()).toMatchObject({ error: 'invalid_viewer' });
   });
+
+  it('keeps streamer routes open when no token is configured', async () => {
+    app = createCommandServer({
+      viewers: directory(),
+      gateway: new CommandGateway({
+        executeCommand: async (command) => (
+          { commandId: command.commandId, status: 'applied', tick: 1, events: [] }
+        ),
+      }, { newId: () => 'command-open' }),
+    });
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/streamer/commands',
+      payload: {
+        protocolVersion: 1,
+        command: { type: 'intervention.bless', params: { characterId: 'ada' } },
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ status: 'applied' });
+  });
+
+  it('requires a bearer token on streamer routes when configured', async () => {
+    const token = 'streamer-secret';
+    app = createCommandServer({
+      viewers: directory(),
+      gateway: new CommandGateway({
+        executeCommand: async (command) => (
+          { commandId: command.commandId, status: 'applied', tick: 1, events: [] }
+        ),
+      }, { newId: () => 'command-auth' }),
+      streamerToken: token,
+      getDirector: async () => ({
+        enabled: true,
+        rules: { mercy: true, scarcity: true, kindness: true, hubris: true },
+        checkSeconds: 5,
+        actSeconds: 60,
+        targetSeconds: 300,
+        mercyAfterSeconds: 60,
+        mercyRadius: 8,
+        kindnessWindowSeconds: 300,
+        kindnessActs: 3,
+        hoardMinItems: 12,
+        hoardFactor: 3,
+        scarcityBounty: 3,
+      }),
+    });
+
+    const missing = await app.inject({ method: 'GET', url: '/streamer/cooldowns' });
+    expect(missing.statusCode).toBe(401);
+    expect(missing.json()).toMatchObject({ error: 'unauthorized' });
+
+    const wrong = await app.inject({
+      method: 'GET',
+      url: '/streamer/cooldowns',
+      headers: { authorization: 'Bearer wrong-token' },
+    });
+    expect(wrong.statusCode).toBe(401);
+
+    const ok = await app.inject({
+      method: 'POST',
+      url: '/streamer/commands',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        protocolVersion: 1,
+        command: { type: 'intervention.bless', params: { characterId: 'ada' } },
+      },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ status: 'applied' });
+
+    const director = await app.inject({
+      method: 'GET',
+      url: '/streamer/director',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(director.statusCode).toBe(200);
+    expect(director.json()).toMatchObject({ director: { enabled: true } });
+  });
+
+  it('answers CORS preflight and headers when an origin is configured', async () => {
+    const origin = 'https://panel.example';
+    app = createCommandServer({
+      viewers: directory(),
+      gateway: new CommandGateway({
+        executeCommand: async () => {
+          throw new Error('unused');
+        },
+      }),
+      streamerToken: 'secret',
+      corsOrigin: origin,
+    });
+
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/streamer/cooldowns',
+      headers: {
+        origin,
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(origin);
+    expect(preflight.headers['access-control-allow-headers']).toMatch(/authorization/i);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/streamer/cooldowns',
+      headers: { authorization: 'Bearer secret', origin },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe(origin);
+  });
 });

@@ -11,6 +11,28 @@ export function inspectPort(env: Env = process.env): number {
   return Number(env.SIMSAND_INSPECT_PORT ?? 8767);
 }
 
+export function commandPort(env: Env = process.env): number {
+  return Number(env.SIMSAND_COMMAND_PORT ?? 8768);
+}
+
+// Loopback by default. Set to 0.0.0.0 (with a streamer token) when a
+// production client must reach the command API from another host.
+export function commandHost(env: Env = process.env): string {
+  return env.SIMSAND_COMMAND_HOST?.trim() || '127.0.0.1';
+}
+
+export function streamerToken(env: Env = process.env): string | undefined {
+  const token = env.SIMSAND_STREAMER_TOKEN?.trim();
+
+  return token || undefined;
+}
+
+export function commandCorsOrigin(env: Env = process.env): string | undefined {
+  const origin = env.SIMSAND_COMMAND_CORS_ORIGIN?.trim();
+
+  return origin || undefined;
+}
+
 export interface BackupSettings {
   dir: string;
   // Null turns scheduled backups off.

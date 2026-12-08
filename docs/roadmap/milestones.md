@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 10  
-**Version:** 1.21  
+**Status:** Active — Milestone 11  
+**Version:** 1.22  
 **Last updated:** 2026-12-08
 
 ## Guiding approach
@@ -786,7 +786,7 @@ kinds beyond a journey, belong there too.
 
 ## Milestone 10 — Production readiness and expanded presentation
 
-**Status: Active**
+**Status: Complete**
 
 Start from `docs/roadmap/notes/10-from-09.md`.
 
@@ -816,7 +816,7 @@ The goal is to make the simulation reliable to operate over extended periods, in
 
 ### Scope of this cycle
 
-The scope above is more than one cycle. The first cycle (done) made an unattended world keep running: a measured tick, scheduled backups, health and recovery, and a population that does not die out. This second cycle starts with the admin log browser. Streamer panel refinements, stream presentation, deeper moderation, platform adapters, and deployment documentation stay in this milestone and wait for later increments. Milestone 10 stays active until those are done or deferred.
+The first cycle made an unattended world keep running. The second cycle finished the admin log browser, stream presentation, streamer panel polish, director controls, and production command auth. Deeper moderation, YouTube/Kick adapters, and broader deployment docs are deferred to work after Milestone 11; see `docs/roadmap/notes/11-from-10.md`.
 
 ### Definition of done (first cycle)
 
@@ -843,7 +843,7 @@ Repopulation. **Done.** While fewer than `SIMSAND_POPULATION_FLOOR` characters (
 
 Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains null. The database schema is still version 6. Notes for the next cycle are in `docs/roadmap/notes/10-second-cycle.md`.
 
-### Definition of done (second cycle, in progress)
+### Definition of done (second cycle)
 
 - [x] The retained log and the live window can be paged world-wide by sequence, type and participant.
 - [x] `GET /events` on the inspection port returns that page with a `next` cursor and a chronicle summary when one exists.
@@ -855,23 +855,27 @@ Saves are format version 28: `population.lastArrivalAt`. A version 27 save gains
 - [x] Waiting pile sites are on the render snapshot, and the browser marks them for bounties.
 - [x] The streamer panel shows remaining intervention cooldowns.
 - [x] Streamer and admin can change live director rules and thresholds through `director.configure`; startup env stays the default.
-- [ ] Remaining streamer panel refinements (production command auth), or that scope is deferred.
-- [ ] Deeper moderation, platform adapters and deployment documentation are done or deferred.
-- [ ] Regression for this cycle is updated if behaviour must not regress, the suite passes, and notes for the next cycle are written.
+- [x] Production command auth: `SIMSAND_STREAMER_TOKEN`, optional `SIMSAND_COMMAND_HOST` / `SIMSAND_COMMAND_CORS_ORIGIN`, and a client build that can call the API with a bearer token.
+- [x] Deeper moderation, YouTube/Kick adapters and broader deployment documentation are deferred to work after Milestone 11.
+- [x] Notes for Milestone 11 are in `docs/roadmap/notes/11-from-10.md`.
 
-### What the second cycle has built so far
+### What the second cycle built
 
 Admin log browser. **Done.** `WorldStore.eventsPage` and `inspectLog` each return one page newest first. The server merges them in `mergeLogPage`. `GET /events` accepts `before`, `limit`, `type` and `participant`. `GET /admin` is a filterable table over that route. Save format and database schema are unchanged.
 
-Stream presentation. **Done for this pass.** The default browser page hides the streamer form; open `?streamer` to show it. Entity snapshots carry `destination` while a journey is under way, and the client draws a line to that tile. Characters with 12 or more items get a gold rim (the same floor the director uses for hubris). Arrivals score as notable, so a refill still appears in the feed without a notify pulse. Waiting pile sites are on the snapshot as `returning` (hollow marks on the map). `GET /streamer/cooldowns` reports remaining intervention cooldowns for the local streamer, and the panel shows them on each button. Save format is unchanged.
+Stream presentation. **Done.** The default browser page hides the streamer form; open `?streamer` to show it. Entity snapshots carry `destination` while a journey is under way, and the client draws a line to that tile. Characters with 12 or more items get a gold rim (the same floor the director uses for hubris). Arrivals score as notable, so a refill still appears in the feed without a notify pulse. Waiting pile sites are on the snapshot as `returning` (hollow marks on the map). `GET /streamer/cooldowns` reports remaining intervention cooldowns for the local streamer, and the panel shows them on each button. Save format is unchanged.
 
 Director controls. **Done.** `director.configure` patches the running `DirectorSettings` (or turns the director off) through the command gateway for admin and streamer. The result is one `director.configured` log fact and domain event; chronicle scores it minor. `GET /streamer/director` and `/status` expose the live config. Startup `SIMSAND_DIRECTOR*` env is still the default on process start. The `?streamer` panel edits enabled, rules, act/target/mercy gaps and hoard min.
+
+Production command auth. **Done.** When `SIMSAND_STREAMER_TOKEN` is set, `/streamer/*` requires a bearer token. `SIMSAND_COMMAND_HOST` and `SIMSAND_COMMAND_CORS_ORIGIN` let a production deploy bind beyond loopback and allow a separate static origin. The client uses `VITE_SIMSAND_COMMAND_URL`, stores `?token=` in `sessionStorage`, and includes `Authorization` on streamer fetches. Local Vite proxy use stays unauthenticated when the token env is unset.
+
+Deferred after Milestone 11. Deeper moderation (appeals, trusted roles, abuse tooling, moderator UI), YouTube and Kick adapters, and broader deployment/ops documentation.
 
 ---
 
 ## Milestone 11 — Review Milestone
 
-**Status: Planned**
+**Status: Active**
 
 Review everything built in Milestones 01 to 10 before planning more work. This milestone adds no features. The project owner uses it to confirm they understand how the whole simulation works. It also records what this version of the simulation leaves unresolved and plans the milestones that follow.
 

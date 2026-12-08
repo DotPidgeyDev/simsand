@@ -10,12 +10,42 @@ import type {
   ItemId,
 } from '@simsand/shared';
 
-const COMMAND_URL = '/streamer/commands';
-const COOLDOWNS_URL = '/streamer/cooldowns';
-const DIRECTOR_URL = '/streamer/director';
+const TOKEN_STORAGE_KEY = 'simsand.streamerToken';
+// Empty VITE_SIMSAND_COMMAND_URL keeps relative /streamer… paths for the Vite proxy.
+const COMMAND_BASE = (import.meta.env.VITE_SIMSAND_COMMAND_URL as string | undefined)?.replace(/\/$/, '') ?? '';
+const COMMAND_URL = `${COMMAND_BASE}/streamer/commands`;
+const COOLDOWNS_URL = `${COMMAND_BASE}/streamer/cooldowns`;
+const DIRECTOR_URL = `${COMMAND_BASE}/streamer/director`;
 // A click this many tiles from a character still selects them.
 const PICK_RADIUS = 1.5;
 const COOLDOWN_POLL_MS = 500;
+
+function readStreamerToken(): string | undefined {
+  const fromQuery = new URLSearchParams(window.location.search).get('token')?.trim();
+
+  if (fromQuery) {
+    sessionStorage.setItem(TOKEN_STORAGE_KEY, fromQuery);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('token');
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    return fromQuery;
+  }
+
+  return sessionStorage.getItem(TOKEN_STORAGE_KEY)?.trim() || undefined;
+}
+
+function streamerHeaders(extra?: HeadersInit): Headers {
+  const headers = new Headers(extra);
+  const token = readStreamerToken();
+
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  return headers;
+}
+
+function missingProductionToken(): boolean {
+  return Boolean(COMMAND_BASE) && !readStreamerToken();
+}
 
 const BUTTON_LABELS: Record<InterventionCommandType, string> = {
   'intervention.bless': 'Bless',
@@ -146,8 +176,13 @@ export function createStreamerPanel(
   }
 
   async function refreshCooldowns(): Promise<void> {
+    if (missingProductionToken()) {
+      show('Add ?token=… once; the panel stores it for this session', true);
+      return;
+    }
+
     try {
-      const response = await fetch(COOLDOWNS_URL);
+      const response = await fetch(COOLDOWNS_URL, { headers: streamerHeaders() });
       if (!response.ok) return;
       const body = await response.json() as { cooldowns?: Record<string, number> };
       remaining = { ...remaining, ...body.cooldowns };
@@ -158,12 +193,17 @@ export function createStreamerPanel(
   }
 
   async function send(command: CommandRequest): Promise<void> {
+    if (missingProductionToken()) {
+      show('Add ?token=… once; the panel stores it for this session', true);
+      return;
+    }
+
     show(`Sending ${command.type}…`, false);
 
     try {
       const response = await fetch(COMMAND_URL, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: streamerHeaders({ 'content-type': 'application/json' }),
         body: JSON.stringify({ protocolVersion: COMMAND_PROTOCOL_VERSION, command }),
       });
       const result = await response.json() as CommandResult;
@@ -274,8 +314,13 @@ export function createStreamerPanel(
   }
 
   async function refreshDirector(): Promise<void> {
+    if (missingProductionToken()) {
+      show('Add ?token=… once; the panel stores it for this session', true);
+      return;
+    }
+
     try {
-      const response = await fetch(DIRECTOR_URL);
+      const response = await fetch(DIRECTOR_URL, { headers: streamerHeaders() });
       if (!response.ok) return;
       const body = await response.json() as { director: DirectorConfig };
       fillDirector(body.director);
