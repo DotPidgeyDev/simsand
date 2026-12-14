@@ -60,10 +60,10 @@ simsand/
 
 | Package | Responsibility |
 |---|---|
-| `apps/client` | Browser application, PixiJS rendering and user-facing interfaces |
-| `apps/server` | Server lifecycle, worker management and client communication |
-| `packages/simulation` | ECS, simulation state, entities, systems and world logic |
-| `packages/shared` | Shared types, interfaces and communication contracts |
+| `apps/client` | PixiJS observer, chronicle feed, optional `?streamer` panel |
+| `apps/server` | Worker host (`SimulationSupervisor`), WebSockets, commands/Twitch, SQLite, localhost inspect/`/admin` |
+| `packages/simulation` | ECS, systems, domain stores, log, director, storytelling |
+| `packages/shared` | Catalogs and typed contracts (`WorldSnapshot`, `PersistedWorld`, commands, log types) |
 
 ### Architectural boundaries
 

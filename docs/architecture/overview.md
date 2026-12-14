@@ -1,8 +1,8 @@
 # Architecture Overview
 
-**Status:** Active implementation — foundational architecture  
-**Version:** 1.1  
-**Last updated:** 2026-11-12
+**Status:** Active implementation — Milestones 01–10 in production paths  
+**Version:** 1.2  
+**Last updated:** 2026-12-15
 
 This document describes the technical architecture and design direction of Simsand, a persistent, autonomous fantasy world designed for livestream participation.
 
@@ -130,8 +130,7 @@ Twitch / YouTube / Kick
 
 Browser Client
     |
-    PixiJS World Renderer
-    Vue Administration UI
+    PixiJS World Renderer (+ optional streamer panel, chronicle feed)
     |
     WebSocket
     |
@@ -146,7 +145,7 @@ Additional responsibilities such as HTTP APIs, livestream integrations, command 
 
 ### Application server
 
-**Status: Partially implemented**
+**Status: Implemented — core host; deeper public HTTP and multi-platform adapters deferred**
 
 The Node.js server currently:
 
@@ -160,12 +159,15 @@ The Node.js server currently:
 - Saves and restores world snapshots in SQLite.
 - Validates external commands (schema, protocol version, source permissions, rate limit and idempotency key) and routes accepted commands to the simulation through `CommandGateway`.
 - Logs a status line every minute and warns when the simulation drops ticks.
-- Serves a read-only Fastify inspection API on `127.0.0.1` (status, entity list, single entity).
+- Serves a read-only Fastify inspection API on `127.0.0.1` (status, health, metrics, entities, history, chronicle, paged events, static `/admin` log browser).
+- May import `@simsand/simulation` for pure helpers (persisted-world upgrade, chronicle scoring on inspection paths). The worker still owns live ECS state.
+- Hosts Twitch chat integration (`!join`) when configured; validates streamer panel tokens for interventions.
 
 Planned responsibilities:
 
-- Public Fastify HTTP endpoints. The local command API already accepts a registered viewer's create.
-- Livestream platform integrations, including authentication in front of that command API.
+- Public Fastify HTTP endpoints beyond the localhost inspection API (the local command API already accepts a registered viewer’s create).
+- Additional livestream platform adapters beyond Twitch.
+- Deeper moderator / ops UI beyond the inspect `/admin` log browser and `?streamer` panel.
 
 ### Simulation worker
 
@@ -201,12 +203,13 @@ Contains engine-independent simulation code:
 - Simulation runner and loop.
 - Snapshot generation.
 - Delta generation.
-- Command execution (`character.create`, `character.remove`) and domain-event generation.
+- Behaviour: needs, actions, movement, social and economy effects, quests, optional director and population.
+- Command execution (create/remove, streamer interventions, `director.configure`) and simulation log events.
 - Persisted-world capture and restore.
 
-The package uses bitECS 0.4 and must remain independent of PixiJS, Vue, browser APIs and server-specific modules.
+The package uses bitECS 0.4 and must remain independent of PixiJS, browser APIs and server-specific modules.
 
-Future functionality will include character behaviour, skills, inventory, relationships, navigation, world systems and other gameplay logic. Fatigue, hunger and thirst each rise and recover. A character rests, and the world feeds or waters them, once that need is pressing.
+Further milestones add depth (combat traits, belonging, richer trade, time scaling, expression) rather than replacing this core.
 
 ### Shared package
 
@@ -236,18 +239,14 @@ The browser client currently:
 - Receives an initial world snapshot.
 - Receives subsequent incremental updates.
 - Renders the world using PixiJS.
-- Displays the terrain from the snapshot's tile map, resource piles, and coloured entity placeholders.
+- Displays terrain, resource piles, returning sites, journey hints, hoard cues, and sprite placeholders.
 - Updates entity positions as simulation data changes.
+- Shows a chronicle feed (notable+ tiers) with pulse and camera focus on higher tiers.
+- Optional `?streamer` panel for interventions, cooldowns, and director configuration (commands via the local command API).
 
 The browser never directly mutates authoritative simulation state.
 
-Future functionality includes:
-
-- Actual terrain and character sprites.
-- Camera controls and visual effects.
-- Character inspection.
-- Administration and debugging interfaces using Vue.
-- Permitted user commands.
+Deeper operator tooling is the localhost `GET /admin` HTML log browser on the inspection port, not a separate Vue admin app. Future presentation work includes final art, zoom/pan for operators, and richer stream-facing UI.
 
 ### Persistence
 
@@ -263,7 +262,7 @@ Persistence will eventually store:
 
 Persistence must not require writing every movement update to disk.
 
-SQLite with WAL is the initial storage solution. Basic snapshot save and restore is implemented; durable domain events are not.
+SQLite with WAL is the initial storage solution. Snapshot save/restore, scheduled backups, and a retained simulation log in `simulation_events` (up to the newest 100,000 events) are implemented. Thin `DomainEvent` receipts on command results are separate from that durable log.
 
 ---
 
@@ -281,9 +280,9 @@ SQLite with WAL is the initial storage solution. Basic snapshot save and restore
 | ECS library | bitECS 0.4 | Implemented |
 | Worker | `worker_threads` | Implemented |
 | Renderer | PixiJS | Implemented |
-| Admin UI | Vue 3 | Planned |
+| Admin / ops UI | Inspect `GET /admin` (localhost HTML); browser `?streamer` | Implemented — deeper moderator UI deferred |
 | Transport | WebSockets (`ws`) | Implemented |
-| Database | SQLite with WAL (`node:sqlite`) | Implemented — snapshots only |
+| Database | SQLite with WAL (`node:sqlite`) | Implemented — snapshots, log, viewers, receipts |
 | Validation | Zod | Implemented — command input |
 | Tests | Vitest | Implemented |
 | Map editor | LDtk | Selected |
@@ -302,54 +301,63 @@ Fastify was introduced for the first HTTP need, the local read-only inspection A
 ```text
 simsand/
 ├── apps/
-│   ├── server/
+│   ├── server/                 # Worker host, WS, commands, Twitch, SQLite, inspect
 │   │   └── src/
 │   │       ├── index.ts
+│   │       ├── supervisor.ts
 │   │       ├── worker.ts
 │   │       ├── simulation-worker.ts
-│   │       └── websocket-server.ts
+│   │       ├── websocket-server.ts
+│   │       ├── command-gateway.ts / command-server.ts
+│   │       ├── world-store.ts / backups.ts / restore.ts
+│   │       ├── inspection-server.ts / admin-log.html
+│   │       ├── chronicle-feed.ts / snapshot-cache.ts
+│   │       └── twitch/
 │   │
-│   └── client/
+│   └── client/                 # PixiJS observer, chronicle feed, optional ?streamer
 │       └── src/
 │           ├── index.ts
 │           ├── websocket.ts
-│           └── renderer.ts
+│           ├── renderer.ts
+│           ├── feed.ts
+│           └── streamer-panel.ts
 │
 ├── packages/
-│   ├── simulation/
+│   ├── shared/                 # Catalogs, snapshots, PersistedWorld, commands, log types
 │   │   └── src/
-│   │       ├── components/
-│   │       ├── core/
-│   │       ├── entities/
-│   │       ├── systems/
 │   │       └── index.ts
 │   │
-│   └── shared/
+│   └── simulation/             # ECS, systems, director, economy, social, quests, storytelling
 │       └── src/
-│           └── index.ts
+│           ├── components/ / entities/ / systems/ / core/
+│           ├── characters/ / social/ / economy/ / quests/
+│           ├── director/ / storytelling/ / interventions/
+│           ├── log/ / history/ / inspection/ / population/
+│           └── commands/
 │
+├── docs/
+│   ├── architecture/
+│   ├── design/
+│   └── roadmap/
 ├── package.json
 ├── pnpm-workspace.yaml
-├── pnpm-lock.yaml
-├── tsconfig.base.json
-├── tsconfig.node.json
-└── tsconfig.browser.json
+└── tsconfig.*.json
 ```
 
 ### Package responsibilities
 
-- `apps/server`: Server lifecycle, worker management and browser communication.
-- `apps/client`: Browser application and PixiJS renderer.
-- `packages/simulation`: ECS, simulation state, entities and systems.
-- `packages/shared`: Shared contracts and communication types.
+- `apps/server`: Lifecycle, `SimulationSupervisor`, WebSockets, commands/Twitch, SQLite, inspection/`/admin`, chronicle fan-out.
+- `apps/client`: PixiJS observer, chronicle UI, optional `?streamer` panel (no separate Vue admin).
+- `packages/simulation`: ECS, systems, domain stores, log, director, storytelling.
+- `packages/shared`: Catalogs and typed contracts only.
 
-Start with these four packages only. Add a persistence package or other packages when a real boundary or reuse requirement appears.
+Four packages remain enough. Persistence lives in the server (`world-store`), not a separate package. The server may import a few pure helpers from `simulation` (e.g. chronicle scoring); gameplay authority stays in the worker.
 
 ### Dependency rules
 
 - `simulation` must not depend on `apps/server` or `apps/client`.
 - `client` may depend on `shared`, but not on simulation internals.
-- `server` may depend on `shared` and manage the simulation worker.
+- `server` may depend on `shared` and manage the simulation worker; limited pure imports from `simulation` (chronicle helpers) are allowed without moving authority out of the worker.
 - `shared` must remain independent of application-specific implementation.
 - Content definitions should be consumable by the simulation without importing presentation code.
 
@@ -388,7 +396,7 @@ These are initial engineering targets, not guaranteed capacity limits.
 
 The simulation owns a 64 × 64 tile map of grass, dirt, water, rock and camp, generated from the world seed. The map's dimensions define the movement bounds. Rock blocks movement. A route shared by the map walks around it toward water, land or a camp.
 
-Standing performance goals (commitment-aware action updates, cheap cache invalidation, static map in snapshots, fidelity LOD before more workers) live in `docs/architecture/simulation.md` §14. Concrete wins are Milestone 10. Use profiling and representative workloads before increasing complexity.
+Standing performance goals and the Milestone 10 wins (commitment-aware actions, pile-route generation stamp, frozen map in snapshots) live in `docs/architecture/simulation.md` §14. Use profiling and representative workloads before further capacity work.
 
 ---
 
@@ -422,7 +430,7 @@ Three responsibilities must remain distinct:
 
 The storytelling layer may summarize and interpret recorded events. It must not invent events or alter simulation outcomes.
 
-The world director is still planned. Storytelling scores completed
+The world director runs inside the simulation when enabled; storytelling scores completed
 greetings, comfort, keep, confide, bluff, gifts, and trades into
 chronicle entries over the existing log (`inspectCharacterChronicle`,
 `GET /entities/:id/chronicle`). Scoring does not change how characters

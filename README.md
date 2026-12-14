@@ -70,7 +70,7 @@ The browser is currently a visual representation of the simulation. It does not 
 | Testing | Vitest |
 | Runtime validation | Zod (command input) |
 | Persistence | SQLite with WAL (`node:sqlite`) |
-| Admin interface | Vue 3 (planned) |
+| Admin / ops UI | Inspect `GET /admin` (localhost); browser `?streamer` |
 
 ---
 
@@ -79,46 +79,55 @@ The browser is currently a visual representation of the simulation. It does not 
 ```text
 simsand/
 ├── apps/
-│   ├── client/                 # Browser application and renderer
+│   ├── server/                 # Worker host, WS, commands, Twitch, SQLite, inspect
 │   │   └── src/
 │   │       ├── index.ts
-│   │       ├── websocket.ts
-│   │       └── renderer.ts
+│   │       ├── supervisor.ts
+│   │       ├── worker.ts
+│   │       ├── simulation-worker.ts
+│   │       ├── websocket-server.ts
+│   │       ├── command-gateway.ts / command-server.ts
+│   │       ├── world-store.ts / backups.ts / restore.ts
+│   │       ├── inspection-server.ts / admin-log.html
+│   │       ├── chronicle-feed.ts / snapshot-cache.ts
+│   │       └── twitch/
 │   │
-│   └── server/                 # Node.js simulation host
+│   └── client/                 # PixiJS observer, chronicle feed, optional ?streamer
 │       └── src/
 │           ├── index.ts
-│           ├── worker.ts
-│           ├── simulation-worker.ts
-│           └── websocket-server.ts
+│           ├── websocket.ts
+│           ├── renderer.ts
+│           ├── feed.ts
+│           └── streamer-panel.ts
 │
 ├── packages/
-│   ├── shared/                 # Shared types and message contracts
+│   ├── shared/                 # Catalogs, snapshots, PersistedWorld, commands, log types
 │   │   └── src/
 │   │       └── index.ts
 │   │
-│   └── simulation/             # Simulation engine and ECS
+│   └── simulation/             # ECS, systems, director, economy, social, quests, storytelling
 │       └── src/
-│           ├── components/
-│           ├── core/
-│           ├── entities/
-│           ├── systems/
-│           └── index.ts
+│           ├── components/ / entities/ / systems/ / core/
+│           ├── characters/ / social/ / economy/ / quests/
+│           ├── director/ / storytelling/ / interventions/
+│           ├── log/ / history/ / inspection/ / population/
+│           └── commands/
 │
+├── docs/
+│   ├── architecture/
+│   ├── design/
+│   └── roadmap/
 ├── package.json
 ├── pnpm-workspace.yaml
-├── pnpm-lock.yaml
-├── tsconfig.base.json
-├── tsconfig.node.json
-└── tsconfig.browser.json
+└── tsconfig.*.json
 ```
 
 ### Package responsibilities
 
-- `apps/server`: Starts the simulation worker and provides WebSocket communication to browser clients.
-- `apps/client`: Connects to the server and renders the world using PixiJS.
-- `packages/simulation`: Contains the authoritative simulation logic, ECS components, entities, systems and simulation clock.
-- `packages/shared`: Contains types and communication contracts shared between applications and packages.
+- `apps/server`: Hosts the simulation worker (`SimulationSupervisor`), WebSockets, command gateway, Twitch `!join`, SQLite persistence/backups, and the localhost inspection API (`/admin`).
+- `apps/client`: Connects over WebSocket and renders the world with PixiJS; shows chronicle feed and optional streamer panel (`?streamer`).
+- `packages/simulation`: Authoritative ECS world, systems, domain stores (economy, social, quests, director), log, and storytelling helpers.
+- `packages/shared`: Shared catalogs and contracts (`WorldSnapshot`, `PersistedWorld`, commands, log/chronicle types). No runtime world state.
 
 ---
 
@@ -215,6 +224,8 @@ pnpm --filter @simsand/server restore <file>     # a particular one
 ```
 
 The database it replaces is kept beside it with a `.pre-restore-<time>` suffix. Start the server again to resume the restored world.
+
+While the project is pre-1.0, **prefer restore/rollback** (this CLI, or an older build with a matching backup) over expecting every ancient save format to upgrade forever. At 1.0 the project will declare a minimum supported save version. See `docs/architecture/persistence.md`.
 
 If the simulation worker crashes, the server restarts it from the latest save, waiting 1 second and then twice as long after each further crash. After more than 5 crashes in 10 minutes it stops trying and reports itself failing.
 

@@ -1,8 +1,8 @@
 # Simulation Architecture
 
-**Status:** Active implementation — foundational simulation  
-**Version:** 1.2  
-**Last updated:** 2026-11-25
+**Status:** Active implementation — gameplay systems through Milestone 10  
+**Version:** 1.3  
+**Last updated:** 2026-12-15
 
 ## 1. Purpose
 
@@ -12,9 +12,13 @@ Rendering, chat integrations and administration are clients of this model.
 
 The simulation must remain independent of presentation and external application concerns. It should be possible to run and test the simulation without starting a browser or connecting to livestream platforms.
 
-The current implementation establishes the foundational ECS world, simulation clock, execution loop, movement system and communication of world state.
+The current implementation includes the ECS world, fixed-timestep clock,
+behaviour (actions, needs, movement), economy, social relationships and
+memories, quests, population, world director, commands, snapshots, and
+persistence capture/restore.
 
-Future systems will expand this foundation into a complete autonomous world simulation.
+Later milestones add depth (combat, belonging, richer economy, time
+scaling, and similar) rather than replacing this core.
 
 ---
 
@@ -66,7 +70,11 @@ The current worker lifecycle supports:
 - Persisted-world capture between ticks (`world.persist.request`).
 - Restoring from a persisted world passed in `world.start`.
 
-Automatic recovery and worker supervision are not yet implemented.
+Automatic recovery is implemented on the server: `SimulationSupervisor`
+restarts the worker from the latest valid save after an unexpected exit,
+with exponential backoff up to one minute and a give-up policy after too
+many crashes in a window (see `docs/architecture/persistence.md`). Unsaved
+progress since the last confirmed save is lost, as with an unclean exit.
 
 ---
 
@@ -129,11 +137,11 @@ Components should remain focused on representing data rather than implementing g
 
 ### Character profile
 
-Attributes, personality, needs and lifecycle are component data because later systems will read them for every character on a tick. Strings such as the name live in plain arrays beside the numeric components, the same way stable IDs already do. Sparse data such as memories and relationships stays out of the ECS until those systems exist.
+Attributes, personality, needs and lifecycle are component data because later systems will read them for every character on a tick. Strings such as the name live in plain arrays beside the numeric components, the same way stable IDs already do. Sparse graph-shaped data (memories, relationships, inventories, quests, log indexes, director and population state) lives in Maps and arrays on `SimulationWorld`, not in per-tick ECS queries.
 
 `generateCharacterProfile(seed, id)` in `packages/simulation/src/characters/profile.ts` builds the profile from the world seed and the stable ID, using its own random stream, so it never changes where characters are placed. The same character therefore gets the same profile when an older save is upgraded. A profile supplied at creation, including one read back from a save, is checked with `assertCharacterProfile` and stored as given.
 
-Attributes are integers from 1 to 10. Personality traits are 0 to 1. Needs are 0 (satisfied) to 1 (critical); generated characters start between 0.15 and 0.45. Names come from a small placeholder list. The needs system runs at the start of every tick, before movement. Fatigue rises while a character walks, works, gathers or crafts, holds still while they stand, talk, eat or drink, and falls while they rest. They rest at 0.8 or sooner, and a rest continues down to 0, so the same fatigue value means opposite things on the way up and the way down; the resting flag is saved for that reason. Constitution sets the gain: `packages/simulation/src/tuning.ts` uses `0.015 × (11 − constitution) / 10` per second, so constitution 10 tires at a tenth of the rate of constitution 1. Recovery is 0.025 per second. Those speeds, and the hunger and thirst speeds, are the defaults there and can be overridden with `SIMSAND_FATIGUE_GAIN_PER_SECOND`, `SIMSAND_FATIGUE_RECOVERY_PER_SECOND`, `SIMSAND_HUNGER_GAIN_PER_SECOND`, `SIMSAND_HUNGER_RECOVERY_PER_SECOND`, `SIMSAND_THIRST_GAIN_PER_SECOND` and `SIMSAND_THIRST_RECOVERY_PER_SECOND`. Inspection reports both fatigue rates as derived stats. They are computed, not stored.
+Attributes are integers from 1 to 10. Personality traits are 0 to 1. Needs are 0 (satisfied) to 1 (critical); generated characters start between 0.15 and 0.45. Names come from a small placeholder list. Each tick runs actions before needs and needs before movement (see section 6). Fatigue rises while a character walks, works, gathers or crafts, holds still while they stand, talk, eat or drink, and falls while they rest. They rest at 0.8 or sooner, and a rest continues down to 0, so the same fatigue value means opposite things on the way up and the way down; the resting flag is saved for that reason. Constitution sets the gain: `packages/simulation/src/tuning.ts` uses `0.015 × (11 − constitution) / 10` per second, so constitution 10 tires at a tenth of the rate of constitution 1. Recovery is 0.025 per second. Those speeds, and the hunger and thirst speeds, are the defaults there and can be overridden with `SIMSAND_FATIGUE_GAIN_PER_SECOND`, `SIMSAND_FATIGUE_RECOVERY_PER_SECOND`, `SIMSAND_HUNGER_GAIN_PER_SECOND`, `SIMSAND_HUNGER_RECOVERY_PER_SECOND`, `SIMSAND_THIRST_GAIN_PER_SECOND` and `SIMSAND_THIRST_RECOVERY_PER_SECOND`. Inspection reports both fatigue rates as derived stats. They are computed, not stored.
 
 Hunger and thirst rise while a character is not already recovering that need. The action system chooses when to eat, drink or rest. A meal or drink recovers at 0.02 per second until the need reaches 0, and a need at 0.8 interrupts whatever else they were doing. Each need starts to matter again above 0.3, so a full recovery leaves a quiet stretch in which work, social actions and the walk to them can happen. Only one of those recoveries runs at a time. The gain is 0.004 per second, so a meal is visible within a few minutes and does not last as long as the climb. Dead characters are left unchanged, and their action becomes idle. Age increases only while a character is alive. `packages/simulation/src/systems/lifecycle.ts` ends the life when age reaches `lifespan × constitution` seconds, then clears rest, eating and drinking. The default lifespan is 6 hours, from `packages/simulation/src/tuning.ts`, and `SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS` replaces it. A value of 600 restores a 10-minute life per point. A new character's starting age comes from `startingAgeSeconds`, which does not touch the profile's random stream, and is always below the span. Inspection reports the span as a derived stat.
 
@@ -163,7 +171,7 @@ The current simulation includes:
 
 **Lifecycle system**
 
-- Runs before actions, needs and movement.
+- Runs after `renewPiles`, before population, actions, needs and movement.
 - Ages each living character by the tick length.
 - Sets a character to dead when their age reaches the lifespan constitution gives them.
 - Clears resting, eating and drinking at that moment, and does not age the dead.
@@ -205,9 +213,15 @@ Not every concept needs to be represented as a frequently iterated ECS component
 
 Sparse or graph-shaped data such as family trees, memories, detailed relationship records and historical records may live in domain stores keyed by stable entity ID.
 
-No separate domain stores currently exist.
+The live worker keeps these on `SimulationWorld`: `relationships`, the
+character `log` plus `logByParticipant` / `logByPair` indexes, `memories`,
+`inventories`, resource `nodes` and `returning`, `quests` and
+`questCooldowns`, `director`, and `population`. They are part of
+`PersistedWorld` on save; indexes are rebuilt on restore and are not stored
+separately in the snapshot JSON.
 
-When introduced, these stores must have clearly defined ownership and must be included in consistent world snapshots where their state is required for recovery.
+Domain stores must keep clearly defined ownership and stay inside consistent
+world snapshots wherever recovery depends on them.
 
 ### World map
 
@@ -275,7 +289,7 @@ The clock advances only when the simulation runner executes a tick.
 The runner currently:
 
 1. Checks whether the simulation is paused.
-2. Updates movement using the fixed timestep.
+2. Runs the gameplay systems in the order documented in section 6.
 3. Advances the simulation clock.
 
 ### Simulation loop
@@ -322,40 +336,28 @@ Offline progression and catch-up behaviour must be settled before implementing s
 
 ## 6. System scheduling and ordering
 
-**Status: Partially implemented**
+**Status: Implemented — explicit tick sequence**
 
-The current simulation runner has a simple, explicit execution sequence.
+Commands are applied between ticks on the worker, not inside `tickSimulation`.
 
-At present:
+Each tick (`packages/simulation/src/core/runner.ts`), when not paused:
 
-1. Check whether the simulation is paused.
-2. Update movement.
-3. Advance the simulation clock.
+1. `renewPiles` — return depleted resource piles on schedule.
+2. `updateLifecycle` — age living characters; death clears condition flags.
+3. `updatePopulation` — newcomer arrivals when population settings are enabled.
+4. `updateActions` — choose and sustain actions; write condition flags.
+5. `updateNeeds` — hunger, thirst and fatigue rates using those flags.
+6. `updateMovement` — apply velocity for characters still moving.
+7. `updateQuests` — journeys and quest cooldowns.
+8. `updateDirector` — optional automated interventions when enabled.
+9. `advanceClock` — increment tick and elapsed simulation seconds.
 
-World boundary enforcement is currently part of the movement system rather than a separate system.
+World boundary enforcement is part of the movement system. There is still
+no general-purpose system registry; order is fixed in the runner.
 
-The project does not yet have a general-purpose system registry or scheduler.
-
-As additional gameplay systems are introduced, execution order must be documented and managed deliberately.
-
-A future schedule may resemble:
-
-1. Apply queued commands.
-2. Update character needs.
-3. Evaluate available actions.
-4. Execute character actions.
-5. Update movement and navigation.
-6. Resolve interactions and combat.
-7. Update world and economy systems.
-8. Enforce world invariants.
-9. Produce required state changes and domain events.
-10. Publish accumulated updates.
-
-The final ordering should be determined by actual dependencies between systems.
-
-For example, an action may consume an item, while an economy system later updates stockpiles.
-
-Do not rely on incidental module import order.
+Future systems (combat, richer economy passes, and similar) must be inserted
+with the same deliberate dependency reasoning. Do not rely on incidental
+module import order.
 
 A system should not perform network I/O or block on database operations in the tick loop.
 
@@ -413,6 +415,7 @@ The current gameplay checks are:
 | `intervention.curse` | As for bless | The named need rises to its urgent line (0.8) if it is below it. Logs `intervention.cursed` |
 | `intervention.bounty` | The tile is off the map (`out_of_bounds`), or holds no pile, is not waiting for one, and is not grass (`tile_unavailable`) | Adds material to the pile there, brings a depleted pile back early with that quantity, or starts a new pile on bare grass. Logs `intervention.bounty` |
 | `intervention.gift` | As for bless | Adds the items to the character's inventory. Logs `intervention.gifted` |
+| `director.configure` | Never rejected by gameplay checks | Patches live director settings (`enabled`, `rules`, thresholds). Logs `director.configured` |
 
 Interventions live in `packages/simulation/src/interventions`. Each writes one log event whose payload names the command id and issuer; the applied result carries `intervention.applied` pointing at it. A curse does not choose an action. The ordinary interruption rule reacts to the raised need on the next tick. A bounty on bare grass makes a new pile site: when that pile runs out it waits to return on its tile like a generated one. The site is saved as that pile or that return entry, so it needs no separate marker. Other terrain is refused because generated piles only sit on grass. The bounty event has no participants.
 
@@ -485,7 +488,7 @@ World Visualization
 
 The server distributes updates but does not reinterpret them as authority to modify world state.
 
-Domain events are returned with command results rather than in snapshots or deltas. A command's state change still reaches browsers through the next delta.
+`DomainEvent` receipts on `CommandResult` are thin command outcomes, not the durable character log. Authoritative world facts (social completions, interventions, death, quests, and similar) are `SimulationLogEvent` records, retained in the snapshot log and in SQLite. Browsers see position and state through deltas; chronicle and inspection read the log.
 
 ---
 
@@ -514,7 +517,7 @@ The following remain important future requirements:
 - Persistence errors must not be swallowed.
 - Worker recovery must preserve the authoritative world state.
 
-Startup restores the latest valid snapshot. If snapshots exist and none of them validate, startup refuses to create an empty world. Automatic restart after a worker crash is not implemented.
+Startup restores the latest valid snapshot. If snapshots exist and none of them validate, startup refuses to create an empty world. After a worker crash, `SimulationSupervisor` reloads from that snapshot (see section 2).
 
 ---
 
@@ -544,8 +547,8 @@ Current test coverage includes foundational behaviour such as:
 
 Future testing should include:
 
-- System ordering.
-- Domain store consistency.
+- Regression coverage as new systems join the tick sequence.
+- Domain store consistency across capture, restore, and log-index rebuild.
 
 ### Performance test
 
@@ -559,7 +562,7 @@ Future testing should include:
 
 The **10 ms tick budget** is the real guardrail: 10% of the 100 ms fixed timestep, so catch-up and future systems still fit at 10 Hz. The early 0.2 ms and 2.5 ms figures were measured costs on a bounce-only world and a small save, not separate product SLAs. Persist is off the tick path (periodic / shutdown) and remains fine under the 100 ms budget.
 
-Measure again as systems are added. Concrete tick-path wins and capacity levers are deferred to Milestone 10; the standing goals are in section 14.
+Measure again as systems are added. Milestone 10 landed the first concrete tick-path wins (section 14); further capacity levers follow the standing goals there if profiling requires them.
 
 ---
 
@@ -589,10 +592,11 @@ Measure again as systems are added. Concrete tick-path wins and capacity levers 
 | Worker communication | Implemented |
 | ECS abstraction | Not implemented |
 | General-purpose system scheduler | Not implemented |
-| Domain stores | Not implemented |
+| Domain stores | Implemented — Maps on `SimulationWorld`, in `PersistedWorld` |
 | Time scaling | Not implemented |
-| Gameplay command processing | Implemented — character create/remove |
-| Domain events | Implemented — initial contracts, not persisted |
+| Gameplay command processing | Implemented — create/remove, interventions, `director.configure` |
+| Domain event receipts | Implemented — on `CommandResult`; simulation log persisted separately |
+| Worker supervision / auto-restart | Implemented — `SimulationSupervisor` on the server |
 | Entity removal tracking | Implemented |
 | Stable-ID-to-handle mapping | Implemented (in memory) |
 | Persistent snapshots | Implemented (SQLite) |
@@ -634,20 +638,18 @@ The simulation should remain understandable, testable and observable as its comp
 
 ## 14. Performance and scaling goals
 
-**Status: Standing goals — cheap wins deferred to Milestone 10**
+**Status: Standing goals — first tick-path pass complete (Milestone 10)**
 
 These are architectural intent, not a commitment to implement every lever immediately.
 
 1. **One hot path.** The tick loop is the only place continuous simulation cost may accumulate. Commands, saves, chat, and HTTP stay between ticks or off-worker.
-2. **Commitment before scoring.** While a character holds an action that is not ending or interruptible this tick, do not rebuild full utility, availability, and route context for them. Today `updateActions` pays that cost for every living body every tick and dominates the profile.
+2. **Commitment before scoring.** While a character holds a committed action that is not ending or interruptible this tick, skip rebuilding full utility, availability, and route context (`COMMITTED_ACTIONS` fast path, Milestone 10).
 3. **Cache stamps are O(1).** Route and occupancy caches must invalidate with a generation counter or equivalent, not by rebuilding a sorted key string on every lookup.
-4. **Static presentation data is not recopied every tick.** The tile map is static until terrain changes; snapshots should not `Array.from` it on every publish.
+4. **Static presentation data is not recopied every tick.** The tile map is static until terrain changes; each map shares one frozen tile copy in snapshots (Milestone 10).
 5. **Scale fidelity before workers.** Prefer commitment-aware AI, LOD / background tick rates, spatial partitioning, and caps on deep social/economy work before splitting the authoritative process. Multiple workers wait until profiling shows one worker cannot hold the 10 ms guardrail at the desired population.
 6. **Re-measure, do not inherit baselines.** Milestone 01 numbers described a bounce-only world. Re-run the 1,000-entity test (and larger samples) after material systems land.
 
-Milestone 10 owns the first concrete pass: commitment-aware actions, pile-route stamp fix, static-map snapshot handling, then capacity levers if still needed.
-
-**Measured in Milestone 10.** 1,000 characters on the generated seed-12345 map, director on, 3,000 ticks (5 simulated minutes), a snapshot and delta every second tick, each system timed on its own and with a V8 CPU profile.
+**Measured in Milestone 10 (done).** 1,000 characters on the generated seed-12345 map, director on, 3,000 ticks (5 simulated minutes), a snapshot and delta every second tick, each system timed on its own and with a V8 CPU profile.
 
 | | Mean tick | `updateActions` | Movement | Snapshot and delta |
 |---|---|---|---|---|

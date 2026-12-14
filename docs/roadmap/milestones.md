@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
 **Status:** Active — Milestone 11  
-**Version:** 1.22  
-**Last updated:** 2026-12-08
+**Version:** 1.23  
+**Last updated:** 2026-12-15
 
 ## Guiding approach
 
@@ -777,10 +777,12 @@ The potential areas above are more than one milestone. This cycle finishes the o
 ### Later, outside this milestone
 
 Settlements, factions, families and inheritance, combat, wildlife,
-weather, advanced trade, territory, a belonging need, a route to a
-stack, taking from a body, and changing profession wait for the
-milestones that Milestone 11 plans. Making bring less rare, and quest
-kinds beyond a journey, belong there too.
+weather, territory, and settlements wait for later milestones. A
+belonging need is **Milestone 17**. Route to a stack, taking from a
+body, changing profession, and advanced trade are **Milestone 18**.
+Making bring less rare, and quest kinds beyond a journey, are Feedback /
+Milestone 16 respectively (bring rarity may also be reconsidered under
+17 or 18 if care/economy stay invisible).
 
 ---
 
@@ -918,11 +920,11 @@ Walk through each part of the code in turn. For each one, cover what it owns, it
 
 ### 4. Outstanding outliers
 
-List anything in this version that does not fit: behaviour that contradicts the docs, stubs nothing reads yet, special cases and one-off bonuses, untested paths, performance risks, and scope that was deferred and never picked up. Decide for each one whether to fix it now, move it to a later milestone, or accept it.
+List anything in this version that does not fit: behaviour that contradicts the docs, stubs nothing reads yet, special cases and one-off bonuses, untested paths, performance risks, and scope that was deferred and never picked up. Decide for each one whether to fix it now (only when the review cannot continue without the fix), move it to **Milestone 12 — Feedback** (small loop refinements), move it to a later feature milestone, or accept it.
 
 ### 5. Plan the next milestones
 
-Using the review and the outliers, draft the milestones that follow this set. Start from the scope already deferred to later work, such as a belonging need, routes to a person or a stack, more than one world, and anything Milestones 09 and 10 left open. Write notes for the first of them under `docs/roadmap/notes/`.
+Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
 
 ### Definition of done
 
@@ -930,8 +932,290 @@ Using the review and the outliers, draft the milestones that follow this set. St
 - [ ] The architectural overview is walked through and matches the code, or the differences are recorded.
 - [ ] Every part in the deep dive has been reviewed and the owner confirms they understand it.
 - [ ] Outstanding outliers are listed, each with a decision.
-- [ ] The architecture and design docs are corrected where the review found them out of date.
-- [ ] The next milestones are drafted in this file, with notes for the first one.
+- [x] The architecture and design docs are corrected where the review found them out of date.
+- [x] The next milestones are drafted in this file, with notes for the first one (`docs/roadmap/notes/12-from-11.md`).
+- [x] Every addition suggested during this review is recorded under Milestone 12 — Feedback, not implemented in Milestone 11.
+
+---
+
+## Milestone 12 — Feedback
+
+**Status: Planned**
+
+Refine the experience by applying small tweaks to the loop already shipped in Milestones 01–10. This milestone adds no major systems. It is the bucket for polish discovered during Milestone 11 and for later pass notes that tighten what already exists.
+
+Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review; do not invent large new features here. **Prioritise inspection polish early** so later Feedback items and milestones 13–18 can rely on better world-scale debugging.
+
+### Scope
+
+- Small adjustments to existing behaviour, presentation, inspection, ops, or docs that improve clarity, pacing, readability, or reliability of the current loop.
+- Fixes and polish that came out of the Milestone 11 review and were explicitly filed here (see `docs/roadmap/notes/12-from-11.md`), including loop refinements such as a death-gated viewer join queue under a permanent villager cap (with **requeue after death**: FIFO, sim lock until body gone, sequential names), **forced corpse time decay**, **needs-system balancing experiments**, **journey/quest impact tweaks**, a **unified event vocabulary** (simulation log as the fact spine; thin command receipts; no general event bus), **arrival chronicle tiers** (initial notable; subsequent / viewer intros dramatic), **inspection polish** (paged character history, richer entity list, world piles/economy view, spatial query) before later milestones lean on it, **admin camera zoom/pan** for inspection (off the default stream capture), and a **pre-1.0 persistence policy** (document rollback; stop treating the eternal v1→current upgrade ladder as required until 1.0 declares a floor).
+- Keep each change verifiable. Prefer refining what already exists over new major systems or platforms.
+
+### Out of scope
+
+- New major systems deferred from earlier milestones (settlements, factions, families, combat, wildlife, weather, deeper moderation, YouTube/Kick adapters, multi-world). Those wait for milestones after Feedback.
+- Character dialog, speech bubbles, and personality-driven expression animations (**Milestone 13**).
+- Active corpse handling — bury, burn, haul to a burial area, mood pressure from nearby bodies (**Milestone 14**). Time decay alone stays in Feedback as the backstop; loot/stack routing aligns with **Milestone 18**.
+- Shared shelter / sleep areas and sleep-quality systems (**Milestone 15**).
+- Two-tier quest expansion — small local quests and higher leave-the-village quests (**Milestone 16**). Measuring and retuning today's journey impact stays in Feedback.
+- Fleshing out relationship meaning, speech consequences, and new social verbs (**Milestone 17**).
+- Economy logistics and enrichment — route to stack, loot, profession change, advanced trade (**Milestone 18**). Needs pacing stays in Feedback.
+- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Prefer changes that stay on format 28 / schema 6.
+
+### Definition of done
+
+- [ ] Every item filed in `docs/roadmap/notes/12-from-11.md` is done, deferred with a named later milestone, or explicitly dropped.
+- [ ] Regression covers any behaviour this milestone changed.
+- [ ] Notes for the next milestone are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 13 — Character expression
+
+**Status: Planned**
+
+Add lightweight, personality-flavoured presentation of what characters are doing: short dialog, greeting animations, and small on-map cues. This is a later-stage addition after Feedback. It must stay grounded in recorded simulation outcomes and must not invent world facts.
+
+Start from `docs/roadmap/notes/13-expression.md`.
+
+### Goal
+
+When characters greet, work, trade, or otherwise act in ways the log already records, the stream view shows a brief animation and a short line of text that reflects who they are (age, personality, attributes, and any profile fields added for this — gender does not exist yet).
+
+### How it should fit the existing framework
+
+- **Simulation remains authoritative.** Social and labour outcomes stay the Milestone 04/05 log events (`character.greeted`, transfers, action endings, and so on). Expression does not choose actions or change relationships.
+- **Storytelling already scores those events.** Chronicle tiers (notable / significant / dramatic) and the live `world.chronicle` feed are the natural signal for which moments deserve a bubble or animation. Ordinary idle/move completions stay quiet, matching today's log rules.
+- **Profile inputs already exist.** Age, attributes, all ten personality traits, profession, sprite, and needs are on the character. Several traits already drive behaviour; the unread ones (aggression, courage, and any still under-used) are good dialog flavour without waiting for combat systems. **Gender is not in the profile today** — add it only when this milestone needs it, seeded like the rest of the profile.
+- **Prefer deterministic presentation over a second truth.** Seeded template lines (from world seed + event id + speaker profiles) keep every client in sync and stay testable without an LLM in the tick loop. An optional later LLM pass may rewrite or expand lines for the chronicle, but the sim loop must not depend on it.
+- **Client owns the ephemeral chrome.** Speech bubbles, pop-up text, and short animations live in the PixiJS layer beside today's pulses, journey lines, and camera focus. They subscribe to chronicle/feed updates (and entity state already on the snapshot), then expire locally. Do not persist bubble text in the world save unless a durable "last words" / biography feature explicitly needs it.
+- **Keep one fact, many views.** Debug history stays the full log; the chronicle stays the scored window; expression is a third, short-lived view over the same event — not a parallel conversation log.
+
+### Initial scope (when started)
+
+- Greeting (and likely a small set of other social/labour completions) trigger a short animation and a speech bubble.
+- Line selection reads speaker (and where relevant listener) profile fields.
+- Cap concurrent bubbles and duration so a crowded map stays readable on stream.
+- Inspection or docs note that bubbles are presentation, not new simulation state.
+
+### Out of scope for the first pass
+
+- Free-form multi-turn conversation systems.
+- LLM calls inside the simulation worker tick.
+- Combat banter before combat exists.
+- Replacing the chronicle feed with dialog history.
+
+### Definition of done
+
+- [ ] Scope above is implemented or explicitly trimmed.
+- [ ] Expression is driven from existing log/chronicle events, not a second event model.
+- [ ] Clients show the same deterministic lines for the same event.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 14 — Corpse rites
+
+**Status: Planned**
+
+Give the living ways to deal with the dead beyond waiting for time decay. Bodies can be buried or burned, hauled to a burial area, and they should press on nearby characters' mood so clearing them is worthwhile. Forced disappearance after a timeout remains the Feedback backstop when nobody acts.
+
+Start from `docs/roadmap/notes/14-corpses.md`. Depends on Feedback's corpse time decay (or an equivalent `diedAt` / removal path) so rites and decay share one body lifecycle.
+
+### Goal
+
+Death leaves a body that matters for a while: it occupies space, holds or drops belongings by the rules already chosen, and makes the living uncomfortable until someone rites it or time takes it.
+
+### Initial scope (when started)
+
+- Actions (or jobs) to **bury** or **burn** a corpse, each a recorded world fact the chronicle can score.
+- Ability to **move** a corpse toward a burial area (needs a place type and likely a route-to-stack / haul pattern).
+- Corpses apply a **local mood / discomfort** pressure so characters are incentivised to clear them (may introduce or reuse a belonging-adjacent social pressure — keep it small and explicit).
+- Time decay from Feedback still removes uncleared bodies; rites are the preferred path, not the only one.
+
+### Out of scope for the first pass
+
+- Full afterlife, religion, or faction funeral politics.
+- Inheritance / family claims on the body's stacks (wait for families).
+- Combat death variants before combat exists (old-age bodies are enough to start).
+
+### Definition of done
+
+- [ ] Scope above is implemented or explicitly trimmed.
+- [ ] Uncleared bodies still disappear via the Feedback decay rule.
+- [ ] Rites are log facts, not presentation-only.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 15 — Shelter
+
+**Status: Planned**
+
+Add a shared place to sleep so rest concentrates characters and creates regular proximity for social behaviour. Start simple: a demarked shelter area with free spots. Later deepen outdoor penalties, sleep quality, and sleeping-arrangement preferences.
+
+Start from `docs/roadmap/notes/15-shelter.md`.
+
+### Goal
+
+When fatigue calls for rest, characters travel to shelter and occupy a free sleep spot instead of napping wherever they stand on land. That nightly (or fatigue-driven) gathering should raise how often acquaintances end up beside each other.
+
+### First pass
+
+- One or more **demarked shelter areas** on the map (terrain or site list — camp-adjacent tiles are a likely first cut).
+- `rest` (or a sleep variant) **paths to a free spot** in shelter when the need arises; spot occupancy while sleeping.
+- If every spot is taken, define a simple fallback (wait nearby, claim next free spot, or rest outside with no extra penalty yet).
+- Render shelter and occupied spots clearly enough for the stream view.
+- Record enough state for save/restore (shelter sites, who occupies which spot).
+
+### Later addendums (same milestone or immediate follow-on)
+
+- **Downsides to sleeping outside** (worse recovery, discomfort, or interrupted rest).
+- **Sleep quality** affecting stats or next-day rates (derived from shelter vs outside, crowding, etc.).
+- **Preferences for sleeping arrangements** (near allies, away from strangers, personality-driven).
+
+### Out of scope for the first pass
+
+- Full housing, private homes, or settlement growth trees.
+- A day/night clock unless rest cadence already needs it; fatigue-driven shelter trips are enough to start.
+- Belonging as a fourth need (still separate unless shelter work proves it is required).
+
+### Definition of done
+
+- [ ] First-pass shelter travel and free-spot sleep work and are saved.
+- [ ] Later addendums are implemented, explicitly deferred with notes, or dropped.
+- [ ] Regression covers shelter claiming and rest-at-shelter behaviour.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 16 — Quest tiers
+
+**Status: Planned**
+
+Expand quests beyond the single distant-camp journey into two tiers. Tier 1 creates purposeful new local interactions (and can be started by admin for a chosen character). Tier 2 is a later addition: leaving the village for a randomized stretch with resource rewards or serious failure costs.
+
+Start from `docs/roadmap/notes/16-quests.md`. Prefer landing Feedback's journey-impact measurements first so new kinds inherit sane rate and spotlight rules.
+
+### Tier 1 — Small quests (first)
+
+Short, local, purposeful interactions that push novelty:
+
+- Greet someone they have not greeted before.
+- Explore / interact with a resource or pile they have not used before.
+- Similar “first time” errands that reuse existing actions and log facts where possible.
+- May be **started by the world** under ambition/novelty rules, and **actively assigned by admin** to a particular character (command path, audited).
+- Cadence caps so small quests create moments without flooding the chronicle.
+
+### Tier 2 — Higher quests (later)
+
+- Character **leaves the village** for a randomized duration between configured min/max limits.
+- **Success:** return with resources (exact catalog TBD).
+- **Failure:** negative effects; worst case **death**.
+- Work through: descriptions, stream spotlight / chronicle tiers, and global caps so too many absences do not empty the map.
+- While away, decide presence rules (hidden entity, absent flag, no local actions) so shelter/social/economy stay consistent.
+
+### Out of scope for the first tier pass
+
+- Full quest chains, faction contracts, or multi-stage narratives.
+- LLM-authored quest text (deterministic templates first; expression milestone may flavour lines later).
+- Replacing the existing journey until Tier 2 design says whether journey becomes a higher quest or stays a mid form.
+
+### Definition of done
+
+- [ ] Tier 1 small quests exist, can auto-start and be admin-assigned, and are rate-limited.
+- [ ] Tier 2 is implemented or explicitly deferred with updated notes.
+- [ ] Spotlight and anti-spam rules are documented and tested.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 17 — Social depth
+
+**Status: Planned**
+
+Flesh out the social system beyond “met + meetings.” Work in order: assess what today’s verbs and graph actually do, grow **relationship state** so pairs carry meaning, then add dimensions and verbs that write into that state. Keep the strong spine (pair graph, shared log, social cooldowns, seek-known-person routing).
+
+**Claims the M04 leftover belonging need** — phase 1 decides whether it is required; if so, phase 3 delivers it (or a thin loneliness pressure). It is not left for an unnamed later milestone.
+
+Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. Shelter (15) and expression (13) help density and flavour but are not part of this delivery.
+
+### Phase 1 — Assess
+
+- Measure and write down which social actions fire, what they change, and what is log/presentation-only (greet/companion path vs confide/bluff/comfort/keep content).
+- Decide what to keep, thin, or rewrite before adding verbs.
+- Decide **belonging now vs phase 3** (or a thinner loneliness pressure).
+- Align with Feedback needs-balancing so quiet-time gates are understood.
+
+### Phase 2 — Grow relationship state
+
+- Extend `RelationshipRecord` (or equivalent) beyond `meetings` / last event — e.g. valence, trust, or a small fixed set of dimensions.
+- Existing completions (greet, comfort, keep, give, bring, …) should update that state where it makes sense.
+- Persist and inspect the new fields; chronicle may summarise meaningful shifts later.
+
+### Phase 3 — Dimensions, verbs, and build-out
+
+- Give weak verbs real consequences (comfort helps; speech can store belief vs truth) or demote them to presentation.
+- Add new social dimensions/verbs only when they write into relationship state or clear world facts.
+- Deliver **belonging / loneliness** if phase 1 required it.
+
+### Out of scope
+
+- Aggression/courage (combat), factions, families, settlements.
+- Merging shelter, expression, or quest-tier delivery into this milestone.
+- Replacing the log with per-character diaries.
+- LLM-authored conversation in the tick loop (expression may flavour lines over facts).
+
+### Definition of done
+
+- [ ] Phase 1 assessment is written into the notes and agreed, including the belonging decision.
+- [ ] Relationship state is richer than meeting counts, saved, and inspected.
+- [ ] At least one former weak verb gains a real consequence, or is explicitly presentation-only.
+- [ ] Belonging (or an agreed substitute / explicit “not needed”) is resolved per phase 1.
+- [ ] New verbs/dimensions, if any, are gated on relationship state.
+- [ ] Regression covers relationship updates; notes for whatever follows are written.
+
+---
+
+## Milestone 18 — Economy depth
+
+**Status: Planned**
+
+Enrich the goods / material / food loop the way Milestone 17 enriches social: assess what is already meaningful, land logistics that M09 left open, then grow catalog, jobs, and trade. Keep the strong spine (sparse inventories, pile renewal, profession labour order, skill yield, invariant checker).
+
+Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing first so labour visibility is measured fairly. Coordinate corpse inventory with Feedback decay and Milestone 14 rites.
+
+### Phase 1 — Assess
+
+- Measure how often work/gather/craft/dine/give/buy/bring fire vs free `eat`, and how profession/skill show up in seeded worlds.
+- Decide what is “real but shallow” vs under-used; set targets for a healthier economic loop on stream.
+
+### Phase 2 — Logistics spine
+
+- **Route to a stack** (and/or haul goals) so characters can seek items, not only tiles and people.
+- **Taking from a body** (loot) aligned with death, decay, and rites — one coherent rule for stacks on corpses.
+- Persist and inspect any new goal/loot state; keep `economyViolations` honest.
+
+### Phase 3 — Enrichment
+
+- **Changing profession** (and any specialization beyond 2× own-job yield).
+- **Advanced trade** beyond adjacent 2-goods-for-1-food (prices, stock goals, longer-range exchange — without requiring full settlements).
+- Optional catalog growth (new items) only when logistics can move them.
+
+### Out of scope
+
+- Full settlements, factions, wages, or territory (later society milestones).
+- Merging needs retunes (Feedback), corpse *rites* UX (14), or quest reward tables (16) into this delivery — integrate at the boundaries only.
+- Non-depleting infinite piles as the default (director bounty / scarcity stay intentional).
+
+### Definition of done
+
+- [ ] Phase 1 assessment is written into the notes and agreed.
+- [ ] Route-to-stack (or agreed substitute) and body loot policy are implemented and saved.
+- [ ] Profession change and/or advanced trade landed, or explicitly deferred with a named follow-on.
+- [ ] Economy invariants and regression cover the new paths.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---
 

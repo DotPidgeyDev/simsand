@@ -1,0 +1,71 @@
+# Milestone 17 notes — Social depth
+
+**Written:** 2026-12-14, during Milestone 11 deep dive  
+**Use when:** assessing and extending the social system after Feedback
+
+## Intent
+
+Flesh out social interaction in three passes: assess what works today,
+grow relationship state, then add dimensions and verbs on top of that
+state. Do not add more talk verbs until pairs carry meaning.
+
+## Working assessment (from Milestone 11 review)
+
+### Strong spine (keep)
+
+- **Greet → relationship edge → companion walk** — sparse who-knows-whom
+  graph; `meetings` already drive “walk to who I know best.”
+- **One shared log fact + first memory per kind** — cheap history,
+  chronicle-ready.
+- **All-social 30s cooldown** — prevents greet/confide loops from
+  starving labour (Milestone 09).
+
+### Weak content (fix or demote after assessment)
+
+| Piece | Issue |
+| --- | --- |
+| Confide / bluff | Log theatre; no belief, trust, or listener effect |
+| Comfort | Presence only; neighbour recovers alone (`bring` is real care) |
+| Keep | Great as travel motive; thin as an interaction |
+
+### Foundational gap
+
+`RelationshipRecord` is only `meetings` + last event. Trust, liking,
+obligation, grievance, etc. have nowhere to live. Grow that **before**
+piling on verbs.
+
+### Locked leftovers from earlier milestones
+
+| Item | Disposition |
+| --- | --- |
+| **Belonging need** (deferred since M04) | **In scope for this milestone.** Phase 1 decides whether quiet-need + proximity + richer relationships are enough; if not, phase 3 adds belonging (or a thin loneliness pressure). Do not leave it floating for a later unnamed milestone. |
+| Weak comfort / confide / bluff / keep content | In scope (phase 2–3): consequential or explicitly presentation-only. |
+| “Bring less rare” (M09) | Only if assessment shows care is invisible after relationship/needs work; else leave to Feedback balancing. |
+| Aggression / courage, factions, families | **Out** — combat / later society milestones. |
+| Shelter, expression, quest tiers | **Adjacent, not merged** — Feedback needs first; shelter for density; expression after pairs mean something; quests consume the graph. |
+
+## Phases
+
+1. **Assess** — measure rates/effects; confirm this note; decide keep /
+   thin / rewrite; **decide belonging now vs in phase 3**. Cross-check
+   quiet-need gating with Feedback needs balancing.
+2. **Relationship state** — extend the pair record; wire existing
+   completions into it; save + inspect.
+3. **Build out** — consequential comfort/speech; new dimensions/verbs
+   that write state; **belonging / loneliness if phase 1 required it**.
+
+## Dependencies / neighbours
+
+- **Feedback:** needs quiet-time and social cadence; unified log vocab
+  helps audit social facts. Prefer Feedback needs work **before** this
+  milestone so assessment is not fighting bad pacing.
+- **Expression (13):** flavours lines over facts; does not replace
+  relationship state. Prefer after phase 2.
+- **Shelter (15):** increases proximity; makes richer social more visible.
+  Optional before/beside; not part of this milestone’s delivery.
+- **Quest tiers (16):** small “first greet” quests reuse the graph;
+  prefer phase 2 state if quests should care who likes whom.
+
+## Not Feedback
+
+This is a systems milestone, not a small loop tweak.

@@ -1,6 +1,6 @@
 # World Simulation Design
 
-**Status:** Conceptual design; systems to be introduced incrementally
+**Status:** Map, basic economy, piles, director, and quests are implemented through Milestone 10; weather, settlements, and deeper world systems remain future work. See architecture and roadmap docs for the live surface.
 
 ## 1. Purpose
 

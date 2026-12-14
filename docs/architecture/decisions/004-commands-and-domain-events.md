@@ -56,3 +56,19 @@ Trade-offs:
 
 Review the contract if command throughput, replay requirements, multiple
 consumers or distributed deployment introduce new constraints.
+
+## Clarification (2026-12-15)
+
+In the running codebase the original “domain event” idea split into two
+contracts:
+
+- **`SimulationLogEvent`** — authoritative world facts (died, met, traded,
+  …). Persisted, indexed, and scored into the chronicle.
+- **`DomainEvent`** — narrow command-result receipts
+  (`character.created`, `removed`, `intervention.applied`,
+  `director.configured`). Not the durable character log.
+
+State deltas and snapshots remain as decided above. Unifying vocabulary
+across log, chronicle, and receipts is a Feedback (Milestone 12) item,
+not a change to this ADR’s separation of command vs outcome.
+

@@ -1,7 +1,8 @@
 # Viewer Identity and Character Ownership
 
 **Status:** Implemented — platform-linked viewer, one character\
-**Version:** 1.3
+**Version:** 1.4\
+**Last updated:** 2026-12-15
 
 ## 1. Purpose
 
@@ -178,5 +179,11 @@ arrive from the local command API or from normalized Twitch chat. Ban
 and unban of viewers and platform identities are implemented on the
 local command API; a ban refuses commands and does not remove the
 character. Chat joins get a short viewer-facing reply after the command
-result, including a soft refusal when banned. Deeper moderation tools
-wait for Milestone 10.
+result, including a soft refusal when banned. Deeper moderation (appeals,
+trusted roles, name and appearance tooling, moderator UI beyond ban/unban)
+is deferred after Milestone 11 review, not part of the current slice.
+
+**Planned (Milestone 12 — Feedback, not implemented):** a join queue that
+allows **requeue after death** (FIFO, simulation lock until the body is
+gone, sequential display names such as `Name` / `Name II`). That would
+soften the current rule that death does not free the one-character slot.

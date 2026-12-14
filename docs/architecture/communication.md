@@ -1,8 +1,8 @@
 # Communication Architecture
 
 **Status:** Active implementation — foundational communication  
-**Version:** 1.1  
-**Last updated:** 2026-11-12
+**Version:** 1.2  
+**Last updated:** 2026-12-15
 
 ## 1. Purpose
 
@@ -84,8 +84,8 @@ The current protocol supports:
 - Full world snapshots.
 - Incremental world deltas.
 - Simulation errors.
-- Commands (`character.create`, `character.remove`, and the interventions `intervention.bless`, `intervention.curse`, `intervention.bounty`, `intervention.gift`) with an applied or rejected result.
-- Domain events (`character.created`, `character.removed`, `intervention.applied`) attached to applied results.
+- Commands (`character.create`, `character.remove`, interventions, and `director.configure`) with an applied or rejected result.
+- Thin `DomainEvent` receipts on applied results (distinct from the durable simulation log).
 
 ---
 
@@ -110,6 +110,8 @@ The message contracts are defined in `packages/shared`.
 | `world.status.request` | Request the current `SimulationStatus`, tagged with a `requestId` |
 | `world.inspect.request` | Request full details for one entity by stable ID, tagged with a `requestId` |
 | `world.inspect.history.request` | Request the participant-indexed log for one entity, tagged with a `requestId` |
+| `world.inspect.log.request` | Paged world log query (`LogQuery`), tagged with a `requestId` |
+| `world.persist.ack` | Confirms which event ids from the last save are durably stored; clears worker `pendingLog` |
 
 The `world.start` message optionally includes:
 
@@ -126,11 +128,13 @@ Without `restore`, the worker uses `seed` and `population` to generate a new wor
 | `world.ready` | Indicates that the simulation has initialized |
 | `world.snapshot` | Full world state |
 | `world.delta` | Incremental entity updates |
-| `world.persisted` | The `PersistedWorld` for a `world.persist.request`, with the same `requestId` |
+| `world.chronicle` | Chronicle entries scored from log events since the previous publish batch |
+| `world.persisted` | The `PersistedWorld` for a `world.persist.request`, with the same `requestId`, plus `pendingEvents` overflow from the live log cap |
 | `world.command.result` | The `CommandResult` for a `world.command`, matched by `commandId` |
 | `world.status` | Tick, clock, pause state, population and tick timing for a `world.status.request` |
 | `world.inspected` | An `EntityInspection`, or `null` if no entity has that ID |
 | `world.inspected.history` | Log events for one entity, or `null` if no entity has that ID |
+| `world.inspected.log` | Paged log slice for a `world.inspect.log.request`, or an error when the query is invalid |
 | `world.error` | Simulation error information |
 
 The current message types are represented as TypeScript discriminated unions.
@@ -345,7 +349,9 @@ Only selected events need durable storage. Transient movement updates should not
 
 `DomainEvent` in `packages/shared` defines `character.created`, `character.removed` and `intervention.applied`. An intervention is a world fact, so the simulation writes it to the log; `intervention.applied` only carries that log event's id and type. Each event has an `eventId`, `type`, `version` (`DOMAIN_EVENT_VERSION`, currently 1), `tick`, `elapsedSeconds`, `causedByCommandId` when a command caused it, and a typed `payload`.
 
-The simulation emits these events only when a command is applied, and returns them in the applied `CommandResult`. The gateway hands them to an optional `onEvents` callback. Events are not yet persisted, broadcast to browsers or consumed by any feature.
+The simulation attaches these receipts only when a command is applied, and returns them in the applied `CommandResult`. They are not the durable character log.
+
+Authoritative world facts are `SimulationLogEvent` records. The worker writes them during play; the server retains them in SQLite and merges them with the live log for inspection, chronicle scoring, and the `/admin` browser. Chronicle and inspection consume log events; browsers receive scored `world.chronicle` batches and state deltas, not every log row.
 
 ---
 
@@ -523,15 +529,14 @@ The browser receives the initial snapshot and subsequent deltas and uses them to
 
 An end-to-end test (`apps/server/src/headless.e2e.test.ts`) runs the real server on random ports with a temporary database. With no browser attached, it checks that the tick advances. It then connects a WebSocket client, receives the snapshot, disconnects, and checks that the tick keeps advancing. Finally it checks for a clean save and exit on SIGTERM.
 
-The remaining communication work includes:
+Remaining communication work (aligned with post–Milestone 10 deferrals):
 
-- Runtime validation for browser messages.
 - A versioned envelope for worker and browser messages.
-- A public entry point for commands.
-- Durable storage and delivery of domain events.
-- Livestream platform adapters.
+- Runtime validation for trusted worker/browser WebSocket payloads (external commands already use Zod).
+- YouTube and Kick adapters beside Twitch IRC and `POST /platform/chat`.
+- Deeper public auth for inspection, viewer, and moderation routes beyond localhost-trust and the optional streamer bearer token.
 
-The initial communication milestone does not require implementing Twitch or other platform integrations.
+Command entry (local command API, Twitch, normalized chat), the retained simulation log, and chronicle delivery are implemented.
 
 ---
 

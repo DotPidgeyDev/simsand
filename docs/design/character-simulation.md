@@ -1,6 +1,6 @@
 # Character Simulation Design
 
-**Status:** Conceptual design; mechanics not yet finalized
+**Status:** Core mechanics implemented through Milestone 10; this document remains the design intent. See `docs/roadmap/milestones.md` and `docs/architecture/simulation.md` for what ships today. Gaps (belonging, gender, combat traits, richer relationships) are planned under Feedback / Milestones 13–18.
 
 ## 1. Purpose
 
