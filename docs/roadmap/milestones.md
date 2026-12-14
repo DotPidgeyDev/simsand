@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 11  
-**Version:** 1.23  
+**Status:** Active — Milestone 12  
+**Version:** 1.24  
 **Last updated:** 2026-12-15
 
 ## Guiding approach
@@ -877,7 +877,7 @@ Deferred after Milestone 11. Deeper moderation (appeals, trusted roles, abuse to
 
 ## Milestone 11 — Review Milestone
 
-**Status: Active**
+**Status: Complete**
 
 Review everything built in Milestones 01 to 10 before planning more work. This milestone adds no features. The project owner uses it to confirm they understand how the whole simulation works. It also records what this version of the simulation leaves unresolved and plans the milestones that follow.
 
@@ -926,12 +926,23 @@ List anything in this version that does not fit: behaviour that contradicts the 
 
 Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
 
+### Current implementation
+
+The review is recorded in `docs/roadmap/notes/11-from-10.md`: basic
+summary (Step 1), architectural overview and doc-vs-code drift (Step 2),
+deep dives 1–15 (Step 3), and outliers with decisions (Step 4). Save
+format stays 28; database schema stays 6. No simulation behaviour was
+added, so there is no new Milestone 11 group in
+`packages/simulation/src/regression.test.ts`. Notes for Feedback are in
+`docs/roadmap/notes/12-from-11.md`. How to close a milestone is in
+`docs/roadmap/closeout.md`.
+
 ### Definition of done
 
-- [ ] The basic summary is written and agreed.
-- [ ] The architectural overview is walked through and matches the code, or the differences are recorded.
-- [ ] Every part in the deep dive has been reviewed and the owner confirms they understand it.
-- [ ] Outstanding outliers are listed, each with a decision.
+- [x] The basic summary is written and agreed.
+- [x] The architectural overview is walked through and matches the code, or the differences are recorded.
+- [x] Every part in the deep dive has been reviewed and the owner confirms they understand it.
+- [x] Outstanding outliers are listed, each with a decision.
 - [x] The architecture and design docs are corrected where the review found them out of date.
 - [x] The next milestones are drafted in this file, with notes for the first one (`docs/roadmap/notes/12-from-11.md`).
 - [x] Every addition suggested during this review is recorded under Milestone 12 — Feedback, not implemented in Milestone 11.
@@ -940,7 +951,7 @@ Using the review and the outliers, draft the milestones that follow this set. **
 
 ## Milestone 12 — Feedback
 
-**Status: Planned**
+**Status: Active**
 
 Refine the experience by applying small tweaks to the loop already shipped in Milestones 01–10. This milestone adds no major systems. It is the bucket for polish discovered during Milestone 11 and for later pass notes that tighten what already exists.
 
