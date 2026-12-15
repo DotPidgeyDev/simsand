@@ -71,7 +71,7 @@ describe('saved character regression', () => {
 
     expect(record('character-0001')).toEqual({
       name: 'Cora Oak',
-      sprite: 'elder',
+      sprite: 'keeper',
       constitution: 6,
       personality: {
         aggression: 0.9307022297289222,
@@ -112,7 +112,7 @@ describe('saved character regression', () => {
 
     expect(record('character-0002')).toEqual({
       name: 'Eda Elms',
-      sprite: 'elder',
+      sprite: 'keeper',
       constitution: 1,
       personality: {
         aggression: 0.8302760983351618,

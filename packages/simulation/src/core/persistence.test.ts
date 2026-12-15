@@ -438,6 +438,22 @@ describe('world persistence', () => {
     expect(upgraded.entities[0]?.lifecycle).toBe('dead');
   });
 
+  it('renames the elder silhouette to keeper on a version 30 save', () => {
+    const world = createSimulationWorld();
+    createPopulation(world, 1, 99);
+    const saved = capturePersistedWorld(world, createSimulationClock(), 99);
+    const legacy = {
+      ...saved,
+      version: 30 as const,
+      entities: saved.entities.map((entity) => ({ ...entity, sprite: 'elder' as const })),
+    };
+
+    const upgraded = upgradePersistedWorld(legacy as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.entities[0]?.sprite).toBe('keeper');
+  });
+
   it('gives a version 25 save each character its seeded profession, then keeps the stored one', () => {
     const world = createSimulationWorld();
     createPopulation(world, 3, 99);

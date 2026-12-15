@@ -85,6 +85,7 @@ function hasChanged(
     previous.drinking !== current.drinking ||
     previous.working !== current.working ||
     previous.lifecycle !== current.lifecycle ||
+    previous.ageBand !== current.ageBand ||
     !sameInventory(previous.inventory, current.inventory) ||
     !sameDestination(previous.destination, current.destination)
   );

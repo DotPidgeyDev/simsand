@@ -1,7 +1,13 @@
 import { query } from 'bitecs';
 
-import { ACTION_IDS, LIFECYCLE_STATES } from '@simsand/shared';
-import type { EntitySnapshot, ResourceNode, WorldMapData, WorldSnapshot } from '@simsand/shared';
+import { ACTION_IDS, LIFECYCLE_STATES, PERSONALITY_TRAITS, ageBandFor } from '@simsand/shared';
+import type {
+  CharacterPersonality,
+  EntitySnapshot,
+  ResourceNode,
+  WorldMapData,
+  WorldSnapshot,
+} from '@simsand/shared';
 
 import { toWorldMapData } from '../core/map.js';
 import type { WorldMap } from '../core/map.js';
@@ -9,12 +15,25 @@ import type { SimulationWorld } from '../core/world.js';
 import { inventoryFor } from '../economy/inventory.js';
 
 import { Action } from '../components/action.js';
+import { Attributes } from '../components/attributes.js';
 import { Condition } from '../components/condition.js';
 import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
+import { Personality } from '../components/personality.js';
 import { Position } from '../components/position.js';
 import { Appearance } from '../components/appearance.js';
 import { Profession } from '../components/profession.js';
+import { lifespanSeconds } from './lifecycle.js';
+
+function snapshotPersonality(eid: number): CharacterPersonality {
+  const personality = {} as CharacterPersonality;
+
+  for (const trait of PERSONALITY_TRAITS) {
+    personality[trait] = Personality[trait][eid];
+  }
+
+  return personality;
+}
 
 // Terrain is fixed once a map is generated or restored, so every snapshot
 // of a world shares one frozen copy of its tiles.
@@ -90,6 +109,8 @@ export function createWorldSnapshot(
       inventory: inventoryFor(world, id),
       destination: questDestination(world, id),
       viewerId: world.viewerByCharacter.get(id) ?? null,
+      personality: snapshotPersonality(eid),
+      ageBand: ageBandFor(Lifecycle.ageSeconds[eid], lifespanSeconds(Attributes.constitution[eid])),
     });
   }
 

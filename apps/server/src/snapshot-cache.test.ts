@@ -9,8 +9,8 @@ const snapshot: WorldSnapshot = {
   elapsedSeconds: 1,
   map: { width: 1, height: 1, tiles: [0] },
   entities: [
-    { id: 'character-0001', x: 1, y: 2, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
-    { id: 'character-0002', x: 3, y: 4, color: 2, sprite: 'wanderer', name: 'Other', profession: 'gatherer', action: 'move', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'goods', quantity: 2 }], destination: null },
+    { id: 'character-0001', x: 1, y: 2, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
+    { id: 'character-0002', x: 3, y: 4, color: 2, sprite: 'wanderer', name: 'Other', profession: 'gatherer', action: 'move', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'goods', quantity: 2 }], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
   ],
   nodes: [{ x: 0, y: 0, item: 'material', quantity: 3 }],
     returning: [],
@@ -21,7 +21,7 @@ describe('applyDeltaToSnapshot', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 12,
       entities: [
-        { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
+        { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
       ],
       removed: [],
     });
@@ -31,7 +31,7 @@ describe('applyDeltaToSnapshot', () => {
     expect(updated.map).toBe(snapshot.map);
     expect(updated.nodes).toBe(snapshot.nodes);
     expect(updated.entities).toEqual([
-      { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
+      { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
       snapshot.entities[1],
     ]);
   });
@@ -43,6 +43,7 @@ describe('applyDeltaToSnapshot', () => {
       y: 6,
       color: 3,
       sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null,
+      personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult',
     };
 
     const updated = applyDeltaToSnapshot(snapshot, {

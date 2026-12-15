@@ -63,6 +63,9 @@ describe('createWorldSnapshot', () => {
     });
     expect(snapshot.entities[0]!.name.length).toBeGreaterThan(0);
     expect(['worker', 'gatherer', 'crafter']).toContain(snapshot.entities[0]!.profession);
+    expect(snapshot.entities[0]!.personality.sociability).toBeGreaterThanOrEqual(0);
+    expect(snapshot.entities[0]!.personality.sociability).toBeLessThanOrEqual(1);
+    expect(['youth', 'adult', 'elder']).toContain(snapshot.entities[0]!.ageBand);
     expect(snapshot.nodes).toEqual([
       { x: 3, y: 2, item: 'material', quantity: 3 },
       { x: 1, y: 4, item: 'material', quantity: 1 },

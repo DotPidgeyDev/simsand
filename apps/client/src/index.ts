@@ -1,10 +1,39 @@
-import { CHRONICLE_PRESENTATION, chronicleTierAtLeast } from '@simsand/shared';
+import {
+  CHRONICLE_PRESENTATION,
+  chronicleTierAtLeast,
+  expressionLineFor,
+  isExpressionLogType,
+} from '@simsand/shared';
+import type { EntitySnapshot, ExpressionSpeaker } from '@simsand/shared';
 
 import { createChronicleFeed } from './feed.js';
 import { createFullscreenToggle } from './fullscreen.js';
 import { createStreamerPanel } from './streamer-panel.js';
 import { connectToSimulation } from './websocket.js';
 import { createRenderer } from './renderer.js';
+
+const knownEntities = new Map<string, EntitySnapshot>();
+
+function rememberEntities(entities: readonly EntitySnapshot[]): void {
+  for (const entity of entities) knownEntities.set(entity.id, entity);
+}
+
+function forgetEntities(ids: readonly string[]): void {
+  for (const id of ids) knownEntities.delete(id);
+}
+
+function speakerFrom(id: string | null | undefined): ExpressionSpeaker | null {
+  if (!id) return null;
+
+  const entity = knownEntities.get(id);
+
+  if (!entity) return null;
+
+  return {
+    ageBand: entity.ageBand,
+    profession: entity.profession,
+  };
+}
 
 const container = document.querySelector<HTMLElement>('#world');
 const feedList = document.querySelector<HTMLElement>('#chronicle');
@@ -42,6 +71,8 @@ connectToSimulation((message) => {
   switch (message.type) {
     case 'world.snapshot':
       console.log('World snapshot received at tick', message.data.tick);
+      knownEntities.clear();
+      rememberEntities(message.data.entities);
       renderer.setMap(message.data.map);
       renderer.replaceNodes(message.data.nodes);
       renderer.replaceReturning(message.data.returning);
@@ -50,6 +81,8 @@ connectToSimulation((message) => {
       break;
 
     case 'world.delta':
+      forgetEntities(message.data.removed);
+      rememberEntities(message.data.entities);
       renderer.removeEntities(message.data.removed);
       renderer.updateEntities(message.data.entities);
       panel?.removeCharacters(message.data.removed);
@@ -73,6 +106,16 @@ connectToSimulation((message) => {
         if (chronicleTierAtLeast(entry.tier, CHRONICLE_PRESENTATION.focus)) {
           renderer.focus(entry.location);
         }
+
+        // Speech bubbles are a third, short-lived view over the same fact.
+        if (!isExpressionLogType(entry.type) || !entry.speakerId) continue;
+
+        const speaker = speakerFrom(entry.speakerId);
+        if (!speaker) continue;
+
+        const listenerId = entry.participants.find((id) => id !== entry.speakerId);
+        const line = expressionLineFor(entry, speaker, speakerFrom(listenerId));
+        if (line) renderer.express(entry.speakerId, line);
       }
       break;
   }

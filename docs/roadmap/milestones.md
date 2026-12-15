@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 12  
-**Version:** 1.24  
+**Status:** Active — Milestone 13  
+**Version:** 1.25  
 **Last updated:** 2026-12-15
 
 ## Guiding approach
@@ -124,7 +124,7 @@ Fatigue rises while a character moves and falls while they rest. Constitution is
 
 A character's age increases while they are alive. Constitution sets the lifespan: 6 hours for each point, so constitution 1 lives 6 hours and constitution 10 lives 60 hours. `SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS` changes that length, and the hunger, thirst and fatigue speeds have matching variables in the same place. A new character's starting age is seeded, on its own stream, and is always short of the lifespan. Reaching the lifespan sets them to dead and clears rest, eating, drinking and working. The client draws a dead character as an X. Older saves gain a seeded age on load. Nothing replaces a character who has died. The current save format is version 12, described under Milestone 03.
 
-Appearance stores a named sprite from a small catalog (`wanderer`, `scout`, `elder`), chosen from the world seed and the character's ID on a stream that does not change the profile. The renderer draws them as a square, a diamond and a triangle. A resting character is still a circle, so the state stays readable. Older saves stored a numeric sprite that was always 1; loading one assigns the seeded name.
+Appearance stores a named sprite from a small catalog (`wanderer`, `scout`, `keeper`), chosen from the world seed and the character's ID on a stream that does not change the profile. The renderer draws them as a square, a diamond and a triangle. A resting character is still a circle, so the state stays readable. Older saves stored a numeric sprite that was always 1; loading one assigns the seeded name. Format 31 renames the former `elder` look to `keeper`.
 
 Initial scope:
 
@@ -972,7 +972,7 @@ Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review;
 - Two-tier quest expansion — small local quests and higher leave-the-village quests (**Milestone 16**). Measuring and retuning today's journey impact stays in Feedback.
 - Fleshing out relationship meaning, speech consequences, and new social verbs (**Milestone 17**).
 - Economy logistics and enrichment — route to stack, loot, profession change, advanced trade (**Milestone 18**). Needs pacing stays in Feedback.
-- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Format is **30** after the join queue; prefer staying on schema 6.
+- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Format is **31** after the keeper sprite rename; prefer staying on schema 6.
 
 ### Definition of done
 
@@ -984,7 +984,7 @@ Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review;
 
 ## Milestone 13 — Character expression
 
-**Status: Planned**
+**Status: Active**
 
 Add lightweight, personality-flavoured presentation of what characters are doing: short dialog, greeting animations, and small on-map cues. This is a later-stage addition after Feedback. It must stay grounded in recorded simulation outcomes and must not invent world facts.
 

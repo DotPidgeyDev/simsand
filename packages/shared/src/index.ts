@@ -2,7 +2,7 @@ export const PROJECT_NAME = 'simsand';
 
 // Append only. Saved worlds store the name, so order is not load-bearing,
 // but removing or renaming an entry invalidates existing saves.
-export const SPRITE_IDS = ['wanderer', 'scout', 'elder'] as const;
+export const SPRITE_IDS = ['wanderer', 'scout', 'keeper'] as const;
 
 export type SpriteId = (typeof SPRITE_IDS)[number];
 
@@ -11,6 +11,12 @@ export type SpriteId = (typeof SPRITE_IDS)[number];
 export const PROFESSION_IDS = ['worker', 'gatherer', 'crafter'] as const;
 
 export type ProfessionId = (typeof PROFESSION_IDS)[number];
+
+// Ordered life-stage scale for presentation. Cuts live with expression so
+// finer bands can be inserted later without a second age model.
+export const AGE_BANDS = ['youth', 'adult', 'elder'] as const;
+
+export type AgeBand = (typeof AGE_BANDS)[number];
 
 export interface EntitySnapshot {
   id: string;
@@ -34,6 +40,10 @@ export interface EntitySnapshot {
   destination: { x: number; y: number } | null;
   // Server-issued viewer id when a viewer owns this character.
   viewerId: string | null;
+  // Seeded personality (behaviour / inspect). Speech bubbles do not read it.
+  personality: CharacterPersonality;
+  // Coarse life stage for expression. Changes only when a band boundary is crossed.
+  ageBand: AgeBand;
 }
 
 // A tile's terrain is stored as its index in this list, so entries may be
@@ -70,7 +80,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 30;
+export const PERSISTED_WORLD_VERSION = 31;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -451,6 +461,9 @@ export interface ChronicleEntry {
   tick: number;
   elapsedSeconds: number;
   participants: string[];
+  // Who acted when the log names an initiator (or the sole lifecycle subject).
+  // Null for world-scoped events such as a bounty drop. Presentation only.
+  speakerId: string | null;
   // Where it happened, in tiles. The camera focuses here.
   location: { x: number; y: number };
   score: number;
@@ -868,3 +881,16 @@ export type WorkerToServerMessage =
         message: string;
       };
     };
+
+export {
+  AGE_BAND_CUTS,
+  EXPRESSION_LOG_TYPES,
+  ageBandFor,
+  ageBandFromFraction,
+  expressionLineFor,
+  isExpressionLogType,
+} from './expression.js';
+export type {
+  ExpressionLogType,
+  ExpressionSpeaker,
+} from './expression.js';

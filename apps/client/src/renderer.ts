@@ -1,7 +1,11 @@
-import { Application, Container, Graphics } from 'pixi.js';
+import { Application, Container, Graphics, Text } from 'pixi.js';
 
 import { TERRAIN_TYPES } from '@simsand/shared';
 import type { EntitySnapshot, ItemId, ResourceNode, SpriteId, TerrainType, WorldMapData } from '@simsand/shared';
+
+const MAX_BUBBLES = 5;
+const BUBBLE_MS = 2800;
+const GREET_GESTURE_MS = 900;
 
 const TILE_SIZE = 16;
 const INITIAL_MAP_SIZE = 64;
@@ -72,6 +76,13 @@ export async function createRenderer(container: HTMLElement) {
   // created after it.
   const pulses = new Graphics();
   const pulseUntil = new Map<string, number>();
+
+  // Ephemeral speech bubbles and greet bobs — presentation only, never saved.
+  const bubbleLayer = new Container();
+  world.addChild(bubbleLayer);
+  type Bubble = { root: Container; until: number; speakerId: string };
+  const bubbles: Bubble[] = [];
+  const gestureUntil = new Map<string, number>();
 
   let currentMap: WorldMapData | undefined;
 
@@ -146,7 +157,7 @@ export async function createRenderer(container: HTMLElement) {
       graphic.circle(0, 0, 3).fill(color);
     } else if (sprite === 'scout') {
       graphic.poly([-5, 0, 0, -5, 5, 0, 0, 5]).fill(color);
-    } else if (sprite === 'elder') {
+    } else if (sprite === 'keeper') {
       graphic.poly([0, -6, 5, 4, -5, 4]).fill(color);
     } else {
       graphic.rect(-4, -4, 8, 8).fill(color);
@@ -236,6 +247,15 @@ export async function createRenderer(container: HTMLElement) {
       entities.delete(id);
       entityState.delete(id);
       appearanceDrawn.delete(id);
+      gestureUntil.delete(id);
+      pulseUntil.delete(id);
+
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        if (bubbles[i]!.speakerId === id) {
+          bubbles[i]!.root.destroy({ children: true });
+          bubbles.splice(i, 1);
+        }
+      }
     }
 
     redrawJourneys();
@@ -255,14 +275,75 @@ export async function createRenderer(container: HTMLElement) {
     for (const id of ids) pulseUntil.set(id, until);
   }
 
+  // Short-lived speech bubble above a character. Caps density for stream readability.
+  function bubble(speakerId: string, text: string, durationMs = BUBBLE_MS): void {
+    if (!entities.has(speakerId) || text.trim() === '') return;
+
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      if (bubbles[i]!.speakerId === speakerId) {
+        bubbles[i]!.root.destroy({ children: true });
+        bubbles.splice(i, 1);
+      }
+    }
+
+    while (bubbles.length >= MAX_BUBBLES) {
+      const oldest = bubbles.shift();
+      oldest?.root.destroy({ children: true });
+    }
+
+    const label = new Text({
+      text,
+      style: {
+        fontFamily: 'Georgia, "Times New Roman", serif',
+        fontSize: 12,
+        fill: 0x1b211c,
+        align: 'center',
+        wordWrap: true,
+        wordWrapWidth: 120,
+        lineHeight: 14,
+      },
+    });
+    label.anchor.set(0.5, 1);
+
+    const padX = 4;
+    const padY = 3;
+    const width = Math.max(24, label.width + padX * 2);
+    const height = Math.max(14, label.height + padY * 2);
+    const backdrop = new Graphics()
+      .roundRect(-width / 2, -height, width, height, 3)
+      .fill({ color: 0xfff4d6, alpha: 0.92 })
+      .stroke({ color: 0x3a2a12, alpha: 0.55, width: 1 });
+
+    const root = new Container();
+    root.addChild(backdrop, label);
+    label.position.set(0, -padY);
+    bubbleLayer.addChild(root);
+
+    bubbles.push({
+      root,
+      until: performance.now() + durationMs,
+      speakerId,
+    });
+  }
+
+  // Brief bob when a greeting (or similar) completes.
+  function gesture(speakerId: string, durationMs = GREET_GESTURE_MS): void {
+    if (!entities.has(speakerId)) return;
+
+    gestureUntil.set(speakerId, performance.now() + durationMs);
+  }
+
+  function express(speakerId: string, text: string): void {
+    bubble(speakerId, text);
+    gesture(speakerId);
+  }
+
   app.ticker.add(() => {
-    pulses.clear();
-
-    if (pulseUntil.size === 0) return;
-
-    world.addChild(pulses);
-
     const now = performance.now();
+
+    pulses.clear();
+    world.addChild(pulses);
+    world.addChild(bubbleLayer);
 
     for (const [id, until] of pulseUntil) {
       const graphic = entities.get(id);
@@ -277,6 +358,35 @@ export async function createRenderer(container: HTMLElement) {
       pulses
         .circle(graphic.position.x, graphic.position.y, 10 + (1 - remaining) * 6)
         .stroke({ color: 0xffe08a, alpha: Math.max(0.2, remaining), width: 2 });
+    }
+
+    for (let i = bubbles.length - 1; i >= 0; i--) {
+      const entry = bubbles[i]!;
+      const graphic = entities.get(entry.speakerId);
+
+      if (!graphic || now >= entry.until) {
+        entry.root.destroy({ children: true });
+        bubbles.splice(i, 1);
+        continue;
+      }
+
+      const remaining = (entry.until - now) / BUBBLE_MS;
+      entry.root.alpha = Math.min(1, remaining * 2);
+      entry.root.position.set(graphic.position.x, graphic.position.y - 12);
+    }
+
+    for (const [id, graphic] of entities) {
+      const until = gestureUntil.get(id);
+
+      if (!until || now >= until) {
+        gestureUntil.delete(id);
+        graphic.scale.set(1);
+        continue;
+      }
+
+      const t = 1 - (until - now) / GREET_GESTURE_MS;
+      const bob = 1 + Math.sin(t * Math.PI) * 0.22;
+      graphic.scale.set(bob);
     }
   });
 
@@ -523,6 +633,9 @@ export async function createRenderer(container: HTMLElement) {
     replaceNodes,
     replaceReturning,
     pulse,
+    bubble,
+    gesture,
+    express,
     focus,
     select,
     onMapClick,

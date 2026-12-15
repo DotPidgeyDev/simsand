@@ -109,21 +109,25 @@ describe('chronicle', () => {
     expect(chronicleEntryFromEvent(greet)).toMatchObject({
       tier: 'notable',
       score: 0.35,
+      speakerId: 'left',
       summary: 'left met right',
     });
     expect(chronicleEntryFromEvent(comfort)).toMatchObject({
       tier: 'notable',
       score: 0.45,
+      speakerId: 'left',
       summary: 'left comforted right',
     });
     expect(chronicleEntryFromEvent(trade)).toMatchObject({
       tier: 'significant',
       score: 0.55,
+      speakerId: 'left',
       summary: 'left bought 1 food from right for 2 goods',
     });
     expect(chronicleEntryFromEvent(gift)).toMatchObject({
       tier: 'notable',
       score: 0.5,
+      speakerId: 'left',
       summary: 'left gave 1 goods to right',
     });
     expect(chronicleEntryFromEvent(ended)).toBeUndefined();
@@ -268,6 +272,7 @@ describe('chronicle', () => {
         tick: 0,
         elapsedSeconds: 0,
         participants: ['left', 'right'],
+        speakerId: 'left',
         location: world.log[0]!.location,
         score: 0.35,
         tier: 'notable',

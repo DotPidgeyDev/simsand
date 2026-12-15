@@ -25,7 +25,7 @@ function character(constitution = 5) {
     velocityX: 1,
     velocityY: 0,
     color: 0xffffff,
-    sprite: 'elder',
+    sprite: 'keeper',
   });
 
   Attributes.constitution[eid] = constitution;

@@ -349,7 +349,7 @@ PixiJS currently renders:
 
 - A 64×64 tile map of grass, dirt, water, rock and camp, generated from the world seed and received from the server.
 - Grid lines.
-- Coloured placeholder shapes for entities: a square (`wanderer`), a diamond (`scout`) or a triangle (`elder`). A resting entity is drawn as a circle. An entity who is eating or drinking has a ring around them. A dead entity is an X.
+- Coloured placeholder shapes for entities: a square (`wanderer`), a diamond (`scout`) or a triangle (`keeper`). A resting entity is drawn as a circle. An entity who is eating or drinking has a ring around them. A dead entity is an X.
 - Entity positions updated through incoming snapshots and deltas.
 
 Terrain is drawn as flat colours. Characters can cross grass, dirt and water. Rock blocks them. The current renderer is deliberately simple. Terrain tile art, character sprites, animations, camera controls and visual effects will be introduced later.

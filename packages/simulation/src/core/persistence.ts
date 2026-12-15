@@ -54,7 +54,11 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV29 = Omit<PersistedWorld, 'version' | 'joinQueue' | 'viewerLifeCounts'> & {
+export type PersistedWorldV30 = Omit<PersistedWorld, 'version'> & {
+  version: 30;
+};
+
+export type PersistedWorldV29 = Omit<PersistedWorldV30, 'version' | 'joinQueue' | 'viewerLifeCounts'> & {
   version: 29;
 };
 
@@ -231,6 +235,7 @@ export type UpgradeableWorld =
   | PersistedWorldV27
   | PersistedWorldV28
   | PersistedWorldV29
+  | PersistedWorldV30
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -668,11 +673,23 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 29) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 30 as const,
+      joinQueue: [],
+      viewerLifeCounts: [],
+    });
+  }
+
+  if (persisted.version === 30) {
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      joinQueue: [],
-      viewerLifeCounts: [],
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        // Look catalog rename: elder was a silhouette name, not an age band.
+        sprite: (entity.sprite as string) === 'elder' ? 'keeper' : entity.sprite,
+      })),
     };
   }
 

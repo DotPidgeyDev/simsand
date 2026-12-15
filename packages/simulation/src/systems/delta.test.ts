@@ -24,6 +24,11 @@ describe('createWorldDelta', () => {
         working: false,
         lifecycle: 'alive',
         inventory: [], destination: null,
+        personality: {
+          aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5,
+          curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5,
+        },
+        ageBand: 'adult',
       },
       {
         id: 'character-0002',
@@ -41,6 +46,11 @@ describe('createWorldDelta', () => {
         working: false,
         lifecycle: 'alive',
         inventory: [{ item: 'goods', quantity: 1 }], destination: null,
+        personality: {
+          aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5,
+          curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5,
+        },
+        ageBand: 'adult',
       },
     ],
     nodes: [{ x: 0, y: 0, item: 'material', quantity: 3 }],
@@ -87,6 +97,11 @@ describe('createWorldDelta', () => {
           working: false,
           lifecycle: 'alive',
           inventory: [], destination: null,
+          personality: {
+            aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5,
+            curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5,
+          },
+        ageBand: 'adult',
         },
       ],
       nodes: previous.nodes,
@@ -146,7 +161,7 @@ describe('createWorldDelta', () => {
       ...previous,
       tick: 11,
       entities: [
-        { ...previous.entities[0]!, inventory: [{ item: 'goods', quantity: 1 }], destination: null },
+        { ...previous.entities[0]!, inventory: [{ item: 'goods', quantity: 1 }], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
         previous.entities[1]!,
       ],
     });

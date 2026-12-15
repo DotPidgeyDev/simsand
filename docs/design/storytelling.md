@@ -1,6 +1,6 @@
 # World Director and Storytelling Design
 
-**Status:** Initial implementation complete (Milestone 08); stream presentation refined in Milestone 10. Character expression (dialog/bubbles) is planned as Milestone 13. Feedback shipped admin camera zoom/pan (`?streamer` / `?admin`) and arrival chronicle tiers (first refill notable; later and join-queue dramatic).
+**Status:** Initial implementation complete (Milestone 08); stream presentation refined in Milestone 10. Character expression (dialog/bubbles) is active in Milestone 13. Feedback shipped admin camera zoom/pan (`?streamer` / `?admin`) and arrival chronicle tiers (first refill notable; later and join-queue dramatic).
 
 ## 1. Purpose
 
@@ -174,3 +174,19 @@ its summary says "brought" rather than "gave".
 
 Do not invent a second event model for stream stories. Do not drive
 ordinary AI from Twitch chat text.
+
+## 11. Character expression (Milestone 13)
+
+Speech bubbles and short greet gestures are a third, ephemeral view of
+the same chronicle facts. The client picks a deterministic template line
+from `expressionLineFor` (`eventId` hashes the choice). Social and give
+lines follow the speaker→listener **age band** pair (youth / adult /
+elder on an ordered lifespan fraction scale — cuts leave room for finer
+bands later). Trade lines are **profession-first** (worker / gatherer /
+crafter). Personality traits and sprite looks do not colour speech;
+sprite `keeper` is a silhouette name only.
+
+Bubbles are not written to the ECS world, the durable log, or the save.
+Voice: light fantasy, six words or fewer. Client chrome uses a 12px
+simple serif on a cream pill. Cap concurrent bubbles so a crowded map
+stays readable. Inspection and docs treat bubbles as presentation only.

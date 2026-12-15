@@ -91,7 +91,7 @@ describe('inspectCharacter', () => {
       velocityX: 0,
       velocityY: 0,
       color: 0xffffff,
-      sprite: 'elder',
+      sprite: 'keeper',
     });
 
     Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
@@ -123,7 +123,7 @@ describe('inspectCharacter', () => {
   it('reports the last tile for a character on the far edge of the map', () => {
     const world = createSimulationWorld(createWorldMap(8, 8, 'dirt'));
 
-    createCharacter(world, { id: 'edge', x: 8, y: 8, velocityX: 0, velocityY: 0, color: 0, sprite: 'elder' });
+    createCharacter(world, { id: 'edge', x: 8, y: 8, velocityX: 0, velocityY: 0, color: 0, sprite: 'keeper' });
 
     expect(inspectCharacter(world, 'edge')?.tile).toEqual({ x: 7, y: 7, terrain: 'dirt' });
   });

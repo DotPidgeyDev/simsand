@@ -1206,6 +1206,12 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
   if (Number(world.version) >= 5) {
     for (const entity of world.entities as { sprite?: unknown }[]) {
+      // Format 31 renames the elder silhouette to keeper. Accept the old
+      // name on earlier snapshots so upgrade can rewrite it.
+      if (Number(world.version) < 31 && entity.sprite === 'elder') {
+        entity.sprite = 'keeper';
+      }
+
       assertSpriteId(entity.sprite);
     }
   }

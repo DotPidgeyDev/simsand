@@ -1,10 +1,11 @@
 # Milestone 13 notes — Character expression
 
 **Written:** 2026-12-14, during Milestone 11  
+**Updated:** 2026-12-15, starting implementation  
 **Use when:** designing dialog, greeting animations, and on-map activity cues
 
-This is a later-stage milestone after Feedback. Milestone 11 only records
-how it should sit on the current stack.
+Active after Feedback. First pass: greeting and other social/trade
+completions show a speech bubble and a short bob on the speaker.
 
 ## Intent
 
@@ -38,17 +39,30 @@ fact; expression is presentation.
 | Client pulses / camera focus | Pattern for short-lived on-map chrome |
 | `docs/design/storytelling.md` | Rule: do not falsify simulation outcomes |
 
-## Gaps to fill when implementing
+## First pass (in progress)
 
-1. **Gender** — not on `CharacterProfile` today. Add as seeded profile
+| Piece | Status |
+| --- | --- |
+| Drive from `world.chronicle` + `speakerId` | Done |
+| Age bands on snapshot (`youth` / `adult` / `elder`) | Done — ordered scale, cuts 0.2 / 0.8 |
+| Social + give lines by speaker→listener age pair | Done |
+| Trade lines profession-first | Done |
+| Personality / sprite silent for speech | Done (`keeper` rename) |
+| Client bubbles (12px serif, cream, 2.8s, max 5) | Done |
+| Relationship meeting-count colour | Deferred |
+| Gender on profile | Deferred — lines stay neutral |
+| LLM rewrite | Out of scope for first pass |
+
+## Gaps still open
+
+1. **Relationship** — meeting count / familiarity may soften or warm
+   lines once that context is on the client.
+2. **Gender** — not on `CharacterProfile` today. Add as seeded profile
    data if dialog needs it; do not invent it only in the client.
-2. **Template catalog** — keyed by event type + coarse profile buckets
-   (e.g. high sociability, elder age band), resolved with a seed from
-   `eventId` so every client agrees.
-3. **Listener context** — greetings have two participants; some lines
-   should read the relationship meeting count or the listener's traits.
-4. **Density** — at 20–200 characters, throttle bubbles (per character,
-   per camera, or by tier) so the stream stays readable.
+3. **Labour completions** — work/gather/craft endings stay quiet unless
+   a later pass wants activity cues beyond social/trade.
+4. **Finer age bands** — scale + cuts are ready; pair tables grow when
+   a band is inserted.
 5. **LLM (optional, later)** — if used, only as a presentation rewrite
    of an already-chosen template or chronicle summary, off the tick
    path, with a safe fallback to the deterministic line.

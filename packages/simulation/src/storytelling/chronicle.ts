@@ -1,4 +1,4 @@
-import { isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
+import { isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
 import type {
   ActionLogEvent,
   ChronicleEntry,
@@ -200,6 +200,20 @@ function actionSummary(event: ActionLogEvent): string | undefined {
   }
 }
 
+function speakerIdFor(event: SimulationLogEvent): string | null {
+  if (isActionLogEvent(event)) {
+    return event.payload.initiator ?? event.participants[0] ?? null;
+  }
+
+  if (isInterventionLogEvent(event)) {
+    if (event.type === 'intervention.bounty') return null;
+
+    return event.payload.target;
+  }
+
+  return event.participants[0] ?? null;
+}
+
 /** Score one log event into a chronicle entry, or skip it. */
 export function chronicleEntryFromEvent(
   event: SimulationLogEvent,
@@ -218,6 +232,7 @@ export function chronicleEntryFromEvent(
     tick: event.tick,
     elapsedSeconds: event.elapsedSeconds,
     participants: [...event.participants],
+    speakerId: speakerIdFor(event),
     location: { ...event.location },
     score: significance.score,
     tier: significance.tier,
