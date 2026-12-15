@@ -44,22 +44,25 @@ describe('createWorldSnapshot', () => {
 
     const snapshot = createWorldSnapshot(world, 7, 0.7);
 
-    expect(snapshot.entities).toEqual([
-      {
-        id: 'carrier',
-        x: 3.5,
-        y: 2.5,
-        color: 0xffffff,
-        sprite: 'wanderer',
-        resting: false,
-        eating: false,
-        drinking: false,
-        working: false,
-        lifecycle: 'alive',
-        inventory: [{ item: 'goods', quantity: 2 }],
-        destination: { x: 6, y: 1 },
-      },
-    ]);
+    expect(snapshot.entities).toHaveLength(1);
+    expect(snapshot.entities[0]).toMatchObject({
+      id: 'carrier',
+      x: 3.5,
+      y: 2.5,
+      color: 0xffffff,
+      sprite: 'wanderer',
+      resting: false,
+      eating: false,
+      drinking: false,
+      working: false,
+      lifecycle: 'alive',
+      inventory: [{ item: 'goods', quantity: 2 }],
+      destination: { x: 6, y: 1 },
+      viewerId: null,
+      action: 'move',
+    });
+    expect(snapshot.entities[0]!.name.length).toBeGreaterThan(0);
+    expect(['worker', 'gatherer', 'crafter']).toContain(snapshot.entities[0]!.profession);
     expect(snapshot.nodes).toEqual([
       { x: 3, y: 2, item: 'material', quantity: 3 },
       { x: 1, y: 4, item: 'material', quantity: 1 },

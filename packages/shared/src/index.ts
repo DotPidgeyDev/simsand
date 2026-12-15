@@ -18,6 +18,11 @@ export interface EntitySnapshot {
   y: number;
   color: number;
   sprite: SpriteId;
+  // Display name from the character profile.
+  name: string;
+  profession: ProfessionId;
+  // Current utility action.
+  action: ActionId;
   resting: boolean;
   eating: boolean;
   drinking: boolean;
@@ -27,6 +32,8 @@ export interface EntitySnapshot {
   inventory: InventoryStack[];
   // Destination tile while on a journey. Null when they are not.
   destination: { x: number; y: number } | null;
+  // Server-issued viewer id when a viewer owns this character.
+  viewerId: string | null;
 }
 
 // A tile's terrain is stored as its index in this list, so entries may be

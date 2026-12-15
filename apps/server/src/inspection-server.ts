@@ -5,7 +5,17 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { SIMULATION_LOG_TYPES, logSequence } from '@simsand/shared';
-import type { ChronicleEntry, EntityInspection, LogQuery, SimulationLogEvent, SimulationStatus, WorldSnapshot } from '@simsand/shared';
+import type {
+  ChronicleEntry,
+  EntityInspection,
+  EntitySnapshot,
+  InventoryStack,
+  ItemId,
+  LogQuery,
+  SimulationLogEvent,
+  SimulationStatus,
+  WorldSnapshot,
+} from '@simsand/shared';
 import { chronicleEntryFromEvent, chronicleFromEvents } from '@simsand/simulation';
 
 import { assessHealth, renderMetrics } from './health.js';
@@ -18,6 +28,7 @@ export type { ServerInfo } from './health.js';
 export interface InspectionSource {
   getStatus(): Promise<SimulationStatus>;
   inspectEntity(id: string): Promise<EntityInspection | undefined>;
+  // Full retained+live history for one character (oldest first). Used by chronicle.
   inspectHistory(id: string): Promise<SimulationLogEvent[] | undefined>;
   // One world-wide page, newest first, over retained and live events.
   inspectLog(query: LogQuery): Promise<SimulationLogEvent[]>;
@@ -51,10 +62,93 @@ const logQuerySchema = z.strictObject({
   participant: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
 });
 
+// History uses the same paging knobs as /events; the participant is the path id.
+const historyQuerySchema = logQuerySchema.omit({ participant: true });
+
+const entitiesQuerySchema = z.strictObject({
+  // Chebyshev (king-move) radius in tiles from nearX/nearY. Requires near.
+  near: z
+    .string()
+    .regex(/^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/)
+    .optional()
+    .transform((raw) => {
+      if (raw === undefined) return undefined;
+      const [x, y] = raw.split(',').map(Number);
+      return { x, y };
+    }),
+  radius: z.coerce.number().min(0).default(1),
+  lifecycle: z.enum(['alive', 'dead']).optional(),
+});
+
 function unavailable(error: unknown) {
   return {
     error: 'simulation_unavailable',
     message: error instanceof Error ? error.message : String(error),
+  };
+}
+
+function entityListRow(entity: EntitySnapshot) {
+  return {
+    id: entity.id,
+    x: entity.x,
+    y: entity.y,
+    name: entity.name,
+    profession: entity.profession,
+    action: entity.action,
+    lifecycle: entity.lifecycle,
+    sprite: entity.sprite,
+    resting: entity.resting,
+    eating: entity.eating,
+    drinking: entity.drinking,
+    working: entity.working,
+    inventory: entity.inventory,
+    destination: entity.destination,
+    viewerId: entity.viewerId,
+  };
+}
+
+function tileDistance(ax: number, ay: number, bx: number, by: number): number {
+  return Math.max(Math.abs(Math.floor(ax) - Math.floor(bx)), Math.abs(Math.floor(ay) - Math.floor(by)));
+}
+
+function emptyItemCounts(): Record<ItemId, number> {
+  return { goods: 0, material: 0, food: 0 };
+}
+
+function addStacks(into: Record<ItemId, number>, stacks: readonly InventoryStack[]): void {
+  for (const stack of stacks) {
+    if (stack.item in into) into[stack.item as ItemId] += stack.quantity;
+  }
+}
+
+function snapshotEconomy(snapshot: WorldSnapshot) {
+  const held = emptyItemCounts();
+  const piled = emptyItemCounts();
+
+  for (const entity of snapshot.entities) addStacks(held, entity.inventory);
+  for (const node of snapshot.nodes) {
+    if (node.item in piled) piled[node.item as ItemId] += node.quantity;
+  }
+
+  return {
+    tick: snapshot.tick,
+    nodes: snapshot.nodes,
+    returning: snapshot.returning,
+    held,
+    piled,
+  };
+}
+
+function pagedLogResponse(events: SimulationLogEvent[], limit: number) {
+  const last = events.at(-1);
+
+  return {
+    count: events.length,
+    next: events.length === limit && last ? logSequence(last.eventId) : null,
+    events: events.map((event) => ({
+      ...event,
+      summary: chronicleEntryFromEvent(event)?.summary ?? null,
+    })),
   };
 }
 
@@ -106,18 +200,49 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
     return reply.type('text/plain; version=0.0.4').send(body);
   });
 
-  app.get('/entities', async (_request, reply) => {
+  // Browseable entity list from the cached snapshot. Optional near=x,y&radius
+  // filters by Chebyshev tile distance; lifecycle=alive|dead narrows further.
+  app.get('/entities', async (request, reply) => {
+    const parsed = entitiesQuerySchema.safeParse(request.query);
+
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_query', message: z.prettifyError(parsed.error) });
+    }
+
     const snapshot = source.getSnapshot();
 
     if (!snapshot) {
       return reply.code(503).send(unavailable('No world snapshot is available yet'));
     }
 
+    let entities = snapshot.entities;
+
+    if (parsed.data.lifecycle) {
+      entities = entities.filter((entity) => entity.lifecycle === parsed.data.lifecycle);
+    }
+
+    if (parsed.data.near) {
+      const { x, y } = parsed.data.near;
+      const radius = parsed.data.radius;
+      entities = entities.filter((entity) => tileDistance(entity.x, entity.y, x, y) <= radius);
+    }
+
     return {
       tick: snapshot.tick,
-      count: snapshot.entities.length,
-      entities: snapshot.entities.map(({ id, x, y }) => ({ id, x, y })),
+      count: entities.length,
+      entities: entities.map(entityListRow),
     };
+  });
+
+  // Piles, returning sites, and held/piled tallies from the cached snapshot.
+  app.get('/economy', async (_request, reply) => {
+    const snapshot = source.getSnapshot();
+
+    if (!snapshot) {
+      return reply.code(503).send(unavailable('No world snapshot is available yet'));
+    }
+
+    return snapshotEconomy(snapshot);
   });
 
   app.get('/chronicle', async () => {
@@ -150,33 +275,49 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
       return reply.code(503).send(unavailable(error));
     }
 
-    const last = events.at(-1);
-
-    return {
-      count: events.length,
-      next: events.length === query.limit && last ? logSequence(last.eventId) : null,
-      events: events.map((event) => ({ ...event, summary: chronicleEntryFromEvent(event)?.summary ?? null })),
-    };
+    return pagedLogResponse(events, query.limit);
   });
 
+  // One character's log, newest first, same paging contract as /events.
+  // Chronicle stays on the full unpaged history window below.
   app.get<{ Params: { id: string } }>('/entities/:id/history', async (request, reply) => {
-    let events: SimulationLogEvent[] | undefined;
+    const parsed = historyQuerySchema.safeParse(request.query);
+
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'invalid_query', message: z.prettifyError(parsed.error) });
+    }
+
+    let entity: EntityInspection | undefined;
 
     try {
-      events = await source.inspectHistory(request.params.id);
+      entity = await source.inspectEntity(request.params.id);
     } catch (error) {
       return reply.code(503).send(unavailable(error));
     }
 
-    if (!events) {
+    if (!entity) {
       return reply.code(404).send({ error: 'not_found', message: `No entity with ID ${request.params.id}` });
     }
 
-    return { id: request.params.id, count: events.length, events };
+    const { type, ...rest } = parsed.data;
+    const query: LogQuery = {
+      ...rest,
+      participant: request.params.id,
+      ...(type ? { types: type } : {}),
+    };
+    let events: SimulationLogEvent[];
+
+    try {
+      events = await source.inspectLog(query);
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    return { id: request.params.id, ...pagedLogResponse(events, query.limit) };
   });
 
-  // Presentation over the same retained+live history. Scoring stays here;
-  // the simulation does not store chronicle rows.
+  // Presentation over the full retained+live history (not the paged window).
+  // Scoring stays here; the simulation does not store chronicle rows.
   app.get<{ Params: { id: string } }>('/entities/:id/chronicle', async (request, reply) => {
     let events: SimulationLogEvent[] | undefined;
 

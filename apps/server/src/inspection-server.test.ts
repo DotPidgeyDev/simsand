@@ -77,8 +77,8 @@ const snapshot: WorldSnapshot = {
   elapsedSeconds: 11.8,
   map: { width: 1, height: 1, tiles: [0] },
   entities: [
-    { id: 'character-0001', x: 1.5, y: 2.5, color: 0xff0000, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
-    { id: 'character-0002', x: 3, y: 4, color: 0x00ff00, sprite: 'wanderer', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'food', quantity: 1 }], destination: null },
+    { id: 'character-0001', x: 1.5, y: 2.5, color: 0xff0000, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null },
+    { id: 'character-0002', x: 3, y: 4, color: 0x00ff00, sprite: 'wanderer', name: 'Other', profession: 'gatherer', action: 'eat', viewerId: 'viewer-1', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'food', quantity: 1 }], destination: null },
   ],
   nodes: [{ x: 0, y: 0, item: 'material', quantity: 2 }],
     returning: [],
@@ -176,7 +176,7 @@ describe('inspection server', () => {
     });
   });
 
-  it('lists entity IDs and positions from the latest snapshot', async () => {
+  it('lists entities from the latest snapshot with profile and action fields', async () => {
     app = createInspectionServer(source());
 
     const response = await app.inject({ method: 'GET', url: '/entities' });
@@ -185,9 +185,92 @@ describe('inspection server', () => {
       tick: 118,
       count: 2,
       entities: [
-        { id: 'character-0001', x: 1.5, y: 2.5 },
-        { id: 'character-0002', x: 3, y: 4 },
+        {
+          id: 'character-0001',
+          x: 1.5,
+          y: 2.5,
+          name: 'Test',
+          profession: 'worker',
+          action: 'idle',
+          lifecycle: 'alive',
+          sprite: 'wanderer',
+          resting: false,
+          eating: false,
+          drinking: false,
+          working: false,
+          inventory: [],
+          destination: null,
+          viewerId: null,
+        },
+        {
+          id: 'character-0002',
+          x: 3,
+          y: 4,
+          name: 'Other',
+          profession: 'gatherer',
+          action: 'eat',
+          lifecycle: 'alive',
+          sprite: 'wanderer',
+          resting: false,
+          eating: false,
+          drinking: false,
+          working: false,
+          inventory: [{ item: 'food', quantity: 1 }],
+          destination: null,
+          viewerId: 'viewer-1',
+        },
       ],
+    });
+  });
+
+  it('filters entities near a tile and by lifecycle', async () => {
+    app = createInspectionServer(source({
+      getSnapshot: () => ({
+        ...snapshot,
+        entities: [
+          ...snapshot.entities,
+          {
+            ...snapshot.entities[0]!,
+            id: 'character-0003',
+            x: 1.2,
+            y: 2.1,
+            lifecycle: 'dead',
+            name: 'Gone',
+            action: 'idle',
+            viewerId: null,
+          },
+        ],
+      }),
+    }));
+
+    const near = await app.inject({ method: 'GET', url: '/entities?near=1,2&radius=0' });
+    expect(near.statusCode).toBe(200);
+    expect(near.json().entities.map((e: { id: string }) => e.id).sort()).toEqual([
+      'character-0001',
+      'character-0003',
+    ]);
+
+    const living = await app.inject({ method: 'GET', url: '/entities?near=1,2&radius=0&lifecycle=alive' });
+    expect(living.json().entities.map((e: { id: string }) => e.id)).toEqual(['character-0001']);
+  });
+
+  it('reports piles, returning sites, and held/piled tallies', async () => {
+    app = createInspectionServer(source({
+      getSnapshot: () => ({
+        ...snapshot,
+        returning: [{ x: 2, y: 3 }],
+      }),
+    }));
+
+    const response = await app.inject({ method: 'GET', url: '/economy' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      tick: 118,
+      nodes: [{ x: 0, y: 0, item: 'material', quantity: 2 }],
+      returning: [{ x: 2, y: 3 }],
+      held: { goods: 0, material: 0, food: 1 },
+      piled: { goods: 0, material: 2, food: 0 },
     });
   });
 
@@ -208,24 +291,57 @@ describe('inspection server', () => {
     expect(response.json()).toEqual(entity);
   });
 
-  it('returns history for one entity', async () => {
-    app = createInspectionServer(source({
-      inspectHistory: async () => [{
+  it('pages history for one entity newest first', async () => {
+    const events = [
+      {
+        eventId: 'log-4',
+        type: 'action.ended' as const,
+        tick: 8,
+        elapsedSeconds: 0.8,
+        participants: ['character-0001'],
+        location: { x: 1.5, y: 2.5 },
+        payload: { action: 'work' as const, result: 'completed' as const, initiator: 'character-0001' },
+      },
+      {
         eventId: 'log-1',
-        type: 'character.greeted',
+        type: 'character.greeted' as const,
         tick: 4,
         elapsedSeconds: 0.4,
         participants: ['character-0001', 'character-0002'],
         location: { x: 1.5, y: 2.5 },
-        payload: { action: 'greet', result: 'completed', initiator: 'character-0001' },
-      }],
+        payload: { action: 'greet' as const, result: 'completed' as const, initiator: 'character-0001' },
+      },
+    ];
+    app = createInspectionServer(source({
+      inspectLog: async (query) => {
+        expect(query).toEqual({ limit: 2, participant: 'character-0001' });
+        return events;
+      },
     }));
 
-    const response = await app.inject({ method: 'GET', url: '/entities/character-0001/history' });
+    const response = await app.inject({
+      method: 'GET',
+      url: '/entities/character-0001/history?limit=2',
+    });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().count).toBe(1);
-    expect(response.json().events[0].participants).toEqual(['character-0001', 'character-0002']);
+    expect(response.json()).toEqual({
+      id: 'character-0001',
+      count: 2,
+      next: 1,
+      events: [
+        { ...events[0], summary: null },
+        { ...events[1], summary: 'character-0001 met character-0002' },
+      ],
+    });
+  });
+
+  it('returns 404 for history of an unknown entity', async () => {
+    app = createInspectionServer(source());
+
+    const response = await app.inject({ method: 'GET', url: '/entities/nobody/history' });
+
+    expect(response.statusCode).toBe(404);
   });
 
   it('scores a greeting into the character chronicle', async () => {

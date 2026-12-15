@@ -59,21 +59,25 @@ describe('executeCommand', () => {
         payload: { characterId: 'visitor-0001', x: 10, y: 20 },
       },
     ]);
-    expect(createWorldSnapshot(world, 0, 0).entities).toEqual([
-      {
-        id: 'visitor-0001',
-        x: 10,
-        y: 20,
-        color: 0xffffff,
-        sprite: spriteIdFor(0, 'visitor-0001'),
-        resting: false,
-        eating: false,
-        drinking: false,
-        working: false,
-        lifecycle: 'alive',
-        inventory: [], destination: null,
-      },
-    ]);
+    const entities = createWorldSnapshot(world, 0, 0).entities;
+    expect(entities).toHaveLength(1);
+    expect(entities[0]).toMatchObject({
+      id: 'visitor-0001',
+      x: 10,
+      y: 20,
+      color: 0xffffff,
+      sprite: spriteIdFor(0, 'visitor-0001'),
+      resting: false,
+      eating: false,
+      drinking: false,
+      working: false,
+      lifecycle: 'alive',
+      inventory: [],
+      destination: null,
+      viewerId: null,
+      action: 'move',
+    });
+    expect(entities[0]!.name.length).toBeGreaterThan(0);
     expect(createWorldSnapshot(world, 0, 0).nodes).toEqual([]);
     expect(createWorldSnapshot(world, 0, 0).returning).toEqual([]);
   });

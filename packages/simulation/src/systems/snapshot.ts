@@ -1,6 +1,6 @@
 import { query } from 'bitecs';
 
-import { LIFECYCLE_STATES } from '@simsand/shared';
+import { ACTION_IDS, LIFECYCLE_STATES } from '@simsand/shared';
 import type { EntitySnapshot, ResourceNode, WorldMapData, WorldSnapshot } from '@simsand/shared';
 
 import { toWorldMapData } from '../core/map.js';
@@ -8,11 +8,13 @@ import type { WorldMap } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
 import { inventoryFor } from '../economy/inventory.js';
 
+import { Action } from '../components/action.js';
 import { Condition } from '../components/condition.js';
 import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Position } from '../components/position.js';
 import { Appearance } from '../components/appearance.js';
+import { Profession } from '../components/profession.js';
 
 // Terrain is fixed once a map is generated or restored, so every snapshot
 // of a world shares one frozen copy of its tiles.
@@ -77,6 +79,9 @@ export function createWorldSnapshot(
       y: Position.y[eid],
       color: Appearance.color[eid],
       sprite: Appearance.sprite[eid],
+      name: Identity.name[eid],
+      profession: Profession.id[eid],
+      action: ACTION_IDS[Action.kind[eid]] ?? 'idle',
       resting: Condition.resting[eid] === 1,
       eating: Condition.eating[eid] === 1,
       drinking: Condition.drinking[eid] === 1,
@@ -84,6 +89,7 @@ export function createWorldSnapshot(
       lifecycle: LIFECYCLE_STATES[Lifecycle.state[eid]],
       inventory: inventoryFor(world, id),
       destination: questDestination(world, id),
+      viewerId: world.viewerByCharacter.get(id) ?? null,
     });
   }
 
