@@ -49,6 +49,7 @@ fact; expression is presentation.
 | Trade lines profession-first | Done |
 | Personality / sprite silent for speech | Done (`keeper` rename) |
 | Client bubbles (12px serif, cream, 2.8s, max 5) | Done |
+| Labour cues (work/gather/craft/dine) | Done — minor chronicle, bubble-only, sampled + cooldown |
 | Relationship meeting-count colour | Deferred |
 | Gender on profile | Deferred — lines stay neutral |
 | LLM rewrite | Out of scope for first pass |
@@ -59,10 +60,12 @@ fact; expression is presentation.
    lines once that context is on the client.
 2. **Gender** — not on `CharacterProfile` today. Add as seeded profile
    data if dialog needs it; do not invent it only in the client.
-3. **Labour completions** — work/gather/craft endings stay quiet unless
-   a later pass wants activity cues beyond social/trade.
-4. **Finer age bands** — scale + cuts are ready; pair tables grow when
+3. **Finer age bands** — scale + cuts are ready; pair tables grow when
    a band is inserted.
+4. **Conflict bubble tint** — today's social lines are neutral, so bubbles
+   stay cream. When conflict is mapped (aggression / accusation / combat
+   or similar), tinge those speech bubbles red. Do not invent a tint for
+   ordinary greet/comfort/trade until that fact exists.
 5. **LLM (optional, later)** — if used, only as a presentation rewrite
    of an already-chosen template or chronicle summary, off the tick
    path, with a safe fallback to the deterministic line.

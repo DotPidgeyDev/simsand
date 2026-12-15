@@ -134,6 +134,28 @@ describe('chronicle', () => {
     expect(chronicleFromEvents([greet, comfort, trade, gift, ended])).toHaveLength(4);
   });
 
+  it('scores labour completions as minor with the action for expression', () => {
+    const gathered = event({
+      eventId: 'log-gather',
+      type: 'action.ended',
+      participants: ['left'],
+      payload: { action: 'gather', result: 'completed', initiator: 'left' },
+    });
+
+    expect(chronicleEntryFromEvent(gathered)).toMatchObject({
+      tier: 'minor',
+      speakerId: 'left',
+      action: 'gather',
+      summary: 'left gathered from a pile',
+    });
+    expect(chronicleEntryFromEvent(event({
+      eventId: 'log-move',
+      type: 'action.ended',
+      participants: ['left'],
+      payload: { action: 'move', result: 'completed', initiator: 'left' },
+    }))).toBeUndefined();
+  });
+
   it('scores keep, confide, and bluff with the same pair shape', () => {
     expect(chronicleEntryFromEvent(event({
       eventId: 'log-keep',

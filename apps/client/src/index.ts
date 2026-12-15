@@ -2,9 +2,15 @@ import {
   CHRONICLE_PRESENTATION,
   chronicleTierAtLeast,
   expressionLineFor,
-  isExpressionLogType,
+  isExpressionEntry,
+  isLabourExpressionEntry,
+  labourExpressionSampled,
 } from '@simsand/shared';
 import type { EntitySnapshot, ExpressionSpeaker } from '@simsand/shared';
+
+// Labour completes often; sample + per-speaker cooldown keeps the map readable.
+const LABOUR_BUBBLE_COOLDOWN_MS = 12_000;
+const labourBubbleUntil = new Map<string, number>();
 
 import { createChronicleFeed } from './feed.js';
 import { createFullscreenToggle } from './fullscreen.js';
@@ -108,7 +114,14 @@ connectToSimulation((message) => {
         }
 
         // Speech bubbles are a third, short-lived view over the same fact.
-        if (!isExpressionLogType(entry.type) || !entry.speakerId) continue;
+        if (!isExpressionEntry(entry) || !entry.speakerId) continue;
+
+        if (isLabourExpressionEntry(entry)) {
+          if (!labourExpressionSampled(entry.eventId)) continue;
+          const until = labourBubbleUntil.get(entry.speakerId) ?? 0;
+          if (until > performance.now()) continue;
+          labourBubbleUntil.set(entry.speakerId, performance.now() + LABOUR_BUBBLE_COOLDOWN_MS);
+        }
 
         const speaker = speakerFrom(entry.speakerId);
         if (!speaker) continue;

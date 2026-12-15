@@ -330,7 +330,7 @@ describe('inspection server', () => {
       count: 2,
       next: 1,
       events: [
-        { ...events[0], summary: null },
+        { ...events[0], summary: 'character-0001 finished camp work' },
         { ...events[1], summary: 'character-0001 met character-0002' },
       ],
     });
@@ -449,7 +449,7 @@ describe('inspection server', () => {
       count: 2,
       next: 3,
       events: [
-        { ...events[0], summary: null },
+        { ...events[0], summary: 'character-0001 finished camp work' },
         { ...events[1], summary: 'character-0001 met character-0002' },
       ],
     });

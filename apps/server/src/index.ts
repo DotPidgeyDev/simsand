@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
 
 import { writeBackup } from './backups.js';
+import { isLabourExpressionEntry } from '@simsand/shared';
+
 import { ChronicleFeed } from './chronicle-feed.js';
 import { backupSettings, commandCorsOrigin, commandHost, commandPort, dbPath, inspectPort, streamerToken } from './config.js';
 import { CommandGateway } from './command-gateway.js';
@@ -149,7 +151,19 @@ const supervisor = new SimulationSupervisor((message) => {
       break;
 
     case 'world.chronicle': {
-      const entries = chronicleFeed.push(message.data.entries);
+      const feedEntries = chronicleFeed.push(message.data.entries);
+      // Minor labour rows stay out of the retained feed but still reach
+      // browsers so expression can offer a rare bubble.
+      const expressionExtras = message.data.entries.filter(
+        (entry) => entry.tier === 'minor' && isLabourExpressionEntry(entry),
+      );
+      const entries = feedEntries.length === 0
+        ? expressionExtras
+        : expressionExtras.length === 0
+          ? feedEntries
+          : [...feedEntries, ...expressionExtras.filter(
+            (entry) => !feedEntries.some((feed) => feed.eventId === entry.eventId),
+          )];
 
       if (entries.length > 0) {
         browserServer.broadcast({ type: 'world.chronicle', data: { entries } });

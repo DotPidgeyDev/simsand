@@ -71,6 +71,17 @@ describe('expressionLineFor', () => {
       .toMatch(/path|Trail|Forage/);
   });
 
+  it('uses profession-first lines for labour action.ended facts', () => {
+    expect(expressionLineFor(
+      { eventId: 'log-10', type: 'action.ended', action: 'gather' },
+      speaker({ profession: 'gatherer' }),
+    )).toMatch(/ground|Pile|Trail/);
+    expect(expressionLineFor(
+      { eventId: 'log-11', type: 'action.ended', action: 'craft' },
+      speaker({ profession: 'crafter' }),
+    )).toMatch(/making|Wrought|craft/);
+  });
+
   it('keeps give on the age-pair social catalog', () => {
     const line = expressionLineFor(
       { eventId: 'log-3', type: 'item.transferred' },

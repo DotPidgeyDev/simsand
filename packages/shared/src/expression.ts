@@ -1,5 +1,6 @@
 import {
   AGE_BANDS,
+  type ActionId,
   type AgeBand,
   type ChronicleEntry,
   type ProfessionId,
@@ -23,6 +24,34 @@ export type ExpressionLogType = (typeof EXPRESSION_LOG_TYPES)[number];
 
 export function isExpressionLogType(type: SimulationLogType): type is ExpressionLogType {
   return (EXPRESSION_LOG_TYPES as readonly string[]).includes(type);
+}
+
+// Labour stays on `action.ended` (minor chronicle). Bubble-only; sampled.
+export const LABOUR_EXPRESSION_ACTIONS = ['work', 'gather', 'craft', 'dine'] as const satisfies readonly ActionId[];
+
+export type LabourExpressionAction = (typeof LABOUR_EXPRESSION_ACTIONS)[number];
+
+export function isLabourExpressionAction(action: ActionId | undefined): action is LabourExpressionAction {
+  return action !== undefined && (LABOUR_EXPRESSION_ACTIONS as readonly string[]).includes(action);
+}
+
+export function isLabourExpressionEntry(
+  entry: Pick<ChronicleEntry, 'type' | 'action'>,
+): boolean {
+  return entry.type === 'action.ended' && isLabourExpressionAction(entry.action);
+}
+
+export function isExpressionEntry(
+  entry: Pick<ChronicleEntry, 'type' | 'action'>,
+): boolean {
+  return isExpressionLogType(entry.type) || isLabourExpressionEntry(entry);
+}
+
+// About one in three labour completions may show a bubble (before cooldowns).
+export const LABOUR_EXPRESSION_SAMPLE = 3;
+
+export function labourExpressionSampled(eventId: string): boolean {
+  return hashEventId(eventId) % LABOUR_EXPRESSION_SAMPLE === 0;
 }
 
 export interface ExpressionSpeaker {
@@ -165,14 +194,45 @@ const TRADE_BY_PROFESSION: Record<ProfessionId, readonly string[]> = {
   crafter: ['Of my making.', "Craft for craft's due.", 'Hand-wrought, fair traded.'],
 };
 
+// Labour is profession-first and bubble-only (minor chronicle + client throttle).
+const LABOUR_BY_PROFESSION: Record<
+  LabourExpressionAction,
+  Record<ProfessionId, readonly string[]>
+> = {
+  work: {
+    worker: ['Camp work done.', 'Toil pays.', 'Hands to the camp.'],
+    gatherer: ['Camp turn done.', 'Brief camp work.', 'Work, then path.'],
+    crafter: ['Camp work done.', 'Hands to camp.', 'Then back to craft.'],
+  },
+  gather: {
+    gatherer: ['From the ground.', 'Pile yields.', 'Trail-found goods.'],
+    worker: ['Gathered a share.', 'From the pile.', 'Material in hand.'],
+    crafter: ['Stuff for making.', 'Gathered stock.', 'From the pile.'],
+  },
+  craft: {
+    crafter: ['Of my making.', 'Wrought and done.', 'Goods from craft.'],
+    worker: ['Crafted a share.', 'Made and done.', 'Work of the hands.'],
+    gatherer: ['Crafted a share.', 'Made for later.', 'Goods shaped.'],
+  },
+  dine: {
+    worker: ['Fuel for toil.', 'A meal taken.', 'Fed for work.'],
+    gatherer: ['Trail meal done.', 'A meal taken.', 'Fed and ready.'],
+    crafter: ['Break for craft.', 'A meal taken.', 'Fed and ready.'],
+  },
+};
+
 const FALLBACK_PAIR: AgePairKey = 'adult:adult';
 
 /** Deterministic line for one chronicle moment, or null when expression skips it. */
 export function expressionLineFor(
-  entry: Pick<ChronicleEntry, 'eventId' | 'type'>,
+  entry: Pick<ChronicleEntry, 'eventId' | 'type' | 'action'>,
   speaker: ExpressionSpeaker,
   listener?: ExpressionSpeaker | null,
 ): string | null {
+  if (isLabourExpressionEntry(entry) && isLabourExpressionAction(entry.action)) {
+    return pick(LABOUR_BY_PROFESSION[entry.action][speaker.profession], entry.eventId);
+  }
+
   if (!isExpressionLogType(entry.type)) return null;
 
   if (entry.type === 'item.traded') {

@@ -469,6 +469,9 @@ export interface ChronicleEntry {
   score: number;
   tier: ChronicleTier;
   summary: string;
+  // Set for labour `action.ended` facts so expression can key lines without
+  // a second event model. Absent on social and lifecycle chronicle rows.
+  action?: ActionId;
 }
 
 export interface RelationshipRecord {
@@ -885,12 +888,19 @@ export type WorkerToServerMessage =
 export {
   AGE_BAND_CUTS,
   EXPRESSION_LOG_TYPES,
+  LABOUR_EXPRESSION_ACTIONS,
+  LABOUR_EXPRESSION_SAMPLE,
   ageBandFor,
   ageBandFromFraction,
   expressionLineFor,
+  isExpressionEntry,
   isExpressionLogType,
+  isLabourExpressionAction,
+  isLabourExpressionEntry,
+  labourExpressionSampled,
 } from './expression.js';
 export type {
   ExpressionLogType,
   ExpressionSpeaker,
+  LabourExpressionAction,
 } from './expression.js';

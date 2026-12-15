@@ -182,11 +182,16 @@ the same chronicle facts. The client picks a deterministic template line
 from `expressionLineFor` (`eventId` hashes the choice). Social and give
 lines follow the speaker→listener **age band** pair (youth / adult /
 elder on an ordered lifespan fraction scale — cuts leave room for finer
-bands later). Trade lines are **profession-first** (worker / gatherer /
-crafter). Personality traits and sprite looks do not colour speech;
+bands later). Trade and labour (work / gather / craft / dine) lines are
+**profession-first**. Labour stays on `action.ended` as chronicle
+**minor** — bubble-only, sampled and cooldown-throttled so the map is
+not spammed. Personality traits and sprite looks do not colour speech;
 sprite `keeper` is a silhouette name only.
 
 Bubbles are not written to the ECS world, the durable log, or the save.
 Voice: light fantasy, six words or fewer. Client chrome uses a 12px
-simple serif on a cream pill. Cap concurrent bubbles so a crowded map
-stays readable. Inspection and docs treat bubbles as presentation only.
+simple serif on a cream pill while interactions stay neutral. When
+conflict is mapped later, tinge conflict speech red — leave cream for
+ordinary social and trade lines. Cap concurrent bubbles so a crowded
+map stays readable. Inspection and docs treat bubbles as presentation
+only.

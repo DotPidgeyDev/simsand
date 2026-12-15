@@ -1,5 +1,6 @@
 import { isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
 import type {
+  ActionId,
   ActionLogEvent,
   ChronicleEntry,
   ChronicleTier,
@@ -11,6 +12,17 @@ import type {
   SimulationLogEvent,
   SimulationLogType,
 } from '@simsand/shared';
+
+// Labour completions stay on `action.ended` (no second event model). They
+// score as minor so the stream feed stays quiet while expression can still
+// offer a rare bubble.
+const LABOUR_ACTIONS = ['work', 'gather', 'craft', 'dine'] as const satisfies readonly ActionId[];
+
+type LabourAction = (typeof LABOUR_ACTIONS)[number];
+
+function isLabourAction(action: ActionId): action is LabourAction {
+  return (LABOUR_ACTIONS as readonly string[]).includes(action);
+}
 
 import type { SimulationWorld } from '../core/world.js';
 
@@ -156,8 +168,33 @@ function interventionAct(event: InterventionLogEvent): string {
   }
 }
 
+function labourSummary(event: ActionLogEvent): string | undefined {
+  if (event.payload.result !== 'completed' || !isLabourAction(event.payload.action)) {
+    return undefined;
+  }
+
+  const who = event.payload.initiator ?? event.participants[0];
+
+  if (!who) return undefined;
+
+  switch (event.payload.action) {
+    case 'work':
+      return `${who} finished camp work`;
+    case 'gather':
+      return `${who} gathered from a pile`;
+    case 'craft':
+      return `${who} finished crafting`;
+    case 'dine':
+      return `${who} finished a meal`;
+  }
+}
+
 function actionSummary(event: ActionLogEvent): string | undefined {
   if (event.payload.result !== 'completed') return undefined;
+
+  if (event.type === 'action.ended') {
+    return labourSummary(event);
+  }
 
   const pair = pairIds(event);
 
@@ -214,6 +251,19 @@ function speakerIdFor(event: SimulationLogEvent): string | null {
   return event.participants[0] ?? null;
 }
 
+function labourSignificance(
+  event: ActionLogEvent,
+): { score: number; tier: ChronicleTier } | undefined {
+  if (event.type !== 'action.ended' || event.payload.result !== 'completed') {
+    return undefined;
+  }
+
+  if (!isLabourAction(event.payload.action)) return undefined;
+
+  // Minor: expression may surface a bubble; the HTML feed stays quiet.
+  return { score: 0.25, tier: 'minor' };
+}
+
 /** Score one log event into a chronicle entry, or skip it. */
 export function chronicleEntryFromEvent(
   event: SimulationLogEvent,
@@ -221,12 +271,14 @@ export function chronicleEntryFromEvent(
 ): ChronicleEntry | undefined {
   const significance = event.type === 'character.arrived'
     ? arrivalSignificance(event, context.priorArrivals ?? 0)
-    : SIGNIFICANCE[event.type];
+    : isActionLogEvent(event)
+      ? (SIGNIFICANCE[event.type] ?? labourSignificance(event))
+      : SIGNIFICANCE[event.type];
   const summary = summaryFor(event);
 
   if (!significance || !summary) return undefined;
 
-  return {
+  const entry: ChronicleEntry = {
     eventId: event.eventId,
     type: event.type,
     tick: event.tick,
@@ -238,6 +290,17 @@ export function chronicleEntryFromEvent(
     tier: significance.tier,
     summary,
   };
+
+  if (
+    isActionLogEvent(event)
+    && event.type === 'action.ended'
+    && event.payload.result === 'completed'
+    && isLabourAction(event.payload.action)
+  ) {
+    entry.action = event.payload.action;
+  }
+
+  return entry;
 }
 
 /** Filter and score a log window. Order matches the input (usually tick order). */
