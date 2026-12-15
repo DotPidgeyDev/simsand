@@ -59,8 +59,10 @@ piling on verbs.
 - **Feedback:** needs quiet-time and social cadence; unified log vocab
   helps audit social facts. Prefer Feedback needs work **before** this
   milestone so assessment is not fighting bad pacing.
-- **Expression (13):** flavours lines over facts; does not replace
-  relationship state. Prefer after phase 2.
+- **Expression (13):** shipped age/profession bubbles; does not replace
+  relationship state. **Carry-in from M13:** relationship-aware line
+  tint (familiarity / valence) once phase 2 state can reach the client
+  — keep cream for neutral talk; do not colour from behaviour traits.
 - **Shelter (15):** increases proximity; makes richer social more visible.
   Optional before/beside; not part of this milestone’s delivery.
 - **Quest tiers (16):** small “first greet” quests reuse the graph;

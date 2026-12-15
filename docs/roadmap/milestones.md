@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 13  
-**Version:** 1.25  
+**Status:** Active — Milestone 14  
+**Version:** 1.26  
 **Last updated:** 2026-12-15
 
 ## Guiding approach
@@ -984,51 +984,49 @@ Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review;
 
 ## Milestone 13 — Character expression
 
-**Status: Active**
+**Status: Complete**
 
-Add lightweight, personality-flavoured presentation of what characters are doing: short dialog, greeting animations, and small on-map cues. This is a later-stage addition after Feedback. It must stay grounded in recorded simulation outcomes and must not invent world facts.
+Add lightweight presentation of what characters are doing: short dialog, greeting animations, and small on-map cues. Grounded in recorded simulation outcomes; does not invent world facts.
 
-Start from `docs/roadmap/notes/13-expression.md`.
+Start from `docs/roadmap/notes/13-expression.md`. Notes for corpse rites are in `docs/roadmap/notes/14-from-13.md`.
 
 ### Goal
 
-When characters greet, work, trade, or otherwise act in ways the log already records, the stream view shows a brief animation and a short line of text that reflects who they are (age, personality, attributes, and any profile fields added for this — gender does not exist yet).
+When characters greet, comfort, keep, confide, bluff, give, trade, or finish labour (work / gather / craft / dine) in ways the log already records, the stream view shows a brief animation and a short line of text. Social and give lines follow speaker→listener **age band**; trade and labour are **profession-first**. Personality traits and sprite looks do not colour speech (behaviour owns frequency; `keeper` is silhouette only). Gender and relationship-aware tinting were deferred.
 
 ### How it should fit the existing framework
 
-- **Simulation remains authoritative.** Social and labour outcomes stay the Milestone 04/05 log events (`character.greeted`, transfers, action endings, and so on). Expression does not choose actions or change relationships.
-- **Storytelling already scores those events.** Chronicle tiers (notable / significant / dramatic) and the live `world.chronicle` feed are the natural signal for which moments deserve a bubble or animation. Ordinary idle/move completions stay quiet, matching today's log rules.
-- **Profile inputs already exist.** Age, attributes, all ten personality traits, profession, sprite, and needs are on the character. Several traits already drive behaviour; the unread ones (aggression, courage, and any still under-used) are good dialog flavour without waiting for combat systems. **Gender is not in the profile today** — add it only when this milestone needs it, seeded like the rest of the profile.
-- **Prefer deterministic presentation over a second truth.** Seeded template lines (from world seed + event id + speaker profiles) keep every client in sync and stay testable without an LLM in the tick loop. An optional later LLM pass may rewrite or expand lines for the chronicle, but the sim loop must not depend on it.
-- **Client owns the ephemeral chrome.** Speech bubbles, pop-up text, and short animations live in the PixiJS layer beside today's pulses, journey lines, and camera focus. They subscribe to chronicle/feed updates (and entity state already on the snapshot), then expire locally. Do not persist bubble text in the world save unless a durable "last words" / biography feature explicitly needs it.
-- **Keep one fact, many views.** Debug history stays the full log; the chronicle stays the scored window; expression is a third, short-lived view over the same event — not a parallel conversation log.
+- **Simulation remains authoritative.** Social and labour outcomes stay the Milestone 04/05 log events (`character.greeted`, transfers, `action.ended` labour, and so on). Expression does not choose actions or change relationships.
+- **Storytelling already scores those events.** Chronicle tiers gate the HTML feed and camera; labour completions are **minor** (bubble-only, sampled + cooldown). Ordinary idle/move completions stay quiet.
+- **Presentation inputs.** Age band (ordered lifespan fraction), profession, and listener age for social pairs. Behaviour traits are not double-dipped into line text. **Gender** remains absent. **Relationship / meeting tint** is parked on **Milestone 17**.
+- **Prefer deterministic presentation over a second truth.** Template lines hashed from `eventId` keep every client in sync without an LLM in the tick loop.
+- **Client owns the ephemeral chrome.** Speech bubbles and short gestures live in PixiJS; cream pills for neutral talk (conflict red tint waits until conflict exists). Do not persist bubble text in the world save.
+- **Keep one fact, many views.** Debug history stays the full log; the chronicle stays the scored window; expression is a third, short-lived view over the same event.
 
-### Initial scope (when started)
+### Delivered
 
-- Greeting (and likely a small set of other social/labour completions) trigger a short animation and a speech bubble.
-- Line selection reads speaker (and where relevant listener) profile fields.
+- Greeting and other social/trade completions trigger a short animation and a speech bubble; labour cues are bubble-only.
+- Line selection reads age band and profession (and listener age for social/give).
 - Cap concurrent bubbles and duration so a crowded map stays readable on stream.
-- Inspection or docs note that bubbles are presentation, not new simulation state.
+- Docs note that bubbles are presentation, not new simulation state. Sprite catalog renamed `elder` → `keeper` (format 31).
 
-### Out of scope for the first pass
+### Out of scope (trimmed or later)
 
-- Free-form multi-turn conversation systems.
-- LLM calls inside the simulation worker tick.
-- Combat banter before combat exists.
-- Replacing the chronicle feed with dialog history.
+- Free-form multi-turn conversation; LLM in the tick loop; combat banter; dialog history replacing the chronicle.
+- Relationship-aware line tint → **Milestone 17**. Gender → when dialog needs it. Conflict red bubbles → when conflict is mapped.
 
 ### Definition of done
 
-- [ ] Scope above is implemented or explicitly trimmed.
-- [ ] Expression is driven from existing log/chronicle events, not a second event model.
-- [ ] Clients show the same deterministic lines for the same event.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [x] Scope above is implemented or explicitly trimmed.
+- [x] Expression is driven from existing log/chronicle events, not a second event model.
+- [x] Clients show the same deterministic lines for the same event.
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---
 
 ## Milestone 14 — Corpse rites
 
-**Status: Planned**
+**Status: Active**
 
 Give the living ways to deal with the dead beyond waiting for time decay. Bodies can be buried or burned, hauled to a burial area, and they should press on nearby characters' mood so clearing them is worthwhile. Forced disappearance after a timeout remains the Feedback backstop when nobody acts.
 
@@ -1150,7 +1148,7 @@ Flesh out the social system beyond “met + meetings.” Work in order: assess w
 
 **Claims the M04 leftover belonging need** — phase 1 decides whether it is required; if so, phase 3 delivers it (or a thin loneliness pressure). It is not left for an unnamed later milestone.
 
-Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. Shelter (15) and expression (13) help density and flavour but are not part of this delivery.
+Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. Shelter (15) and expression (13) help density and flavour but are not part of this delivery — except **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles), which was deferred from Milestone 13 and belongs here once pairs carry meaning.
 
 ### Phase 1 — Assess
 
@@ -1164,6 +1162,7 @@ Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing fi
 - Extend `RelationshipRecord` (or equivalent) beyond `meetings` / last event — e.g. valence, trust, or a small fixed set of dimensions.
 - Existing completions (greet, comfort, keep, give, bring, …) should update that state where it makes sense.
 - Persist and inspect the new fields; chronicle may summarise meaningful shifts later.
+- Once state exists on the client (or via chronicle hints), wire **expression tint** from Milestone 13: familiar vs stranger warmth, and later valence — without double-dipping behaviour traits into line text.
 
 ### Phase 3 — Dimensions, verbs, and build-out
 

@@ -1,11 +1,11 @@
 # Milestone 13 notes — Character expression
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-15, starting implementation  
+**Updated:** 2026-12-15, closed  
 **Use when:** designing dialog, greeting animations, and on-map activity cues
 
-Active after Feedback. First pass: greeting and other social/trade
-completions show a speech bubble and a short bob on the speaker.
+**Complete.** Greeting, social/trade, and throttled labour completions show
+a speech bubble and a short bob on the speaker.
 
 ## Intent
 
@@ -39,7 +39,7 @@ fact; expression is presentation.
 | Client pulses / camera focus | Pattern for short-lived on-map chrome |
 | `docs/design/storytelling.md` | Rule: do not falsify simulation outcomes |
 
-## First pass (in progress)
+## First pass (shipped)
 
 | Piece | Status |
 | --- | --- |
@@ -50,14 +50,15 @@ fact; expression is presentation.
 | Personality / sprite silent for speech | Done (`keeper` rename) |
 | Client bubbles (12px serif, cream, 2.8s, max 5) | Done |
 | Labour cues (work/gather/craft/dine) | Done — minor chronicle, bubble-only, sampled + cooldown |
-| Relationship meeting-count colour | Deferred |
+| Relationship meeting-count colour | **Parked → Milestone 17** |
 | Gender on profile | Deferred — lines stay neutral |
 | LLM rewrite | Out of scope for first pass |
 
-## Gaps still open
+## Parked / later
 
-1. **Relationship** — meeting count / familiarity may soften or warm
-   lines once that context is on the client.
+1. **Relationship tint (Milestone 17)** — meeting count / valence may
+   soften or warm lines once richer pair state exists and can reach the
+   client. Do not invent familiarity colouring from meetings alone in M13.
 2. **Gender** — not on `CharacterProfile` today. Add as seeded profile
    data if dialog needs it; do not invent it only in the client.
 3. **Finer age bands** — scale + cuts are ready; pair tables grow when
