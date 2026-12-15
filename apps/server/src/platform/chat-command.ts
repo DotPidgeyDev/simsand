@@ -1,4 +1,4 @@
-import { COMMAND_PROTOCOL_VERSION, VIEWER_ID_PATTERN } from '@simsand/shared';
+import { COMMAND_PROTOCOL_VERSION } from '@simsand/shared';
 import type { CommandRequest } from '@simsand/shared';
 
 export interface ParsedChatCommand {
@@ -6,28 +6,24 @@ export interface ParsedChatCommand {
   command: CommandRequest;
 }
 
-const joinPattern = /^!join\s+(\S+)\s+(\S+)\s+(\S+)/u;
+const joinPattern = /^!join(?:\s.*)?$/iu;
 
 // The first viewer command channel. Platform adapters stay out of gameplay
 // rules and only turn chat text into the shared command request shape.
+// Display name is filled in by processChatMessage from the viewer record.
 export function parseChatCommand(text: string, messageId: string): ParsedChatCommand | undefined {
-  const match = joinPattern.exec(text.trim());
+  const trimmed = text.trim();
 
-  if (!match) return undefined;
+  if (!joinPattern.test(trimmed)) return undefined;
 
-  const characterId = match[1].toLowerCase();
-  const x = Number(match[2]);
-  const y = Number(match[3]);
-
-  if (!VIEWER_ID_PATTERN.test(characterId) || !Number.isFinite(x) || !Number.isFinite(y)) {
-    return undefined;
-  }
+  // Bare !join, or !join with ignored legacy args.
+  if (!trimmed.toLowerCase().startsWith('!join')) return undefined;
 
   return {
     idempotencyKey: messageId.slice(0, 64),
     command: {
-      type: 'character.create',
-      params: { characterId, x, y },
+      type: 'viewer.join',
+      params: { displayName: 'Viewer' },
     },
   };
 }

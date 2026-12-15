@@ -268,9 +268,9 @@ open http://127.0.0.1:8767/admin                 # page over that log (type and 
 | `SIMSAND_ARRIVAL_SECONDS` | `60` | Shortest simulated time between two arrivals |
 | `SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS` | `21600` | Seconds of life for each constitution point. `600` is a 10-minute life |
 | `SIMSAND_CORPSE_SECONDS` | `600` | How long a dead body stays on the map before it is removed. `0` removes it on the death tick |
-| `SIMSAND_HUNGER_GAIN_PER_SECOND` | `0.004` | Hunger added each second while not eating |
+| `SIMSAND_HUNGER_GAIN_PER_SECOND` | `0.0032` | Hunger added each second while not eating |
 | `SIMSAND_HUNGER_RECOVERY_PER_SECOND` | `0.02` | Hunger removed each second while eating |
-| `SIMSAND_THIRST_GAIN_PER_SECOND` | `0.004` | Thirst added each second while not drinking |
+| `SIMSAND_THIRST_GAIN_PER_SECOND` | `0.0032` | Thirst added each second while not drinking |
 | `SIMSAND_THIRST_RECOVERY_PER_SECOND` | `0.02` | Thirst removed each second while drinking |
 | `SIMSAND_FATIGUE_GAIN_PER_SECOND` | `0.015` | Fatigue added each second at constitution 1. Higher constitution tires more slowly |
 | `SIMSAND_FATIGUE_RECOVERY_PER_SECOND` | `0.025` | Fatigue removed each second while resting |

@@ -81,20 +81,20 @@ describe('command server', () => {
       status: 'active',
     });
 
-    const created = await app.inject({
+    const joined = await app.inject({
       method: 'POST',
       url: '/viewers/viewer-1/commands',
       payload: {
         protocolVersion: 1,
         command: {
-          type: 'character.create',
-          params: { characterId: 'ada', x: 4, y: 5 },
+          type: 'viewer.join',
+          params: { displayName: 'Ada' },
         },
       },
     });
 
-    expect(created.statusCode).toBe(200);
-    expect(created.json()).toMatchObject({ commandId: 'command-1', status: 'applied' });
+    expect(joined.statusCode).toBe(200);
+    expect(joined.json()).toMatchObject({ commandId: 'command-1', status: 'applied' });
     expect(sent).toEqual([{ source: 'viewer', id: 'viewer-1' }]);
   });
 

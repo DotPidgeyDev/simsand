@@ -3,20 +3,23 @@ import { describe, expect, it } from 'vitest';
 import { commandRequestBody, parseChatCommand } from './chat-command.js';
 
 describe('parseChatCommand', () => {
-  it('parses a join command', () => {
-    expect(parseChatCommand('!join ada 32 45', 'msg-1')).toEqual({
+  it('parses a bare join into the queue command', () => {
+    expect(parseChatCommand('!join', 'msg-1')).toEqual({
       idempotencyKey: 'msg-1',
-      command: { type: 'character.create', params: { characterId: 'ada', x: 32, y: 45 } },
+      command: { type: 'viewer.join', params: { displayName: 'Viewer' } },
     });
-    expect(commandRequestBody(parseChatCommand('!join ada 32 45', 'msg-1')!)).toEqual({
+    expect(commandRequestBody(parseChatCommand('!join', 'msg-1')!)).toEqual({
       protocolVersion: 1,
       idempotencyKey: 'msg-1',
-      command: { type: 'character.create', params: { characterId: 'ada', x: 32, y: 45 } },
+      command: { type: 'viewer.join', params: { displayName: 'Viewer' } },
     });
   });
 
-  it('rejects a bad character id', () => {
-    expect(parseChatCommand('!join Bad-ID! 1 2', 'msg-2')).toBeUndefined();
+  it('accepts legacy join args and ignores them', () => {
+    expect(parseChatCommand('!join ada 32 45', 'msg-legacy')).toEqual({
+      idempotencyKey: 'msg-legacy',
+      command: { type: 'viewer.join', params: { displayName: 'Viewer' } },
+    });
   });
 
   it('ignores other chat', () => {

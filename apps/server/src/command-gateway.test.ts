@@ -22,7 +22,7 @@ const createdEvent: DomainEvent = {
   tick: 7,
   elapsedSeconds: 0.7,
   causedByCommandId: 'command-1',
-  payload: { characterId: 'visitor-0001', x: 32, y: 32 },
+  payload: { logEventId: 'log-1' },
 };
 
 function memoryReceipts(): CommandReceiptStore {
@@ -103,13 +103,16 @@ describe('CommandGateway', () => {
     expect(sent).toHaveLength(0);
   });
 
-  it('lets a viewer create a character and refuses removal', async () => {
+  it('lets a viewer join the queue and refuses removal', async () => {
     const { gateway, sent } = setup();
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };
 
-    const created = await gateway.submit(createRequest, viewer);
+    const joined = await gateway.submit({
+      protocolVersion: 1,
+      command: { type: 'viewer.join', params: { displayName: 'Ada' } },
+    }, viewer);
 
-    expect(created.status).toBe('applied');
+    expect(joined.status).toBe('applied');
     expect(sent[0]?.issuer).toEqual(viewer);
 
     const removed = await gateway.submit({

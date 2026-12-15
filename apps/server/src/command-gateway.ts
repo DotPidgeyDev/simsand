@@ -39,6 +39,16 @@ const commandRequestSchema = z.strictObject({
       }),
     }),
     z.strictObject({
+      type: z.literal('viewer.join'),
+      params: z.strictObject({
+        displayName: z.string().trim().min(1).max(64),
+      }),
+    }),
+    z.strictObject({
+      type: z.literal('viewer.leaveQueue'),
+      params: z.strictObject({ viewerId: characterId }),
+    }),
+    z.strictObject({
       type: z.literal('character.remove'),
       params: z.strictObject({ characterId }),
     }),
@@ -90,10 +100,10 @@ const commandRequestSchema = z.strictObject({
 // interventions stay with admin, streamer, and system; the world director
 // will issue as system.
 const PERMISSIONS: Record<CommandSource, readonly CommandType[]> = {
-  admin: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
+  admin: ['character.create', 'character.remove', 'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
   streamer: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
-  system: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
-  viewer: ['character.create'],
+  system: ['character.create', 'character.remove', 'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
+  viewer: ['viewer.join'],
 };
 
 export interface CommandDispatcher {

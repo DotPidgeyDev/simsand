@@ -26,6 +26,7 @@ describe('headless server', () => {
   let inspectUrl: string;
   let commandUrl: string;
   let wsPort: number;
+  let viewerOwnedId = '';
 
   // Only output written after `from` counts, so a line seen earlier is not matched again.
   function waitForOutput(pattern: RegExp, timeoutMs = 15_000, from = 0): Promise<RegExpMatchArray> {
@@ -66,6 +67,8 @@ describe('headless server', () => {
         SIMSAND_LOG_LEVEL: 'info',
         SIMSAND_BACKUP_INTERVAL_MS: '1500',
         SIMSAND_BACKUP_KEEP: '2',
+        // So a queued viewer enters as soon as a living slot opens.
+        SIMSAND_ARRIVAL_SECONDS: '0',
       },
     });
 
@@ -111,7 +114,7 @@ describe('headless server', () => {
     expect(afterDisconnect.simulation.ticksDropped).toBe(0);
   }, 20_000);
 
-  it('lets one registered viewer create one character', async () => {
+  it('lets one registered viewer join the queue and enter when a slot opens', async () => {
     const registered = await fetch(`${commandUrl}/viewers`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -120,52 +123,90 @@ describe('headless server', () => {
     expect(registered.status).toBe(201);
     const viewer = await registered.json() as { id: string };
 
-    const createBody = {
+    const joinBody = {
       protocolVersion: 1,
-      idempotencyKey: 'create-visitor-e2e',
-      command: { type: 'character.create', params: { characterId: 'visitor-e2e', x: 32, y: 32 } },
+      idempotencyKey: 'join-visitor-e2e',
+      command: { type: 'viewer.join', params: { displayName: 'Ada' } },
     };
-    const create = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
+    const join = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(createBody),
+      body: JSON.stringify(joinBody),
     });
-    expect(create.status).toBe(200);
-    const created = await create.json() as { commandId: string; status: string };
-    expect(created).toMatchObject({ status: 'applied' });
+    expect(join.status).toBe(200);
+    const joined = await join.json() as {
+      commandId: string;
+      status: string;
+      events: Array<{ type: string; payload: { position: number } }>;
+    };
+    expect(joined).toMatchObject({ status: 'applied' });
+    expect(joined.events.some((event) => event.type === 'viewer.queued')).toBe(true);
+    expect((await status()).simulation.population).toBe(20);
 
     const replay = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(createBody),
+      body: JSON.stringify(joinBody),
     });
-    expect(await replay.json()).toMatchObject({ commandId: created.commandId, status: 'applied' });
-
-    const character = await fetch(`${inspectUrl}/entities/visitor-e2e`);
-    expect(character.status).toBe(200);
-    expect(await character.json()).toMatchObject({ id: 'visitor-e2e', viewerId: viewer.id });
-    expect((await status()).simulation.population).toBe(21);
+    expect(await replay.json()).toMatchObject({ commandId: joined.commandId, status: 'applied' });
 
     const again = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         protocolVersion: 1,
-        command: { type: 'character.create', params: { characterId: 'visitor-e2e-2', x: 10, y: 10 } },
+        command: { type: 'viewer.join', params: { displayName: 'Ada' } },
       }),
     });
-    expect(await again.json()).toMatchObject({ status: 'rejected', reason: 'viewer_has_character' });
+    expect(await again.json()).toMatchObject({ status: 'rejected', reason: 'viewer_queued' });
+
+    const freeSlot = await fetch(`${commandUrl}/streamer/commands`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        protocolVersion: 1,
+        command: { type: 'character.remove', params: { characterId: 'character-0001' } },
+      }),
+    });
+    expect(await freeSlot.json()).toMatchObject({ status: 'applied' });
+
+    let ownedId = '';
+    for (let i = 0; i < 40; i++) {
+      await sleep(100);
+      const listed = await (await fetch(`${inspectUrl}/entities`)).json() as {
+        entities: Array<{ id: string; viewerId: string | null; name: string }>;
+      };
+      const owned = listed.entities.find((entity) => entity.viewerId === viewer.id);
+      if (owned) {
+        ownedId = owned.id;
+        expect(owned.name).toBe('Ada');
+        break;
+      }
+    }
+    expect(ownedId).not.toBe('');
+    expect((await status()).simulation.population).toBe(20);
+
+    const whileAlive = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        protocolVersion: 1,
+        command: { type: 'viewer.join', params: { displayName: 'Ada' } },
+      }),
+    });
+    expect(await whileAlive.json()).toMatchObject({ status: 'rejected', reason: 'viewer_has_character' });
 
     const removed = await fetch(`${commandUrl}/viewers/${viewer.id}/commands`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         protocolVersion: 1,
-        command: { type: 'character.remove', params: { characterId: 'visitor-e2e' } },
+        command: { type: 'character.remove', params: { characterId: ownedId } },
       }),
     });
     expect(await removed.json()).toMatchObject({ status: 'rejected', reason: 'forbidden' });
-    expect((await status()).simulation.population).toBe(21);
+    expect((await status()).simulation.population).toBe(20);
+    viewerOwnedId = ownedId;
   }, 20_000);
 
   it('reports health and metrics, and writes scheduled backups', async () => {
@@ -215,10 +256,12 @@ describe('headless server', () => {
 
     const ready = await waitForOutput(/Simulation ready at tick (\d+) with (\d+) entities \(restored\)/);
     expect(Number(ready[1])).toBe(backupTick);
-    expect(Number(ready[2])).toBe(21);
+    expect(Number(ready[2])).toBe(20);
 
     inspectUrl = (await waitForOutput(/Inspection API listening on (http:\/\/\S+)/))[1];
-    const visitor = await fetch(`${inspectUrl}/entities/visitor-e2e`);
+    expect(viewerOwnedId).not.toBe('');
+    const visitor = await fetch(`${inspectUrl}/entities/${viewerOwnedId}`);
     expect(visitor.status).toBe(200);
+    expect(await visitor.json()).toMatchObject({ id: viewerOwnedId, name: 'Ada' });
   }, 30_000);
 });

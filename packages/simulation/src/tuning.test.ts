@@ -14,7 +14,7 @@ describe('applyTuning', () => {
     expect(tuning.lifespanPerConstitutionSeconds).toBe(tuningDefaults.lifespanPerConstitutionSeconds);
     expect(lifespanSeconds(1)).toBe(6 * 60 * 60);
     expect(lifespanSeconds(10)).toBe(lifespanSeconds(1) * 10);
-    expect(tuning.hungerGainPerSecond).toBe(0.004);
+    expect(tuning.hungerGainPerSecond).toBe(0.0032);
     expect(tuning.thirstRecoveryPerSecond).toBe(0.02);
     expect(tuning.corpseSeconds).toBe(10 * 60);
   });

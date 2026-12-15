@@ -24,6 +24,15 @@ export type { DirectorSettings } from './director/settings.js';
 export { configureDirector, directorConfigOf } from './director/configure.js';
 export { livingCount, populationDefaults, readPopulationSettings, updatePopulation } from './population/population.js';
 export type { PopulationSettings } from './population/population.js';
+export {
+  baseDisplayName,
+  enqueueViewer,
+  isQueued,
+  leaveQueue,
+  sequentialDisplayName,
+  takeNextQueued,
+  toRoman,
+} from './population/join-queue.js';
 export { updateNeeds, derivedStats, fatigueGainPerSecond } from './systems/needs.js';
 
 export { createSimulationClock, advanceClock } from './core/clock.js';

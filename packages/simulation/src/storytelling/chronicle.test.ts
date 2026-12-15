@@ -195,6 +195,26 @@ describe('chronicle', () => {
     });
   });
 
+  it('scores the first refill notable and later or join-queue arrivals dramatic', () => {
+    const arrived = (
+      eventId: string,
+      reason: 'population_floor' | 'join_queue',
+      priorArrivals: number,
+    ) => chronicleEntryFromEvent({
+      eventId,
+      type: 'character.arrived',
+      tick: 1,
+      elapsedSeconds: 0.1,
+      participants: ['character-0001'],
+      location: { x: 1, y: 1 },
+      payload: { reason, living: 1, floor: 20 },
+    }, { priorArrivals });
+
+    expect(arrived('log-1', 'population_floor', 0)).toMatchObject({ tier: 'notable' });
+    expect(arrived('log-2', 'population_floor', 1)).toMatchObject({ tier: 'dramatic' });
+    expect(arrived('log-3', 'join_queue', 0)).toMatchObject({ tier: 'dramatic' });
+  });
+
   it('keeps body decay in the feed without a notify pulse', () => {
     const decayed: LifecycleLogEvent = {
       eventId: 'log-2',

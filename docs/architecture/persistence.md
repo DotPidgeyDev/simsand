@@ -159,13 +159,28 @@ instances.
 ### Pre-1.0 policy
 
 Until 1.0, prefer **graceful rollback** over guaranteeing an upgrade path
-from every historical save format: restore a scheduled backup, run a build
-that still accepts the save, or start a fresh database when a save cannot
-be loaded. At **1.0**, declare a minimum supported `PersistedWorld` format
-and test migrations from that floor forward. Use
-`pnpm --filter @simsand/server restore [file]` (or the newest backup under
-`SIMSAND_BACKUP_DIR`) and the six-hour `WorldStore.backupTo` copies described
-in section 13 before attempting risky upgrades.
+from every historical save format. The in-tree `upgradePersistedWorld`
+ladder remains for adjacent in-dev convenience; it is **not** a product
+promise that every ancient format will load forever, and branches may be
+collapsed or floored aggressively before 1.0.
+
+**Rollback steps (ops).**
+
+1. Stop the server (so SQLite is idle).
+2. Restore a backup taken on a build you still trust:
+   `pnpm --filter @simsand/server restore` (newest under
+   `SIMSAND_BACKUP_DIR`) or `restore <file>`. The CLI refuses while the
+   inspection port answers. It leaves the previous database aside as
+   `<db>.pre-restore-<time>` and replaces `-wal` / `-shm` with the copy.
+3. Run the **same code version** (or older) that wrote that backup if the
+   current binary refuses the format — checkout that tree and start the
+   server again. Or delete the database (and `-wal`/`-shm`) for a fresh
+   world.
+4. Keep scheduled backups (`SIMSAND_BACKUP_*`) and the `.pre-restore-*`
+   copies until you confirm the resumed world.
+
+At **1.0**, declare a minimum supported `PersistedWorld` format and test
+migrations only from that floor forward — not back to Milestone 01.
 
 ## 11. Failure handling and operations
 
@@ -201,22 +216,23 @@ model incrementally as simulation systems become real.
     version 3 gains `command_receipts`, version 5 gains
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **29** (current `PERSISTED_WORLD_VERSION`): seed, tick, elapsed time,
+    **30** (current `PERSISTED_WORLD_VERSION`): seed, tick, elapsed time,
     fixed timestep, the tile map, sparse inventories, resource piles,
     piles waiting to return, world `relationships`, the in-snapshot
     character `log`, `memories`, `director`, `quests`, `questCooldowns`,
-    `population` (including `lastArrivalAt`), and every entity's stable
-    ID, position, velocity, appearance (colour and a named sprite),
-    character profile (name, attributes, personality, needs and
-    lifecycle), `profession`, `practice`, age, `diedAt` (elapsed seconds
-    when they died, or null while alive), the action they are
-    committed to and how long they have held it, how long each action is
-    cooling down, how the previous action ended (`completed`,
-    `interrupted` or `failed`), and whether the character is resting,
-    eating, drinking, or **working**, and the viewer id when a viewer
-    owns them. Version 28 gains `diedAt` (null for the living; already-
-    dead bodies use the save's elapsed time so they get a full corpse
-    window). It is separate from the render-oriented
+    `population` (including `lastArrivalAt`), the viewer `joinQueue` and
+    `viewerLifeCounts`, and every entity's stable ID, position, velocity,
+    appearance (colour and a named sprite), character profile (name,
+    attributes, personality, needs and lifecycle), `profession`,
+    `practice`, age, `diedAt` (elapsed seconds when they died, or null
+    while alive), the action they are committed to and how long they
+    have held it, how long each action is cooling down, how the previous
+    action ended (`completed`, `interrupted` or `failed`), and whether
+    the character is resting, eating, drinking, or **working**, and the
+    viewer id when a viewer owns them. Version 29 gains empty
+    `joinQueue` / `viewerLifeCounts`. Version 28 gains `diedAt` (null for
+    the living; already-dead bodies use the save's elapsed time so they
+    get a full corpse window). It is separate from the render-oriented
     `WorldSnapshot`, which carries position, appearance, inventory stacks,
     live resource piles, the resting / eating / drinking / working flags,
     and the lifecycle state, but not the action, age, velocity or the
@@ -254,9 +270,11 @@ model incrementally as simulation systems become real.
     save starts with an empty director. Version 26 gains `profession` on
     each character, seeded from the world seed and the character's ID.
     Version 27 gains `practice` of zero and a bring cooldown of zero on
-    each character, and empty `quests` and `questCooldowns`. Version 28
+    each character, and empty `quests` and `questCooldowns`.     Version 28
     gains `population`, holding when the last newcomer arrived, which
-    is null on an upgraded save. The next save writes version 28.
+    is null on an upgraded save. Version 29 gains `diedAt`. Version 30
+    gains empty `joinQueue` and `viewerLifeCounts`. The next save writes
+    version 30.
     The map and the profile are stored rather than regenerated, so a
     later change to either generator cannot reshuffle an existing world.
 -   **Capture:** the server sends `world.persist.request`; the worker

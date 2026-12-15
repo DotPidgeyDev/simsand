@@ -951,7 +951,7 @@ added, so there is no new Milestone 11 group in
 
 ## Milestone 12 — Feedback
 
-**Status: Active**
+**Status: Complete**
 
 Refine the experience by applying small tweaks to the loop already shipped in Milestones 01–10. This milestone adds no major systems. It is the bucket for polish discovered during Milestone 11 and for later pass notes that tighten what already exists.
 
@@ -972,13 +972,13 @@ Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review;
 - Two-tier quest expansion — small local quests and higher leave-the-village quests (**Milestone 16**). Measuring and retuning today's journey impact stays in Feedback.
 - Fleshing out relationship meaning, speech consequences, and new social verbs (**Milestone 17**).
 - Economy logistics and enrichment — route to stack, loot, profession change, advanced trade (**Milestone 18**). Needs pacing stays in Feedback.
-- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Format is **29** after corpse decay; prefer staying on schema 6.
+- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Format is **30** after the join queue; prefer staying on schema 6.
 
 ### Definition of done
 
-- [ ] Every item filed in `docs/roadmap/notes/12-from-11.md` is done, deferred with a named later milestone, or explicitly dropped.
-- [ ] Regression covers any behaviour this milestone changed.
-- [ ] Notes for the next milestone are written under `docs/roadmap/notes/`.
+- [x] Every item filed in `docs/roadmap/notes/12-from-11.md` is done, deferred with a named later milestone, or explicitly dropped.
+- [x] Regression covers any behaviour this milestone changed.
+- [x] Notes for the next milestone are written under `docs/roadmap/notes/`.
 
 ---
 

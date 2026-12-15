@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { PLATFORM_IDS, VIEWER_ID_PATTERN } from '@simsand/shared';
+import { COMMAND_PROTOCOL_VERSION, PLATFORM_IDS, VIEWER_ID_PATTERN } from '@simsand/shared';
 import type { DirectorConfig } from '@simsand/shared';
 
 import type { CommandGateway } from './command-gateway.js';
@@ -196,9 +196,9 @@ export function createCommandServer(options: {
 
     try {
       if (parsed.data.type === 'viewer') {
-        return reply.code(201).send(
-          options.viewers.banViewer(parsed.data.viewerId, parsed.data.reason, LOCAL_ADMIN, at),
-        );
+        const action = options.viewers.banViewer(parsed.data.viewerId, parsed.data.reason, LOCAL_ADMIN, at);
+        await dropJoinQueue(options.gateway, parsed.data.viewerId);
+        return reply.code(201).send(action);
       }
 
       return reply.code(201).send(
@@ -261,4 +261,14 @@ export function createCommandServer(options: {
   }));
 
   return app;
+}
+
+async function dropJoinQueue(gateway: CommandGateway, viewerId: string): Promise<void> {
+  await gateway.submit(
+    {
+      protocolVersion: COMMAND_PROTOCOL_VERSION,
+      command: { type: 'viewer.leaveQueue', params: { viewerId } },
+    },
+    { source: 'system', id: 'moderation' },
+  );
 }

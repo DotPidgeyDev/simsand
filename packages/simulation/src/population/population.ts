@@ -1,6 +1,7 @@
 import { query } from 'bitecs';
 
 import { LIFECYCLE_STATES } from '@simsand/shared';
+import type { ArrivalReason, JoinQueueEntry } from '@simsand/shared';
 
 import { spriteIdFor } from '../characters/profile.js';
 import { Lifecycle } from '../components/lifecycle.js';
@@ -11,13 +12,15 @@ import { createCharacter } from '../entities/create-character.js';
 import { recordLifecycleEvent } from '../log/events.js';
 import { readTuningNumber } from '../tuning.js';
 
+import { sequentialDisplayName, takeNextQueued } from './join-queue.js';
+
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 const ARRIVAL_SEED_SALT = 0x27d4eb2d;
 // Tries for a land tile before the newcomer waits for the next check.
 const PLACEMENT_TRIES = 64;
 
 export interface PopulationSettings {
-  // A newcomer arrives while fewer than this many are alive.
+  // Permanent living cap. Refill toward this when someone dies.
   floor: number;
   // At most one arrival in this long, so a world that empties refills
   // over time instead of in one tick.
@@ -58,9 +61,8 @@ export function livingCount(world: SimulationWorld): number {
   return living;
 }
 
-// Runs after lifecycle, so a death this tick counts. A newcomer starts at
-// age zero with a profile seeded from the world and their ID, on a land
-// tile chosen the same way. Nothing else about the world changes.
+// Runs after lifecycle, so a death this tick counts. Prefer a queued viewer;
+// otherwise a seeded NPC. A newcomer starts at age zero on a land tile.
 export function updatePopulation(world: SimulationWorld, settings: Readonly<PopulationSettings>): void {
   const { lastArrivalAt } = world.population;
 
@@ -70,11 +72,67 @@ export function updatePopulation(world: SimulationWorld, settings: Readonly<Popu
 
   if (living >= settings.floor) return;
 
+  const queued = takeNextQueued(world);
+  const introduced = queued
+    ? introduceQueued(world, queued, living, settings.floor)
+    : introduceNpc(world, living, settings.floor);
+
+  if (!introduced) {
+    // Put a failed queue head back so they are not lost when placement fails.
+    if (queued) world.joinQueue.unshift(queued);
+    return;
+  }
+
+  world.population.lastArrivalAt = world.elapsedSeconds;
+}
+
+function introduceQueued(
+  world: SimulationWorld,
+  entry: JoinQueueEntry,
+  living: number,
+  floor: number,
+): boolean {
+  return introduce(world, {
+    viewerId: entry.viewerId,
+    name: sequentialDisplayName(entry.displayName, entry.lifeIndex),
+    living,
+    floor,
+    reason: 'join_queue',
+    onCreated: () => {
+      world.viewerLifeCounts.set(entry.viewerId, entry.lifeIndex);
+    },
+  });
+}
+
+function introduceNpc(
+  world: SimulationWorld,
+  living: number,
+  floor: number,
+): boolean {
+  return introduce(world, {
+    viewerId: null,
+    living,
+    floor,
+    reason: 'population_floor',
+  });
+}
+
+function introduce(
+  world: SimulationWorld,
+  options: {
+    viewerId: string | null;
+    name?: string;
+    living: number;
+    floor: number;
+    reason: ArrivalReason;
+    onCreated?: () => void;
+  },
+): boolean {
   const id = nextCharacterId(world);
   const random = createRandom(arrivalSeed(world.seed, id));
   const tile = landTile(world, random);
 
-  if (!tile) return;
+  if (!tile) return false;
 
   createCharacter(world, {
     id,
@@ -85,19 +143,23 @@ export function updatePopulation(world: SimulationWorld, settings: Readonly<Popu
     color: Math.floor(random() * 0xFFFFFF),
     sprite: spriteIdFor(world.seed, id),
     ageSeconds: 0,
+    viewerId: options.viewerId,
+    ...(options.name !== undefined ? { name: options.name } : {}),
   });
 
-  world.population.lastArrivalAt = world.elapsedSeconds;
+  options.onCreated?.();
   recordLifecycleEvent(world, 'character.arrived', id, { x: tile.x + 0.5, y: tile.y + 0.5 }, () => ({
-    reason: 'population_floor',
-    living,
-    floor: settings.floor,
+    reason: options.reason,
+    living: options.living,
+    floor: options.floor,
   }));
+
+  return true;
 }
 
 // The next `character-NNNN` after the highest in use, living or dead, so an
 // ID is never reused.
-function nextCharacterId(world: SimulationWorld): string {
+export function nextCharacterId(world: SimulationWorld): string {
   let highest = 0;
 
   for (const id of world.entityIds.keys()) {

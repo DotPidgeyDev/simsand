@@ -14,8 +14,11 @@ if (!container || !feedList || !streamerForm) {
   throw new Error('World, chronicle or streamer panel container not found');
 }
 
-// Controls stay off the captured stream view unless ?streamer is set.
-const streamerMode = new URLSearchParams(window.location.search).has('streamer');
+// Controls stay off the captured stream view unless ?streamer or ?admin is set.
+const params = new URLSearchParams(window.location.search);
+const streamerMode = params.has('streamer');
+const adminMode = params.has('admin');
+const operatorMode = streamerMode || adminMode;
 streamerForm.hidden = !streamerMode;
 
 const renderer = await createRenderer(container);
@@ -24,6 +27,12 @@ const feed = createChronicleFeed(feedList);
 const panel = streamerMode
   ? createStreamerPanel(streamerForm, { onSelect: (id) => renderer.select(id) })
   : undefined;
+
+if (operatorMode) {
+  renderer.enableOperatorCamera();
+  const cameraHint = document.querySelector<HTMLElement>('#camera-hint');
+  if (cameraHint) cameraHint.hidden = false;
+}
 
 if (panel) {
   renderer.onMapClick((point) => panel.handleMapClick(point));

@@ -141,18 +141,25 @@ function claimViewer(
   world.viewerByCharacter.set(characterId, viewerId);
 }
 
-// A definition without a name gets a seeded profile. A provided profile is
-// checked and stored as given, which is how a save is restored.
+// A definition without a name gets a seeded profile. A full profile is
+// checked and stored as given (save restore). A name alone overrides the
+// seeded display name (viewer join-queue intros).
 function profileFor(world: SimulationWorld, definition: CharacterDefinition): CharacterProfile {
-  if (definition.name === undefined) {
-    return generateCharacterProfile(world.seed, definition.id);
+  if (definition.name !== undefined && definition.attributes !== undefined) {
+    return assertCharacterProfile({
+      name: definition.name,
+      attributes: definition.attributes,
+      personality: definition.personality,
+      needs: definition.needs,
+      lifecycle: definition.lifecycle,
+    });
   }
 
-  return assertCharacterProfile({
-    name: definition.name,
-    attributes: definition.attributes,
-    personality: definition.personality,
-    needs: definition.needs,
-    lifecycle: definition.lifecycle,
-  });
+  const profile = generateCharacterProfile(world.seed, definition.id);
+
+  if (definition.name !== undefined) {
+    return { ...profile, name: definition.name };
+  }
+
+  return profile;
 }

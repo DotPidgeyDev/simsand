@@ -183,7 +183,8 @@ result, including a soft refusal when banned. Deeper moderation (appeals,
 trusted roles, name and appearance tooling, moderator UI beyond ban/unban)
 is deferred after Milestone 11 review, not part of the current slice.
 
-**Planned (Milestone 12 — Feedback, not implemented):** a join queue that
-allows **requeue after death** (FIFO, simulation lock until the body is
-gone, sequential display names such as `Name` / `Name II`). That would
-soften the current rule that death does not free the one-character slot.
+**Implemented (Milestone 12 Feedback):** bare `!join` enqueues
+`viewer.join` under the permanent living cap (`SIMSAND_POPULATION_FLOOR`).
+One viewer may hold at most one living or queued character. Requeue is
+allowed only after the body is gone (corpse decay or remove). Names are
+sequential (`Name`, `Name II`, …). Ban drops a queue entry.

@@ -7,11 +7,13 @@ import { Position } from '../components/position.js';
 import { createSimulationClock } from '../core/clock.js';
 import { getTile, createWorldMap } from '../core/map.js';
 import { capturePersistedWorld, restorePersistedWorld, upgradePersistedWorld } from '../core/persistence.js';
-import type { PersistedWorldV27 } from '../core/persistence.js';
+import type { PersistedWorldV27, PersistedWorldV29 } from '../core/persistence.js';
 import { createSimulationRunner, tickSimulation } from '../core/runner.js';
 import { createSimulationWorld } from '../core/world.js';
 import type { SimulationWorld } from '../core/world.js';
 import { createPopulation } from '../entities/create-population.js';
+import { Identity } from '../components/identity.js';
+import { enqueueViewer } from './join-queue.js';
 import { livingCount, readPopulationSettings, updatePopulation } from './population.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
@@ -125,5 +127,50 @@ describe('repopulation', () => {
     expect(readPopulationSettings({ SIMSAND_POPULATION_FLOOR: '0' })).toBeNull();
     expect(readPopulationSettings({ SIMSAND_POPULATION_FLOOR: '5', SIMSAND_ARRIVAL_SECONDS: '10' })).toEqual({ floor: 5, arrivalSeconds: 10 });
     expect(() => readPopulationSettings({ SIMSAND_POPULATION_FLOOR: '2.5' })).toThrow('whole number');
+  });
+
+  it('introduces a queued viewer before a random NPC, with a sequential name', () => {
+    const world = worldOf(3);
+    world.elapsedSeconds = 10;
+    kill(world, 'character-0002');
+    enqueueViewer(world, 'viewer-1', 'Ada');
+
+    updatePopulation(world, settings);
+
+    const ownedId = world.characterByViewer.get('viewer-1')!;
+    expect(ownedId).toBeTruthy();
+    expect(Identity.name[world.entityIds.get(ownedId)!]).toBe('Ada');
+    expect(world.joinQueue).toEqual([]);
+    expect(world.viewerLifeCounts.get('viewer-1')).toBe(1);
+    expect(world.log.at(-1)).toMatchObject({
+      type: 'character.arrived',
+      participants: [ownedId],
+      payload: { reason: 'join_queue', living: 2, floor: 3 },
+    });
+  });
+
+  it('keeps the join queue and life counts through a save', () => {
+    const world = worldOf(2);
+    enqueueViewer(world, 'viewer-1', 'Ada');
+    enqueueViewer(world, 'viewer-2', 'Bea');
+    world.viewerLifeCounts.set('viewer-old', 3);
+
+    const clock = createSimulationClock();
+    const saved = capturePersistedWorld(world, clock, 7);
+    expect(saved.version).toBe(30);
+    expect(saved.joinQueue).toEqual([
+      { viewerId: 'viewer-1', displayName: 'Ada', lifeIndex: 1, enqueuedAt: 0 },
+      { viewerId: 'viewer-2', displayName: 'Bea', lifeIndex: 1, enqueuedAt: 0 },
+    ]);
+    expect(saved.viewerLifeCounts).toEqual([{ viewerId: 'viewer-old', lifeIndex: 3 }]);
+
+    const restored = restorePersistedWorld(JSON.parse(JSON.stringify(saved))).world;
+    expect(restored.joinQueue).toEqual(saved.joinQueue);
+    expect(restored.viewerLifeCounts.get('viewer-old')).toBe(3);
+
+    const { joinQueue: _q, viewerLifeCounts: _c, ...rest } = saved;
+    const upgraded = upgradePersistedWorld({ ...rest, version: 29 } as PersistedWorldV29);
+    expect(upgraded.joinQueue).toEqual([]);
+    expect(upgraded.viewerLifeCounts).toEqual([]);
   });
 });

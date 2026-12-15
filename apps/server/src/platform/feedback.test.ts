@@ -10,7 +10,7 @@ const message = (username = 'ada'): NormalizedChatMessage => ({
   platformUsername: username,
   displayName: 'Ada',
   messageId: 'msg-1',
-  text: '!join villager 1 2',
+  text: '!join',
   receivedAt: 1_000,
 });
 
@@ -21,11 +21,11 @@ describe('viewerFeedback', () => {
 
   it('explains join usage', () => {
     expect(viewerFeedback({ status: 'invalid_chat_command' }, message())).toBe(
-      '@ada Usage: !join <characterId> <x> <y>',
+      '@ada Usage: !join',
     );
   });
 
-  it('welcomes an applied join with the character id', () => {
+  it('confirms a queue place after join', () => {
     expect(viewerFeedback({
       status: 'applied',
       viewerId: 'viewer-1',
@@ -35,14 +35,34 @@ describe('viewerFeedback', () => {
         tick: 4,
         events: [{
           eventId: 'event-1',
-          type: 'character.created',
+          type: 'viewer.queued',
           version: 1,
           tick: 4,
           elapsedSeconds: 0.4,
-          payload: { characterId: 'villager', x: 1, y: 2 },
+          payload: { viewerId: 'viewer-1', displayName: 'Ada', lifeIndex: 1, position: 3 },
         }],
       },
-    }, message())).toBe('@ada Welcome! villager has entered the world.');
+    }, message())).toBe("@ada You're #3 in the join queue.");
+  });
+
+  it('tells the front of the queue they are next', () => {
+    expect(viewerFeedback({
+      status: 'applied',
+      viewerId: 'viewer-1',
+      result: {
+        commandId: 'command-1',
+        status: 'applied',
+        tick: 4,
+        events: [{
+          eventId: 'event-1',
+          type: 'viewer.queued',
+          version: 1,
+          tick: 4,
+          elapsedSeconds: 0.4,
+          payload: { viewerId: 'viewer-1', displayName: 'Ada', lifeIndex: 1, position: 1 },
+        }],
+      },
+    }, message())).toBe("@ada You're next in line to enter the world.");
   });
 
   it('explains a second-character refusal safely', () => {
@@ -55,7 +75,9 @@ describe('viewerFeedback', () => {
         reason: 'viewer_has_character',
         message: 'Viewer viewer-1 already has a character',
       },
-    }, message())).toBe('@ada You already have a character in this world.');
+    }, message())).toBe(
+      '@ada You already have a character in this world. Wait until they are gone to rejoin.',
+    );
   });
 
   it('does not echo ban internals', () => {

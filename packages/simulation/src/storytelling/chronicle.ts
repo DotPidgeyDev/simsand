@@ -31,17 +31,34 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'character.died': { score: 0.9, tier: 'dramatic' },
   // Feed only: decay clears clutter without another camera pulse.
   'character.decayed': { score: 0.35, tier: 'notable' },
-  // Setting out and giving up stay out of the feed; arriving and what they
-  // met there are the story.
-  'quest.started': { score: 0.25, tier: 'minor' },
+  // Setting out is feed-worthy; giving up stays quiet. Arrival notifies;
+  // the encounter is the spotlight payoff.
+  'quest.started': { score: 0.4, tier: 'notable' },
   'quest.abandoned': { score: 0.3, tier: 'minor' },
-  'quest.completed': { score: 0.5, tier: 'notable' },
-  'character.encountered': { score: 0.65, tier: 'significant' },
-  // Feed only: a refill can land one a minute, and that should not pulse.
+  'quest.completed': { score: 0.6, tier: 'significant' },
+  'character.encountered': { score: 0.85, tier: 'dramatic' },
+  // Arrival tiers are chosen in arrivalSignificance (first refill notable;
+  // later refills and viewer join-queue intros dramatic).
   'character.arrived': { score: 0.4, tier: 'notable' },
+  // Admin/system spawn and explicit remove — feed only.
+  'character.created': { score: 0.35, tier: 'notable' },
+  'character.removed': { score: 0.35, tier: 'notable' },
   // Operator audit; stays out of the stream feed.
   'director.configured': { score: 0.2, tier: 'minor' },
 };
+
+function arrivalSignificance(
+  event: Extract<SimulationLogEvent, { type: 'character.arrived' }>,
+  // How many character.arrived facts already exist before this one.
+  priorArrivals: number,
+): { score: number; tier: ChronicleTier } {
+  if (event.payload.reason === 'join_queue' || priorArrivals > 0) {
+    return { score: 0.85, tier: 'dramatic' };
+  }
+
+  // First refill after world start stays feed-only.
+  return { score: 0.4, tier: 'notable' };
+}
 
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {
   const initiator = event.payload.initiator ?? event.participants[0];
@@ -88,6 +105,10 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
       return `${who} found a cache of ${event.payload.quantity} ${event.payload.item}`;
     case 'character.arrived':
       return `${who} arrived in the world`;
+    case 'character.created':
+      return `${who} was created`;
+    case 'character.removed':
+      return `${who} was removed`;
     case 'director.configured': {
       const { config, issuer } = event.payload;
 
@@ -180,8 +201,13 @@ function actionSummary(event: ActionLogEvent): string | undefined {
 }
 
 /** Score one log event into a chronicle entry, or skip it. */
-export function chronicleEntryFromEvent(event: SimulationLogEvent): ChronicleEntry | undefined {
-  const significance = SIGNIFICANCE[event.type];
+export function chronicleEntryFromEvent(
+  event: SimulationLogEvent,
+  context: { priorArrivals?: number } = {},
+): ChronicleEntry | undefined {
+  const significance = event.type === 'character.arrived'
+    ? arrivalSignificance(event, context.priorArrivals ?? 0)
+    : SIGNIFICANCE[event.type];
   const summary = summaryFor(event);
 
   if (!significance || !summary) return undefined;
@@ -200,13 +226,18 @@ export function chronicleEntryFromEvent(event: SimulationLogEvent): ChronicleEnt
 }
 
 /** Filter and score a log window. Order matches the input (usually tick order). */
-export function chronicleFromEvents(events: readonly SimulationLogEvent[]): ChronicleEntry[] {
+export function chronicleFromEvents(
+  events: readonly SimulationLogEvent[],
+  options: { priorArrivals?: number } = {},
+): ChronicleEntry[] {
   const entries: ChronicleEntry[] = [];
+  let priorArrivals = options.priorArrivals ?? 0;
 
   for (const event of events) {
-    const entry = chronicleEntryFromEvent(event);
+    const entry = chronicleEntryFromEvent(event, { priorArrivals });
 
     if (entry) entries.push(entry);
+    if (event.type === 'character.arrived') priorArrivals += 1;
   }
 
   return entries;
@@ -227,8 +258,14 @@ export function chronicleSince(
 
   while (start > 0 && logSequence(world.log[start - 1]!) >= cursor) start--;
 
+  let priorArrivals = 0;
+
+  for (let i = 0; i < start; i++) {
+    if (world.log[i]?.type === 'character.arrived') priorArrivals += 1;
+  }
+
   return {
-    entries: chronicleFromEvents(world.log.slice(start)),
+    entries: chronicleFromEvents(world.log.slice(start), { priorArrivals }),
     cursor: world.nextLogId,
   };
 }

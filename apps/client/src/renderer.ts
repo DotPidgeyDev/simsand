@@ -282,19 +282,158 @@ export async function createRenderer(container: HTMLElement) {
 
   // The whole map fits the canvas at zoom 1. A focus zooms toward one
   // place for a while, then the camera eases back out. The latest focus
-  // wins.
+  // wins — unless an operator has taken the camera (see enableOperatorCamera).
+  const MIN_ZOOM = 1;
+  const MAX_ZOOM = 6;
   let focusAt: { x: number; y: number } | undefined;
   let focusUntil = 0;
   let zoom = 1;
   let focalX = app.screen.width / 2;
   let focalY = app.screen.height / 2;
+  let operatorManual = false;
+  const panKeys = new Set<string>();
+
+  function clampCamera(): void {
+    const width = app.screen.width;
+    const height = app.screen.height;
+    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+    const minFocalX = width / (2 * zoom);
+    const maxFocalX = width - minFocalX;
+    const minFocalY = height / (2 * zoom);
+    const maxFocalY = height - minFocalY;
+    focalX = Math.min(maxFocalX, Math.max(minFocalX, focalX));
+    focalY = Math.min(maxFocalY, Math.max(minFocalY, focalY));
+  }
+
+  function applyCamera(): void {
+    const width = app.screen.width;
+    const height = app.screen.height;
+    const x = Math.min(0, Math.max(width - width * zoom, width / 2 - focalX * zoom));
+    const y = Math.min(0, Math.max(height - height * zoom, height / 2 - focalY * zoom));
+    world.scale.set(zoom);
+    world.position.set(x, y);
+  }
+
+  function resetCamera(): void {
+    operatorManual = false;
+    focusAt = undefined;
+    zoom = 1;
+    focalX = app.screen.width / 2;
+    focalY = app.screen.height / 2;
+    applyCamera();
+  }
 
   function focus(location: { x: number; y: number }, durationMs = 4000): void {
+    // Operator pan/zoom wins until they reset (0 / Home).
+    if (operatorManual) return;
+
     focusAt = { x: location.x * TILE_SIZE, y: location.y * TILE_SIZE };
     focusUntil = performance.now() + durationMs;
   }
 
+  // Wheel zoom, drag pan, arrows/WASD, 0/Home reset. Off the default stream
+  // capture view — callers gate with ?streamer / ?admin.
+  function enableOperatorCamera(): void {
+    const canvas = app.canvas;
+    canvas.style.touchAction = 'none';
+    canvas.tabIndex = 0;
+
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      operatorManual = true;
+      focusAt = undefined;
+
+      const bounds = canvas.getBoundingClientRect();
+      const screenX = (event.clientX - bounds.left) * (app.screen.width / bounds.width);
+      const screenY = (event.clientY - bounds.top) * (app.screen.height / bounds.height);
+      const worldX = (screenX - world.position.x) / zoom;
+      const worldY = (screenY - world.position.y) / zoom;
+      const factor = event.deltaY < 0 ? 1.12 : 1 / 1.12;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+      focalX = worldX - (screenX - app.screen.width / 2) / zoom;
+      focalY = worldY - (screenY - app.screen.height / 2) / zoom;
+      clampCamera();
+      applyCamera();
+    }, { passive: false });
+
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 1 && event.button !== 2) return;
+      dragging = true;
+      operatorManual = true;
+      focusAt = undefined;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      canvas.setPointerCapture(event.pointerId);
+    });
+
+    canvas.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      const bounds = canvas.getBoundingClientRect();
+      const scaleX = app.screen.width / bounds.width;
+      const scaleY = app.screen.height / bounds.height;
+      focalX -= ((event.clientX - lastX) * scaleX) / zoom;
+      focalY -= ((event.clientY - lastY) * scaleY) / zoom;
+      lastX = event.clientX;
+      lastY = event.clientY;
+      clampCamera();
+      applyCamera();
+    });
+
+    const endDrag = (event: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      if (canvas.hasPointerCapture(event.pointerId)) {
+        canvas.releasePointerCapture(event.pointerId);
+      }
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+
+    window.addEventListener('keydown', (event) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement
+        || event.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+
+      if (event.key === '0' || event.key === 'Home') {
+        event.preventDefault();
+        resetCamera();
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(key)) {
+        event.preventDefault();
+        panKeys.add(key);
+        operatorManual = true;
+        focusAt = undefined;
+      }
+    });
+
+    window.addEventListener('keyup', (event) => {
+      panKeys.delete(event.key.toLowerCase());
+    });
+  }
+
   app.ticker.add((ticker) => {
+    if (panKeys.size > 0) {
+      const pan = (8 * ticker.deltaTime) / zoom;
+      if (panKeys.has('arrowleft') || panKeys.has('a')) focalX -= pan;
+      if (panKeys.has('arrowright') || panKeys.has('d')) focalX += pan;
+      if (panKeys.has('arrowup') || panKeys.has('w')) focalY -= pan;
+      if (panKeys.has('arrowdown') || panKeys.has('s')) focalY += pan;
+      clampCamera();
+      applyCamera();
+      return;
+    }
+
+    if (operatorManual) return;
+
     if (focusAt && performance.now() >= focusUntil) focusAt = undefined;
 
     const width = app.screen.width;
@@ -314,12 +453,7 @@ export async function createRenderer(container: HTMLElement) {
     if (Math.abs(targetX - focalX) < 0.5) focalX = targetX;
     if (Math.abs(targetY - focalY) < 0.5) focalY = targetY;
 
-    // Keep the map edge-to-edge: never show background past it.
-    const x = Math.min(0, Math.max(width - width * zoom, width / 2 - focalX * zoom));
-    const y = Math.min(0, Math.max(height - height * zoom, height / 2 - focalY * zoom));
-
-    world.scale.set(zoom);
-    world.position.set(x, y);
+    applyCamera();
   });
 
   // A square around the character the streamer has selected, redrawn each
@@ -392,6 +526,8 @@ export async function createRenderer(container: HTMLElement) {
     focus,
     select,
     onMapClick,
+    enableOperatorCamera,
+    resetCamera,
     destroy: () => app.destroy(true),
   };
 }

@@ -1,6 +1,6 @@
 # World Director and Storytelling Design
 
-**Status:** Initial implementation complete (Milestone 08); stream presentation refined in Milestone 10. Character expression (dialog/bubbles) is planned as Milestone 13. Arrival spotlight rules and admin camera zoom/pan are Feedback items.
+**Status:** Initial implementation complete (Milestone 08); stream presentation refined in Milestone 10. Character expression (dialog/bubbles) is planned as Milestone 13. Feedback shipped admin camera zoom/pan (`?streamer` / `?admin`) and arrival chronicle tiers (first refill notable; later and join-queue dramatic).
 
 ## 1. Purpose
 

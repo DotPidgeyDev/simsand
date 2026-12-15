@@ -946,6 +946,24 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
     return;
   }
 
+  if (event.type === 'character.created' || event.type === 'character.removed') {
+    if (typeof payload.commandId !== 'string' || payload.commandId.length === 0) fail('has no command id');
+    const issuer = payload.issuer as { source?: unknown; id?: unknown } | null | undefined;
+    if (
+      typeof issuer !== 'object'
+      || issuer === null
+      || !(COMMAND_SOURCES as readonly unknown[]).includes(issuer.source)
+      || typeof issuer.id !== 'string'
+      || issuer.id.length === 0
+    ) {
+      fail('has no issuer');
+    }
+    if (event.type === 'character.created') {
+      if (!isFiniteNumber(payload.x) || !isFiniteNumber(payload.y)) fail('has no position');
+    }
+    return;
+  }
+
   if (typeof payload.questId !== 'string' || payload.questId.length === 0) fail('has no quest id');
 
   if (event.type === 'character.encountered') {
@@ -1467,6 +1485,40 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
         && (!isFiniteNumber(entity.diedAt) || (entity.diedAt as number) < 0)
       ) {
         throw new Error('Character diedAt is missing or invalid');
+      }
+    }
+  }
+
+  if (Number(world.version) >= 30) {
+    if (!Array.isArray(world.joinQueue)) {
+      throw new Error('World join queue is missing');
+    }
+
+    if (!Array.isArray(world.viewerLifeCounts)) {
+      throw new Error('World viewer life counts are missing');
+    }
+
+    for (const entry of world.joinQueue as { viewerId?: unknown; displayName?: unknown; lifeIndex?: unknown; enqueuedAt?: unknown }[]) {
+      if (typeof entry.viewerId !== 'string' || !VIEWER_ID_PATTERN.test(entry.viewerId)) {
+        throw new Error('Join queue viewer id is invalid');
+      }
+      if (typeof entry.displayName !== 'string' || entry.displayName.trim() === '') {
+        throw new Error('Join queue display name is invalid');
+      }
+      if (!Number.isInteger(entry.lifeIndex) || (entry.lifeIndex as number) < 1) {
+        throw new Error('Join queue life index is invalid');
+      }
+      if (!isFiniteNumber(entry.enqueuedAt) || (entry.enqueuedAt as number) < 0) {
+        throw new Error('Join queue enqueuedAt is invalid');
+      }
+    }
+
+    for (const row of world.viewerLifeCounts as { viewerId?: unknown; lifeIndex?: unknown }[]) {
+      if (typeof row.viewerId !== 'string' || !VIEWER_ID_PATTERN.test(row.viewerId)) {
+        throw new Error('Viewer life count id is invalid');
+      }
+      if (!Number.isInteger(row.lifeIndex) || (row.lifeIndex as number) < 1) {
+        throw new Error('Viewer life count is invalid');
       }
     }
   }

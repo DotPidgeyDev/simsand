@@ -17,6 +17,9 @@ import { placeBounty } from '../interventions/bounty.js';
 import { curseCharacter } from '../interventions/curse.js';
 import { giftCharacter } from '../interventions/gift.js';
 import type { InterventionCause, InterventionOutcome } from '../interventions/outcome.js';
+import { recordLifecycleEvent } from '../log/events.js';
+import { enqueueViewer, isQueued, leaveQueue } from '../population/join-queue.js';
+import { Position } from '../components/position.js';
 
 const DEFAULT_COLOR = 0xffffff;
 
@@ -106,16 +109,17 @@ export function executeCommand(
         return rejected(command, 'invalid_issuer', 'Viewer id is not a server-issued id');
       }
 
-      if (world.entityIds.has(characterId)) {
-        return rejected(command, 'character_exists', `Character ${characterId} already exists`);
-      }
-
-      if (viewerId !== null && world.characterByViewer.has(viewerId)) {
+      // Viewers join through viewer.join so they wait under the living cap.
+      if (viewerId !== null) {
         return rejected(
           command,
-          'viewer_has_character',
-          `Viewer ${viewerId} already has a character`,
+          'forbidden',
+          'Viewers join the queue with viewer.join',
         );
+      }
+
+      if (world.entityIds.has(characterId)) {
+        return rejected(command, 'character_exists', `Character ${characterId} already exists`);
       }
 
       if (x < 0 || x > world.map.width || y < 0 || y > world.map.height) {
@@ -134,16 +138,94 @@ export function executeCommand(
         viewerId,
       });
 
+      world.tick = clock.tick;
+      world.elapsedSeconds = clock.elapsedSeconds;
+      const logged = recordLifecycleEvent(world, 'character.created', characterId, { x, y }, () => ({
+        x,
+        y,
+        commandId: command.commandId,
+        issuer: command.issuer,
+      }));
+
       return {
         commandId: command.commandId,
         status: 'applied',
         tick: clock.tick,
-        events: [event('character.created', { characterId, x, y }, clock, command)],
+        events: [event('character.created', { logEventId: logged.eventId }, clock, command)],
+      };
+    }
+
+    case 'viewer.join': {
+      if (command.issuer.source !== 'viewer') {
+        return rejected(command, 'forbidden', 'Only a viewer can join the queue');
+      }
+
+      const viewerId = viewerFor(command);
+
+      if (typeof viewerId !== 'string') {
+        return rejected(command, 'invalid_issuer', 'Viewer id is not a server-issued id');
+      }
+
+      if (world.characterByViewer.has(viewerId)) {
+        return rejected(
+          command,
+          'viewer_has_character',
+          `Viewer ${viewerId} already has a character in the world`,
+        );
+      }
+
+      if (isQueued(world, viewerId)) {
+        return rejected(command, 'viewer_queued', `Viewer ${viewerId} is already in the join queue`);
+      }
+
+      const entry = enqueueViewer(world, viewerId, command.params.displayName);
+
+      return {
+        commandId: command.commandId,
+        status: 'applied',
+        tick: clock.tick,
+        events: [
+          event('viewer.queued', {
+            viewerId,
+            displayName: entry.displayName,
+            lifeIndex: entry.lifeIndex,
+            position: world.joinQueue.length,
+          }, clock, command),
+        ],
+      };
+    }
+
+    case 'viewer.leaveQueue': {
+      const { viewerId } = command.params;
+
+      if (!leaveQueue(world, viewerId)) {
+        return rejected(command, 'not_queued', `Viewer ${viewerId} is not in the join queue`);
+      }
+
+      return {
+        commandId: command.commandId,
+        status: 'applied',
+        tick: clock.tick,
+        events: [event('viewer.left_queue', { viewerId }, clock, command)],
       };
     }
 
     case 'character.remove': {
       const { characterId } = command.params;
+      const eid = world.entityIds.get(characterId);
+
+      if (eid === undefined) {
+        return rejected(command, 'character_not_found', `Character ${characterId} does not exist`);
+      }
+
+      const location = { x: Position.x[eid], y: Position.y[eid] };
+
+      world.tick = clock.tick;
+      world.elapsedSeconds = clock.elapsedSeconds;
+      const logged = recordLifecycleEvent(world, 'character.removed', characterId, location, () => ({
+        commandId: command.commandId,
+        issuer: command.issuer,
+      }));
 
       if (!removeCharacter(world, characterId)) {
         return rejected(command, 'character_not_found', `Character ${characterId} does not exist`);
@@ -153,7 +235,7 @@ export function executeCommand(
         commandId: command.commandId,
         status: 'applied',
         tick: clock.tick,
-        events: [event('character.removed', { characterId }, clock, command)],
+        events: [event('character.removed', { logEventId: logged.eventId }, clock, command)],
       };
     }
 

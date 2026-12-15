@@ -4,10 +4,12 @@ import { LIFECYCLE_STATES } from '@simsand/shared';
 import type { SimulationCommand } from '@simsand/shared';
 
 import { spriteIdFor } from '../characters/profile.js';
+import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { createSimulationClock } from '../core/clock.js';
 import { capturePersistedWorld } from '../core/persistence.js';
 import { createSimulationWorld } from '../core/world.js';
+import { updatePopulation } from '../population/population.js';
 import { createWorldSnapshot } from '../systems/snapshot.js';
 import { executeCommand } from './execute-command.js';
 
@@ -56,9 +58,14 @@ describe('executeCommand', () => {
         tick: 42,
         elapsedSeconds: 4.2,
         causedByCommandId: 'cmd-create-visitor-0001',
-        payload: { characterId: 'visitor-0001', x: 10, y: 20 },
+        payload: { logEventId: 'log-1' },
       },
     ]);
+    expect(world.log).toMatchObject([{
+      type: 'character.created',
+      participants: ['visitor-0001'],
+      payload: { x: 10, y: 20, commandId: 'cmd-create-visitor-0001' },
+    }]);
     const entities = createWorldSnapshot(world, 0, 0).entities;
     expect(entities).toHaveLength(1);
     expect(entities[0]).toMatchObject({
@@ -90,8 +97,9 @@ describe('executeCommand', () => {
 
     expect(result.status).toBe('applied');
     expect(result.status === 'applied' && result.events.map((e) => [e.type, e.payload])).toEqual([
-      ['character.removed', { characterId: 'visitor-0001' }],
+      ['character.removed', { logEventId: 'log-2' }],
     ]);
+    expect(world.log.map((entry) => entry.type)).toEqual(['character.created', 'character.removed']);
     expect(createWorldSnapshot(world, 0, 0).entities).toEqual([]);
   });
 
@@ -117,28 +125,42 @@ describe('executeCommand', () => {
     expect(world.entityIds.size).toBe(0);
   });
 
-  it('lets one viewer own one character, including after that character dies', () => {
+  it('lets one viewer own one character via the join queue, including after the body is gone', () => {
     const { world, clock } = setup();
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };
-    const owned = { ...create('ada'), issuer: viewer };
+    const join = {
+      commandId: 'cmd-join',
+      issuer: viewer,
+      submittedAt: 0,
+      type: 'viewer.join' as const,
+      params: { displayName: 'Ada' },
+    };
 
-    expect(executeCommand(world, clock, owned).status).toBe('applied');
+    expect(executeCommand(world, clock, join)).toMatchObject({
+      status: 'applied',
+      events: [{ type: 'viewer.queued', payload: { viewerId: 'viewer-1', lifeIndex: 1, position: 1 } }],
+    });
+
+    updatePopulation(world, { floor: 1, arrivalSeconds: 0 });
+    expect(world.characterByViewer.get('viewer-1')).toBe('character-0001');
     expect(capturePersistedWorld(world, clock, world.seed).entities[0]?.viewerId).toBe('viewer-1');
+    expect(capturePersistedWorld(world, clock, world.seed).entities[0]?.name).toBe('Ada');
 
-    const eid = world.entityIds.get('ada');
-    Lifecycle.state[eid!] = LIFECYCLE_STATES.indexOf('dead');
+    const eid = world.entityIds.get('character-0001')!;
+    Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
 
-    expect(executeCommand(world, clock, { ...create('bea'), issuer: viewer, commandId: 'cmd-again' })).toEqual({
-      commandId: 'cmd-again',
+    expect(executeCommand(world, clock, { ...join, commandId: 'cmd-again' })).toMatchObject({
       status: 'rejected',
       reason: 'viewer_has_character',
-      message: 'Viewer viewer-1 already has a character',
     });
-    expect(world.entityIds.has('bea')).toBe(false);
 
-    executeCommand(world, clock, remove('ada'));
+    executeCommand(world, clock, remove('character-0001'));
 
-    expect(executeCommand(world, clock, { ...create('bea'), issuer: viewer, commandId: 'cmd-after-remove' }).status).toBe('applied');
+    expect(executeCommand(world, clock, { ...join, commandId: 'cmd-after-remove' }).status).toBe('applied');
+    updatePopulation(world, { floor: 1, arrivalSeconds: 0 });
+    const secondId = world.characterByViewer.get('viewer-1')!;
+    expect(secondId).toBeTruthy();
+    expect(Identity.name[world.entityIds.get(secondId)!]).toBe('Ada II');
   });
 
   it('rejects a viewer id the server did not issue', () => {

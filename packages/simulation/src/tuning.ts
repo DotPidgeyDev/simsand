@@ -8,9 +8,11 @@ export const tuningDefaults = {
   corpseSeconds: 10 * 60,
   fatigueGainPerSecond: 0.015,
   fatigueRecoveryPerSecond: 0.025,
-  hungerGainPerSecond: 0.004,
+  // Feedback balance sweep (2026-12-15): 0.004 spent ~48% of living time in
+  // need-care. 0.0032 frees labour/social without collapsing quiet share.
+  hungerGainPerSecond: 0.0032,
   hungerRecoveryPerSecond: 0.02,
-  thirstGainPerSecond: 0.004,
+  thirstGainPerSecond: 0.0032,
   thirstRecoveryPerSecond: 0.02,
 };
 

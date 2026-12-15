@@ -169,7 +169,7 @@ describe('updateNeeds', () => {
     const { world, eid } = character(5, 0.2);
     Needs.hunger[eid] = 0.2;
 
-    for (let i = 0; i < 2_000; i++) {
+    for (let i = 0; i < 3_000; i++) {
       updateNeeds(world, 0.1);
       expect(Needs.hunger[eid]).toBeGreaterThanOrEqual(0);
       expect(Needs.hunger[eid]).toBeLessThanOrEqual(1);

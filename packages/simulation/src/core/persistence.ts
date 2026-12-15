@@ -54,7 +54,11 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV28 = Omit<PersistedWorld, 'version' | 'entities'> & {
+export type PersistedWorldV29 = Omit<PersistedWorld, 'version' | 'joinQueue' | 'viewerLifeCounts'> & {
+  version: 29;
+};
+
+export type PersistedWorldV28 = Omit<PersistedWorldV29, 'version' | 'entities'> & {
   version: 28;
   entities: Array<Omit<PersistedEntity, 'diedAt'>>;
 };
@@ -226,6 +230,7 @@ export type UpgradeableWorld =
   | PersistedWorldV26
   | PersistedWorldV27
   | PersistedWorldV28
+  | PersistedWorldV29
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -293,6 +298,11 @@ export function capturePersistedWorld(
     quests: [...world.quests.values()].map((quest) => ({ ...quest })),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
     population: { lastArrivalAt: world.population.lastArrivalAt },
+    joinQueue: world.joinQueue.map((entry) => ({ ...entry })),
+    viewerLifeCounts: [...world.viewerLifeCounts.entries()].map(([viewerId, lifeIndex]) => ({
+      viewerId,
+      lifeIndex,
+    })),
   };
 }
 
@@ -646,14 +656,23 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 28) {
-    return {
+    return upgradePersistedWorld({
       ...persisted,
-      version: PERSISTED_WORLD_VERSION,
+      version: 29 as const,
       entities: persisted.entities.map((entity) => ({
         ...entity,
         // Already-dead bodies get a full corpse window from load time.
         diedAt: entity.lifecycle === 'dead' ? persisted.elapsedSeconds : null,
       })),
+    });
+  }
+
+  if (persisted.version === 29) {
+    return {
+      ...persisted,
+      version: PERSISTED_WORLD_VERSION,
+      joinQueue: [],
+      viewerLifeCounts: [],
     };
   }
 
@@ -735,6 +754,10 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
   world.population = { lastArrivalAt: persisted.population.lastArrivalAt };
+  world.joinQueue = persisted.joinQueue.map((entry) => ({ ...entry }));
+  world.viewerLifeCounts = new Map(
+    persisted.viewerLifeCounts.map(({ viewerId, lifeIndex }) => [viewerId, lifeIndex]),
+  );
   rebuildHistoryIndexes(world);
 
   return { world, clock };

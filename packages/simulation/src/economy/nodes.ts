@@ -47,9 +47,9 @@ export function nearestNodeTile(world: SimulationWorld, x: number, y: number): T
   return cached.field[tileY * world.map.width + tileX];
 }
 
-// Hunger rises from satisfied to the quiet line in 75 seconds at the default
-// rate (0.3 / 0.004). A pile stays gone longer than that, then returns here.
-export const PILE_RETURN_SECONDS = 90;
+// Hunger rises from satisfied to the quiet line in ~94 seconds at the default
+// rate (0.3 / hunger gain). A pile stays gone longer than that, then returns here.
+export const PILE_RETURN_SECONDS = 100;
 
 // Removes one unit from the pile under this point. A pile that reaches zero
 // leaves the map and is due back on this tile after the return delay.

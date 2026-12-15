@@ -31,7 +31,7 @@ import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
 import { CACHE_QUANTITY, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_MIN_STEPS, QUEST_REST_SECONDS, encounterFor, updateQuests } from './quests/quests.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
-import { populationDefaults } from './population/population.js';
+import { populationDefaults, updatePopulation } from './population/population.js';
 import { createWorldSnapshot } from './systems/snapshot.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
@@ -691,21 +691,23 @@ describe('milestone 07 behaviour', () => {
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };
 
     expect(executeCommand(world, clock, {
-      commandId: 'cmd-create',
+      commandId: 'cmd-join',
       issuer: viewer,
       submittedAt: 0,
-      type: 'character.create',
-      params: { characterId: 'ada', x: 2, y: 3 },
+      type: 'viewer.join',
+      params: { displayName: 'Ada' },
     }).status).toBe('applied');
+    updatePopulation(world, { floor: 1, arrivalSeconds: 0 });
 
-    Lifecycle.state[world.entityIds.get('ada')!] = LIFECYCLE_STATES.indexOf('dead');
+    const ownedId = world.characterByViewer.get('viewer-1')!;
+    Lifecycle.state[world.entityIds.get(ownedId)!] = LIFECYCLE_STATES.indexOf('dead');
 
     expect(executeCommand(world, clock, {
       commandId: 'cmd-again',
       issuer: viewer,
       submittedAt: 1,
-      type: 'character.create',
-      params: { characterId: 'bea', x: 4, y: 5 },
+      type: 'viewer.join',
+      params: { displayName: 'Ada' },
     })).toMatchObject({ status: 'rejected', reason: 'viewer_has_character' });
 
     const saved = capturePersistedWorld(world, clock, world.seed);
@@ -714,23 +716,25 @@ describe('milestone 07 behaviour', () => {
 
     const { world: restored } = restorePersistedWorld(structuredClone(saved));
 
-    expect(restored.characterByViewer.get('viewer-1')).toBe('ada');
-    expect(inspectCharacter(restored, 'ada')?.viewerId).toBe('viewer-1');
+    expect(restored.characterByViewer.get('viewer-1')).toBe(ownedId);
+    expect(inspectCharacter(restored, ownedId)?.viewerId).toBe('viewer-1');
     expect(upgradePersistedWorld({
       ...saved,
       version: 23 as const,
       entities: saved.entities.map(({ viewerId: _viewerId, ...entity }) => entity),
     }).entities[0]?.viewerId).toBeNull();
 
-    removeCharacter(restored, 'ada');
+    removeCharacter(restored, ownedId);
 
     expect(executeCommand(restored, clock, {
       commandId: 'cmd-after-remove',
       issuer: viewer,
       submittedAt: 2,
-      type: 'character.create',
-      params: { characterId: 'bea', x: 4, y: 5 },
+      type: 'viewer.join',
+      params: { displayName: 'Bea' },
     }).status).toBe('applied');
+    updatePopulation(restored, { floor: 1, arrivalSeconds: 0 });
+    expect(restored.characterByViewer.get('viewer-1')).toBeTruthy();
   });
 
   it('leaves an admin create unowned and refuses a platform-shaped viewer id', () => {
@@ -1419,7 +1423,7 @@ describe('milestone 09 behaviour', () => {
     expect(Math.floor(Position.x[eid])).toBe(25);
     expect(world.questCooldowns.get('ada')).toBe(world.elapsedSeconds + QUEST_REST_SECONDS);
     if (found.encounter === 'cache') expect(heldQuantity(world, 'ada', found.item!)).toBeGreaterThanOrEqual(CACHE_QUANTITY);
-    expect(chronicleSince(world, cursor).entries.map((entry) => entry.tier)).toEqual(['minor', 'notable', 'significant']);
+    expect(chronicleSince(world, cursor).entries.map((entry) => entry.tier)).toEqual(['notable', 'significant', 'dramatic']);
     expect(economyViolations(world)).toEqual([]);
   });
 
@@ -1544,8 +1548,13 @@ describe('milestone 10 behaviour', () => {
   });
 
   it('appends the arrival to the catalogs and upgrades a version 27 save with no arrival yet', () => {
-    expect(SIMULATION_LOG_TYPES.slice(18)).toEqual(['character.arrived', 'director.configured']);
-    expect(ARRIVAL_REASONS).toEqual(['population_floor']);
+    expect(SIMULATION_LOG_TYPES.slice(18)).toEqual([
+      'character.arrived',
+      'character.created',
+      'character.removed',
+      'director.configured',
+    ]);
+    expect(ARRIVAL_REASONS).toEqual(['population_floor', 'join_queue']);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(28);
 
     const world = createSimulationWorld(generateWorldMap(7), 7);
@@ -1563,7 +1572,7 @@ describe('milestone 10 behaviour', () => {
 // with them. Death still leaves the body until that timer.
 describe('milestone 12 feedback behaviour', () => {
   it('decays a corpse after the tuned wait and upgrades a version 28 save with diedAt', () => {
-    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(29);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(30);
     expect(SIMULATION_LOG_TYPES).toContain('character.decayed');
 
     const world = createSimulationWorld(generateWorldMap(7), 7);

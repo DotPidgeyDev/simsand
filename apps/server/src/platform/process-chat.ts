@@ -55,7 +55,15 @@ export async function processChatMessage(
     return { status: 'banned', viewerId: viewer.id };
   }
 
-  const result = await gateway.submit(commandRequestBody(parsed), {
+  const command = {
+    ...parsed,
+    command: {
+      type: 'viewer.join' as const,
+      params: { displayName: viewer.displayName || message.displayName || message.platformUsername },
+    },
+  };
+
+  const result = await gateway.submit(commandRequestBody(command), {
     source: 'viewer',
     id: viewer.id,
   });

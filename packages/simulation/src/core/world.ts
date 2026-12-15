@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { InventoryRecord, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -71,6 +71,10 @@ export interface SimulationWorld {
   // Character to the elapsed time when they may set out again.
   questCooldowns: Map<string, number>;
   population: PopulationState;
+  // FIFO of viewers waiting for a living slot under the population cap.
+  joinQueue: JoinQueueEntry[];
+  // Highest life index introduced for each viewer.
+  viewerLifeCounts: Map<string, number>;
 }
 
 // Repopulation's memory. Saved with the world.
@@ -117,5 +121,7 @@ export function createSimulationWorld(
     quests: new Map(),
     questCooldowns: new Map(),
     population: { lastArrivalAt: null },
+    joinQueue: [],
+    viewerLifeCounts: new Map(),
   };
 }

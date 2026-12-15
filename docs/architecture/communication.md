@@ -262,7 +262,9 @@ The command types are:
 
 | Command | Parameters | Allowed sources |
 |---|---|---|
-| `character.create` | `characterId`, `x`, `y`, optional `velocityX`, `velocityY`, `color` | admin, streamer, system, viewer |
+| `character.create` | `characterId`, `x`, `y`, optional `velocityX`, `velocityY`, `color` | admin, streamer, system |
+| `viewer.join` | `displayName` | viewer |
+| `viewer.leaveQueue` | `viewerId` | admin, streamer, system |
 | `character.remove` | `characterId` | admin, streamer, system |
 | `intervention.bless` | `characterId` | admin, streamer, system |
 | `intervention.curse` | `characterId`, `need` (`hunger`, `thirst` or `fatigue`) | admin, streamer, system |
@@ -272,7 +274,7 @@ The command types are:
 
 The world director issues interventions as `{ source: 'system', id: 'world-director' }` from inside the simulation, through `executeCommand` rather than the gateway. Only it sets the command's `reason`; the gateway schema has no such field. `director.configure` changes the running settings only; process restart reloads `SIMSAND_DIRECTOR*`.
 
-A viewer may create one character. The world rejects a second create with `viewer_has_character`, including when the first character is dead. Viewers cannot remove a character.
+A viewer joins with `viewer.join` (chat `!join`). That enqueues under the permanent living cap; spawn happens later via repopulation. One viewer may hold at most one living or queued character (`viewer_has_character` / `viewer_queued`). Requeue is allowed only after the body is gone. Ban drops the queue entry. Viewers cannot create or remove characters directly.
 
 `createCommandServer` (`apps/server/src/command-server.ts`) is a Fastify server on `SIMSAND_COMMAND_HOST` (default `127.0.0.1`) port `SIMSAND_COMMAND_PORT` (default `8768`). Viewer and moderation routes stay unauthenticated and should stay on loopback or behind another gate. Streamer routes accept an optional shared secret: when `SIMSAND_STREAMER_TOKEN` is set, every `/streamer/*` request needs `Authorization: Bearer <token>` (compared with `timingSafeEqual`). When unset, streamer routes stay open for the local Vite proxy. `SIMSAND_COMMAND_CORS_ORIGIN`, when set, adds CORS allow-origin/methods/headers and answers `OPTIONS` so a separately hosted static client can call the API. The production client reads `VITE_SIMSAND_COMMAND_URL` as the command base (empty keeps relative `/streamer…` paths), takes `?token=` once into `sessionStorage`, and sends the bearer on streamer fetches.
 
@@ -348,7 +350,7 @@ Only selected events need durable storage. Transient movement updates should not
 
 ### Current implementation
 
-`DomainEvent` in `packages/shared` defines `character.created`, `character.removed` and `intervention.applied`. An intervention is a world fact, so the simulation writes it to the log; `intervention.applied` only carries that log event's id and type. Each event has an `eventId`, `type`, `version` (`DOMAIN_EVENT_VERSION`, currently 1), `tick`, `elapsedSeconds`, `causedByCommandId` when a command caused it, and a typed `payload`.
+`DomainEvent` in `packages/shared` defines thin command receipts: `character.created`, `character.removed`, `intervention.applied`, and `director.configured` each carry a `logEventId` pointing at the simulation log fact (create/remove also write `character.created` / `character.removed` log types). Queue receipts (`viewer.queued`, `viewer.left_queue`) stay receipt-only. Each event has an `eventId`, `type`, `version` (`DOMAIN_EVENT_VERSION`, currently 1), `tick`, `elapsedSeconds`, `causedByCommandId` when a command caused it, and a typed `payload`.
 
 The simulation attaches these receipts only when a command is applied, and returns them in the applied `CommandResult`. They are not the durable character log.
 
@@ -450,7 +452,7 @@ Adding a platform should primarily mean implementing an adapter and mapping its 
 
 Twitch is the intended initial integration, with YouTube and Kick potentially supported later.
 
-`NormalizedChatMessage` is defined in `packages/shared`. `POST /platform/chat` on the command API validates that shape and runs the shared chat-command parser. `TwitchIrcAdapter` (`apps/server/src/twitch/adapter.ts`) connects to Twitch IRC when `SIMSAND_TWITCH_CHANNEL`, `SIMSAND_TWITCH_NICK`, and `SIMSAND_TWITCH_TOKEN` are all set. IRC PRIVMSG lines are parsed in `apps/server/src/twitch/parse-irc.ts`. The adapter does not call the simulation; it only emits normalized messages and can send a channel reply. The first supported chat command is `!join <characterId> <x> <y>`. After processing, `viewerFeedback` builds a short `@username` reply for applied, rejected, banned, and invalid joins. Twitch posts that reply; the local chat route returns it as `feedback`.
+`NormalizedChatMessage` is defined in `packages/shared`. `POST /platform/chat` on the command API validates that shape and runs the shared chat-command parser. `TwitchIrcAdapter` (`apps/server/src/twitch/adapter.ts`) connects to Twitch IRC when `SIMSAND_TWITCH_CHANNEL`, `SIMSAND_TWITCH_NICK`, and `SIMSAND_TWITCH_TOKEN` are all set. IRC PRIVMSG lines are parsed in `apps/server/src/twitch/parse-irc.ts`. The adapter does not call the simulation; it only emits normalized messages and can send a channel reply. The first supported chat command is bare `!join` (legacy args are ignored). It submits `viewer.join` with the viewer's display name. After processing, `viewerFeedback` builds a short `@username` reply for queued, rejected, banned, and invalid joins. Twitch posts that reply; the local chat route returns it as `feedback`.
 
 ---
 

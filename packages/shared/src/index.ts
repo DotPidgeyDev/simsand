@@ -70,7 +70,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 29;
+export const PERSISTED_WORLD_VERSION = 30;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -207,6 +207,8 @@ export const SIMULATION_LOG_TYPES = [
   'character.decayed',
   'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
+  'character.created',
+  'character.removed',
   'director.configured',
 ] as const;
 
@@ -223,13 +225,15 @@ export const LIFECYCLE_LOG_TYPES = [
   'character.died', 'character.decayed',
   'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
+  'character.created',
+  'character.removed',
   'director.configured',
 ] as const satisfies readonly SimulationLogType[];
 
 export type LifecycleLogType = (typeof LIFECYCLE_LOG_TYPES)[number];
 
 // Append only. Why a newcomer joined the world.
-export const ARRIVAL_REASONS = ['population_floor'] as const;
+export const ARRIVAL_REASONS = ['population_floor', 'join_queue'] as const;
 
 export type ArrivalReason = (typeof ARRIVAL_REASONS)[number];
 
@@ -358,6 +362,10 @@ export interface LifecycleLogPayloads {
   'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
   // Living characters before the arrival, and the floor that was under them.
   'character.arrived': { reason: ArrivalReason; living: number; floor: number };
+  // Admin/system spawn via character.create. Viewer intros use character.arrived.
+  'character.created': { x: number; y: number; commandId: string; issuer: CommandIssuer };
+  // Explicit character.remove (not death or decay).
+  'character.removed': { commandId: string; issuer: CommandIssuer };
   // Resulting live settings after a configure command. Names nobody.
   'director.configured': { commandId: string; issuer: CommandIssuer; config: DirectorConfig };
 }
@@ -556,12 +564,26 @@ export interface PersistedWorld {
   // When each character may set out again after their last quest ended.
   questCooldowns: Array<{ characterId: string; until: number }>;
   population: PersistedPopulation;
+  // FIFO of viewers waiting for a living slot under the population cap.
+  joinQueue: JoinQueueEntry[];
+  // Highest life index introduced for each viewer (sequential names).
+  viewerLifeCounts: Array<{ viewerId: string; lifeIndex: number }>;
 }
 
 // What repopulation remembers. Times are elapsed simulation seconds.
 export interface PersistedPopulation {
   // When the last newcomer arrived. Null before the first.
   lastArrivalAt: number | null;
+}
+
+// A viewer waiting to enter under the permanent living cap. FIFO.
+export interface JoinQueueEntry {
+  viewerId: string;
+  // Base display name before Roman suffixes.
+  displayName: string;
+  // 1 = first life (no suffix), 2 = " II", …
+  lifeIndex: number;
+  enqueuedAt: number;
 }
 
 // What the world director remembers between checks. Times are elapsed
@@ -601,6 +623,16 @@ export type CommandRequest =
         velocityY?: number;
         color?: number;
       };
+    }
+  | {
+      // Viewer-only: enqueue under the permanent living cap. Spawn happens later.
+      type: 'viewer.join';
+      params: { displayName: string };
+    }
+  | {
+      // Drop a viewer from the join queue (ban, or admin clear).
+      type: 'viewer.leaveQueue';
+      params: { viewerId: string };
     }
   | {
       type: 'character.remove';
@@ -661,9 +693,17 @@ interface DomainEventBase<TType extends string, TPayload> {
 }
 
 export type DomainEvent =
-  | DomainEventBase<'character.created', { characterId: string; x: number; y: number }>
-  | DomainEventBase<'character.removed', { characterId: string }>
-  // The intervention itself is a log fact. This points at it.
+  // Thin receipts that point at the simulation log fact (create/remove/intervene).
+  | DomainEventBase<'character.created', { logEventId: string }>
+  | DomainEventBase<'character.removed', { logEventId: string }>
+  | DomainEventBase<'viewer.queued', {
+      viewerId: string;
+      displayName: string;
+      lifeIndex: number;
+      // 1-based position in the FIFO queue after enqueue.
+      position: number;
+    }>
+  | DomainEventBase<'viewer.left_queue', { viewerId: string }>
   | DomainEventBase<'intervention.applied', { logEventId: string; logType: InterventionLogType }>
   | DomainEventBase<'director.configured', { logEventId: string; config: DirectorConfig }>;
 
@@ -676,6 +716,8 @@ export type CommandRejectionReason =
   | 'character_not_found'
   | 'out_of_bounds'
   | 'viewer_has_character'
+  | 'viewer_queued'
+  | 'not_queued'
   | 'invalid_issuer'
   | 'rate_limited'
   | 'idempotency_conflict'

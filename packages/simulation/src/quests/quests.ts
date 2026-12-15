@@ -32,8 +32,8 @@ export const QUEST_REST_SECONDS = 900;
 // searches each time, so a fresh crowd does not search them all in one tick.
 export const QUEST_CHECK_SECONDS = 5;
 export const QUEST_STARTS_PER_CHECK = 3;
-// What a cache holds.
-export const CACHE_QUANTITY = 2;
+// What a cache holds. Feedback bump: enough that a find visibly moves inventory.
+export const CACHE_QUANTITY = 3;
 
 const QUEST_SALT = 0x51ed270b;
 const ENCOUNTER_SALT = 0x2545f491;

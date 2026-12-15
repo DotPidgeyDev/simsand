@@ -13,14 +13,18 @@ export function viewerFeedback(
     case 'ignored':
       return undefined;
     case 'invalid_chat_command':
-      return `${who} Usage: !join <characterId> <x> <y>`;
+      return `${who} Usage: !join`;
     case 'banned':
       return `${who} You cannot join right now.`;
     case 'applied': {
-      const characterId = characterIdFrom(outcome.result);
-      return characterId
-        ? `${who} Welcome! ${characterId} has entered the world.`
-        : `${who} Welcome! Your character has entered the world.`;
+      const queued = queuedFrom(outcome.result);
+      if (queued) {
+        return queued.position <= 1
+          ? `${who} You're next in line to enter the world.`
+          : `${who} You're #${queued.position} in the join queue.`;
+      }
+
+      return `${who} Welcome! Your character has entered the world.`;
     }
     case 'rejected':
       return outcome.result.status === 'rejected'
@@ -33,18 +37,20 @@ function mention(platformUsername: string): string {
   return `@${platformUsername.replace(/^@/, '')}`;
 }
 
-function characterIdFrom(result: CommandResult): string | undefined {
+function queuedFrom(result: CommandResult): { position: number } | undefined {
   if (result.status !== 'applied') return undefined;
 
-  const created = result.events.find((event) => event.type === 'character.created');
+  const queued = result.events.find((event) => event.type === 'viewer.queued');
 
-  return created?.type === 'character.created' ? created.payload.characterId : undefined;
+  return queued?.type === 'viewer.queued' ? { position: queued.payload.position } : undefined;
 }
 
 function friendlyRejection(result: Extract<CommandResult, { status: 'rejected' }>): string {
   switch (result.reason) {
     case 'viewer_has_character':
-      return 'You already have a character in this world.';
+      return 'You already have a character in this world. Wait until they are gone to rejoin.';
+    case 'viewer_queued':
+      return 'You are already in the join queue.';
     case 'character_exists':
       return 'That character id is already taken. Try another.';
     case 'out_of_bounds':
@@ -65,6 +71,8 @@ function friendlyRejection(result: Extract<CommandResult, { status: 'rejected' }
       return 'The world is busy. Try again in a moment.';
     case 'character_not_found':
       return 'That character was not found.';
+    case 'not_queued':
+      return 'You are not in the join queue.';
     default:
       return 'That join did not work. Try again.';
   }
