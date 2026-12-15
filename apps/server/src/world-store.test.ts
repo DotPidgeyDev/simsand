@@ -37,6 +37,7 @@ function world(tick: number): PersistedWorld {
         drinking: false,
         ...profile,
         ageSeconds: startingAgeSeconds(12345, 'character-0001', profile.attributes.constitution),
+        diedAt: null,
         action: 'move',
         actionSeconds: 0,
         cooldowns: { idle: 0, move: 0, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0, bring: 0 },

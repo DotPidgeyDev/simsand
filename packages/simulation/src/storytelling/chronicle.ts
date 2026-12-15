@@ -29,6 +29,8 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'intervention.bounty': { score: 0.6, tier: 'significant' },
   'intervention.gifted': { score: 0.6, tier: 'significant' },
   'character.died': { score: 0.9, tier: 'dramatic' },
+  // Feed only: decay clears clutter without another camera pulse.
+  'character.decayed': { score: 0.35, tier: 'notable' },
   // Setting out and giving up stay out of the feed; arriving and what they
   // met there are the story.
   'quest.started': { score: 0.25, tier: 'minor' },
@@ -72,6 +74,8 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
   switch (event.type) {
     case 'character.died':
       return `${who} died of ${DIED_OF[event.payload.cause]}`;
+    case 'character.decayed':
+      return `${who}'s body faded away`;
     case 'quest.started':
       return `${who} set out on a journey to (${event.payload.destination.x}, ${event.payload.destination.y})`;
     case 'quest.completed':

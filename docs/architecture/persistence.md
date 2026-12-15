@@ -201,19 +201,22 @@ model incrementally as simulation systems become real.
     version 3 gains `command_receipts`, version 5 gains
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **28** (current `PERSISTED_WORLD_VERSION`): seed, tick, elapsed time,
+    **29** (current `PERSISTED_WORLD_VERSION`): seed, tick, elapsed time,
     fixed timestep, the tile map, sparse inventories, resource piles,
     piles waiting to return, world `relationships`, the in-snapshot
     character `log`, `memories`, `director`, `quests`, `questCooldowns`,
     `population` (including `lastArrivalAt`), and every entity's stable
     ID, position, velocity, appearance (colour and a named sprite),
     character profile (name, attributes, personality, needs and
-    lifecycle), `profession`, `practice`, age, the action they are
+    lifecycle), `profession`, `practice`, age, `diedAt` (elapsed seconds
+    when they died, or null while alive), the action they are
     committed to and how long they have held it, how long each action is
     cooling down, how the previous action ended (`completed`,
     `interrupted` or `failed`), and whether the character is resting,
     eating, drinking, or **working**, and the viewer id when a viewer
-    owns them. It is separate from the render-oriented
+    owns them. Version 28 gains `diedAt` (null for the living; already-
+    dead bodies use the save's elapsed time so they get a full corpse
+    window). It is separate from the render-oriented
     `WorldSnapshot`, which carries position, appearance, inventory stacks,
     live resource piles, the resting / eating / drinking / working flags,
     and the lifecycle state, but not the action, age, velocity or the

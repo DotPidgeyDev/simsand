@@ -16,17 +16,20 @@ describe('applyTuning', () => {
     expect(lifespanSeconds(10)).toBe(lifespanSeconds(1) * 10);
     expect(tuning.hungerGainPerSecond).toBe(0.004);
     expect(tuning.thirstRecoveryPerSecond).toBe(0.02);
+    expect(tuning.corpseSeconds).toBe(10 * 60);
   });
 
   it('reads a lifespan and a need rate from the environment', () => {
     applyTuning({
       SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS: '600',
       SIMSAND_HUNGER_GAIN_PER_SECOND: '0.001',
+      SIMSAND_CORPSE_SECONDS: '0',
     });
 
     expect(tuning.lifespanPerConstitutionSeconds).toBe(600);
     expect(lifespanSeconds(1)).toBe(600);
     expect(tuning.hungerGainPerSecond).toBe(0.001);
+    expect(tuning.corpseSeconds).toBe(0);
     expect(tuning.fatigueGainPerSecond).toBe(tuningDefaults.fatigueGainPerSecond);
   });
 

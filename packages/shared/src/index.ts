@@ -70,7 +70,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 28;
+export const PERSISTED_WORLD_VERSION = 29;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -204,6 +204,7 @@ export const SIMULATION_LOG_TYPES = [
   'item.transferred', 'item.traded',
   'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
   'character.died',
+  'character.decayed',
   'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
   'director.configured',
@@ -219,7 +220,8 @@ export type InterventionLogType = (typeof INTERVENTION_LOG_TYPES)[number];
 
 // Facts the world records about a character outside any action or command.
 export const LIFECYCLE_LOG_TYPES = [
-  'character.died', 'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
+  'character.died', 'character.decayed',
+  'quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered',
   'character.arrived',
   'director.configured',
 ] as const satisfies readonly SimulationLogType[];
@@ -237,6 +239,11 @@ export type ActionLogType = Exclude<SimulationLogType, InterventionLogType | Lif
 export const DEATH_CAUSES = ['old_age'] as const;
 
 export type DeathCause = (typeof DEATH_CAUSES)[number];
+
+// Append only. Why a body left the world without an admin remove.
+export const DECAY_CAUSES = ['decay'] as const;
+
+export type DecayCause = (typeof DECAY_CAUSES)[number];
 
 // Append only. Saved quests and events keep the name. A journey is a walk to
 // a distant camp.
@@ -342,6 +349,8 @@ interface QuestCause {
 
 export interface LifecycleLogPayloads {
   'character.died': { cause: DeathCause; ageSeconds: number };
+  // Body removed after corpseSeconds. Stacks vanish with it until looting exists.
+  'character.decayed': { cause: DecayCause; ageSeconds: number; diedAt: number };
   'quest.started': QuestCause & { expiresAt: number };
   'quest.completed': QuestCause;
   'quest.abandoned': QuestCause & { reason: QuestAbandonReason };
@@ -510,6 +519,8 @@ export interface PersistedEntity extends CharacterProfile {
   working: boolean;
   // Seeded for a new character, then increased while they are alive.
   ageSeconds: number;
+  // Elapsed simulation seconds when they died. Null while alive.
+  diedAt: number | null;
   // The choice they are committed to, and how long they have held it.
   action: ActionId;
   actionSeconds: number;

@@ -35,6 +35,8 @@ export interface CharacterDefinition extends Partial<CharacterProfile> {
   drinking?: boolean;
   working?: boolean;
   ageSeconds?: number;
+  // Elapsed simulation seconds when they died. Null / omitted while alive.
+  diedAt?: number | null;
   action?: ActionId;
   actionSeconds?: number;
   cooldowns?: ActionCooldowns;
@@ -88,6 +90,7 @@ export function createCharacter(
     definition.id,
     profile.attributes.constitution,
   );
+  Lifecycle.diedAt[eid] = definition.diedAt == null ? -1 : definition.diedAt;
   Condition.resting[eid] = definition.resting ? 1 : 0;
   Condition.eating[eid] = definition.eating ? 1 : 0;
   Condition.drinking[eid] = definition.drinking ? 1 : 0;

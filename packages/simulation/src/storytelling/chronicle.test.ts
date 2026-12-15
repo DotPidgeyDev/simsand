@@ -195,6 +195,24 @@ describe('chronicle', () => {
     });
   });
 
+  it('keeps body decay in the feed without a notify pulse', () => {
+    const decayed: LifecycleLogEvent = {
+      eventId: 'log-2',
+      type: 'character.decayed',
+      tick: 5,
+      elapsedSeconds: 600.4,
+      participants: ['left'],
+      location: { x: 2.5, y: 2.5 },
+      payload: { cause: 'decay', ageSeconds: 21_600, diedAt: 0.4 },
+    };
+
+    expect(chronicleEntryFromEvent(decayed)).toMatchObject({
+      tier: 'notable',
+      score: 0.35,
+      summary: "left's body faded away",
+    });
+  });
+
   it('keeps arrivals in the feed without a notify pulse', () => {
     const arrived: LifecycleLogEvent = {
       eventId: 'log-1',

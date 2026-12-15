@@ -785,9 +785,9 @@ describe('milestone 08 behaviour', () => {
   }
 
   it('appends the intervention and lifecycle log types and keeps the presentation tiers', () => {
-    expect(SIMULATION_LOG_TYPES.slice(8, 13)).toEqual([
+    expect(SIMULATION_LOG_TYPES.slice(8, 14)).toEqual([
       'intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted',
-      'character.died',
+      'character.died', 'character.decayed',
     ]);
     expect(DIRECTOR_REASONS).toEqual(['mercy', 'scarcity', 'kindness', 'hubris']);
     expect(CHRONICLE_PRESENTATION).toEqual({ feed: 'notable', notify: 'significant', focus: 'dramatic' });
@@ -1284,7 +1284,7 @@ describe('milestone 09 behaviour', () => {
   it('appends bring, its memory, and the quest facts to the catalogs', () => {
     expect(ACTION_IDS.slice(16)).toEqual(['bring']);
     expect(MEMORY_KINDS.slice(7)).toEqual(['bringing']);
-    expect(SIMULATION_LOG_TYPES.slice(13, 17)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
+    expect(SIMULATION_LOG_TYPES.slice(14, 18)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
     expect(QUEST_KINDS).toEqual(['journey']);
     expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died']);
     expect(ENCOUNTER_KINDS).toEqual(['cache', 'traveller']);
@@ -1544,7 +1544,7 @@ describe('milestone 10 behaviour', () => {
   });
 
   it('appends the arrival to the catalogs and upgrades a version 27 save with no arrival yet', () => {
-    expect(SIMULATION_LOG_TYPES.slice(17)).toEqual(['character.arrived', 'director.configured']);
+    expect(SIMULATION_LOG_TYPES.slice(18)).toEqual(['character.arrived', 'director.configured']);
     expect(ARRIVAL_REASONS).toEqual(['population_floor']);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(28);
 
@@ -1556,5 +1556,27 @@ describe('milestone 10 behaviour', () => {
     delete older.population;
 
     expect(upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0])).toEqual(current);
+  });
+});
+
+// Milestone 12 Feedback. Bodies leave after corpseSeconds; stacks vanish
+// with them. Death still leaves the body until that timer.
+describe('milestone 12 feedback behaviour', () => {
+  it('decays a corpse after the tuned wait and upgrades a version 28 save with diedAt', () => {
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(29);
+    expect(SIMULATION_LOG_TYPES).toContain('character.decayed');
+
+    const world = createSimulationWorld(generateWorldMap(7), 7);
+    createPopulation(world, 1, 7);
+    const current = capturePersistedWorld(world, createSimulationClock(), 7);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 28;
+    for (const entity of older.entities as Record<string, unknown>[]) {
+      delete entity.diedAt;
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded).toEqual(current);
+    expect(upgraded.entities[0]?.diedAt).toBeNull();
   });
 });

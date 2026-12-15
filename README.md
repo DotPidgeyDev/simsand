@@ -267,6 +267,7 @@ open http://127.0.0.1:8767/admin                 # page over that log (type and 
 | `SIMSAND_POPULATION_FLOOR` | `20` | A newcomer arrives while fewer are alive. `0` turns this off |
 | `SIMSAND_ARRIVAL_SECONDS` | `60` | Shortest simulated time between two arrivals |
 | `SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS` | `21600` | Seconds of life for each constitution point. `600` is a 10-minute life |
+| `SIMSAND_CORPSE_SECONDS` | `600` | How long a dead body stays on the map before it is removed. `0` removes it on the death tick |
 | `SIMSAND_HUNGER_GAIN_PER_SECOND` | `0.004` | Hunger added each second while not eating |
 | `SIMSAND_HUNGER_RECOVERY_PER_SECOND` | `0.02` | Hunger removed each second while eating |
 | `SIMSAND_THIRST_GAIN_PER_SECOND` | `0.004` | Thirst added each second while not drinking |

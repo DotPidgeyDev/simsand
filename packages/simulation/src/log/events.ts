@@ -492,6 +492,24 @@ export function recordDeath(
   });
 }
 
+export function recordDecay(
+  world: SimulationWorld,
+  eid: number,
+  characterId: string,
+  ageSeconds: number,
+  diedAt: number,
+): SimulationLogEvent {
+  return append(world, {
+    eventId: nextEventId(world),
+    type: 'character.decayed',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: [characterId],
+    location: { x: Position.x[eid], y: Position.y[eid] },
+    payload: { cause: 'decay', ageSeconds, diedAt },
+  });
+}
+
 export function historyFor(world: SimulationWorld, id: string): SimulationLogEvent[] {
   return eventsFor(world, id);
 }

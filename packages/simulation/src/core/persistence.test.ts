@@ -416,6 +416,28 @@ describe('world persistence', () => {
     );
   });
 
+  it('gives a version 28 save diedAt, using elapsed time for bodies already dead', () => {
+    const world = createSimulationWorld();
+    createPopulation(world, 1, 99);
+    const clock = createSimulationClock();
+    clock.elapsedSeconds = 42;
+    const saved = capturePersistedWorld(world, clock, 99);
+    const dead = {
+      ...saved,
+      version: 28 as const,
+      entities: saved.entities.map(({ diedAt: _diedAt, ...entity }) => ({
+        ...entity,
+        lifecycle: 'dead' as const,
+      })),
+    };
+
+    const upgraded = upgradePersistedWorld(dead);
+
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.entities[0]?.diedAt).toBe(42);
+    expect(upgraded.entities[0]?.lifecycle).toBe('dead');
+  });
+
   it('gives a version 25 save each character its seeded profession, then keeps the stored one', () => {
     const world = createSimulationWorld();
     createPopulation(world, 3, 99);

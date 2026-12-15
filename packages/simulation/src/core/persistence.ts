@@ -54,7 +54,12 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV27 = Omit<PersistedWorld, 'version' | 'population'> & {
+export type PersistedWorldV28 = Omit<PersistedWorld, 'version' | 'entities'> & {
+  version: 28;
+  entities: Array<Omit<PersistedEntity, 'diedAt'>>;
+};
+
+export type PersistedWorldV27 = Omit<PersistedWorldV28, 'version' | 'population'> & {
   version: 27;
 };
 
@@ -220,6 +225,7 @@ export type UpgradeableWorld =
   | PersistedWorldV25
   | PersistedWorldV26
   | PersistedWorldV27
+  | PersistedWorldV28
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -247,6 +253,7 @@ export function capturePersistedWorld(
       drinking: Condition.drinking[eid] === 1,
       working: Condition.working[eid] === 1,
       ageSeconds: Lifecycle.ageSeconds[eid],
+      diedAt: Lifecycle.diedAt[eid] < 0 ? null : Lifecycle.diedAt[eid],
       action: ACTION_IDS[Action.kind[eid]] ?? 'move',
       actionSeconds: Action.elapsed[eid],
       cooldowns: readCooldowns(eid),
@@ -631,10 +638,22 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 27) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 28 as const,
+      population: { lastArrivalAt: null },
+    });
+  }
+
+  if (persisted.version === 28) {
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      population: { lastArrivalAt: null },
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        // Already-dead bodies get a full corpse window from load time.
+        diedAt: entity.lifecycle === 'dead' ? persisted.elapsedSeconds : null,
+      })),
     };
   }
 

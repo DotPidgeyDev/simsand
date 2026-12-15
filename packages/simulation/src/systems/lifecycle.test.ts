@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { LIFECYCLE_STATES } from '@simsand/shared';
 
@@ -9,7 +9,9 @@ import { Needs } from '../components/needs.js';
 import { Position } from '../components/position.js';
 import { createSimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
+import { grantItem, inventoryFor } from '../economy/inventory.js';
 import { historyFor } from '../log/events.js';
+import { applyTuning, tuning, tuningDefaults } from '../tuning.js';
 import { lifespanSeconds, updateLifecycle } from './lifecycle.js';
 import { updateMovement } from './movement.js';
 import { updateNeeds } from './needs.js';
@@ -32,6 +34,10 @@ function character(constitution = 5) {
 }
 
 describe('updateLifecycle', () => {
+  afterEach(() => {
+    applyTuning({});
+  });
+
   it('gives a hardy character a longer life', () => {
     expect(lifespanSeconds(10)).toBe(lifespanSeconds(1) * 10);
   });
@@ -95,5 +101,62 @@ describe('updateLifecycle', () => {
     updateLifecycle(world, 5);
 
     expect(Lifecycle.ageSeconds[eid]).toBe(10);
+  });
+
+  it('removes a body after corpseSeconds and records character.decayed', () => {
+    Object.assign(tuning, { ...tuningDefaults, corpseSeconds: 10 });
+    const { world, eid } = character(1);
+    Lifecycle.ageSeconds[eid] = lifespanSeconds(1) - 0.05;
+    grantItem(world, 'elder', 'goods', 2);
+
+    updateLifecycle(world, 0.1);
+
+    expect(Lifecycle.state[eid]).toBe(LIFECYCLE_STATES.indexOf('dead'));
+    expect(Lifecycle.diedAt[eid]).toBe(0);
+    expect(inventoryFor(world, 'elder')).toEqual([{ item: 'goods', quantity: 2 }]);
+
+    world.elapsedSeconds = 9.9;
+    updateLifecycle(world, 0);
+    expect(world.entityIds.has('elder')).toBe(true);
+
+    world.elapsedSeconds = 10;
+    updateLifecycle(world, 0);
+
+    expect(world.entityIds.has('elder')).toBe(false);
+    expect(inventoryFor(world, 'elder')).toEqual([]);
+    expect(historyFor(world, 'elder')).toEqual([
+      {
+        eventId: 'log-1',
+        type: 'character.died',
+        tick: 0,
+        elapsedSeconds: 0,
+        participants: ['elder'],
+        location: { x: 10, y: 10 },
+        payload: { cause: 'old_age', ageSeconds: expect.any(Number) },
+      },
+      {
+        eventId: 'log-2',
+        type: 'character.decayed',
+        tick: 0,
+        elapsedSeconds: 10,
+        participants: ['elder'],
+        location: { x: 10, y: 10 },
+        payload: { cause: 'decay', ageSeconds: expect.any(Number), diedAt: 0 },
+      },
+    ]);
+  });
+
+  it('removes a body on the death tick when corpseSeconds is 0', () => {
+    Object.assign(tuning, { ...tuningDefaults, corpseSeconds: 0 });
+    const { world, eid } = character(1);
+    Lifecycle.ageSeconds[eid] = lifespanSeconds(1) - 0.05;
+
+    updateLifecycle(world, 0.1);
+
+    expect(world.entityIds.has('elder')).toBe(false);
+    expect(historyFor(world, 'elder').map((event) => event.type)).toEqual([
+      'character.died',
+      'character.decayed',
+    ]);
   });
 });

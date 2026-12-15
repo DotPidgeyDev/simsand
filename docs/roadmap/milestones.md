@@ -972,7 +972,7 @@ Start from `docs/roadmap/notes/12-from-11.md`. Grow that list during the review;
 - Two-tier quest expansion — small local quests and higher leave-the-village quests (**Milestone 16**). Measuring and retuning today's journey impact stays in Feedback.
 - Fleshing out relationship meaning, speech consequences, and new social verbs (**Milestone 17**).
 - Economy logistics and enrichment — route to stack, loot, profession change, advanced trade (**Milestone 18**). Needs pacing stays in Feedback.
-- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Prefer changes that stay on format 28 / schema 6.
+- Save-format or schema bumps unless a Feedback tweak cannot ship without one. Format is **29** after corpse decay; prefer staying on schema 6.
 
 ### Definition of done
 

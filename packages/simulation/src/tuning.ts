@@ -4,6 +4,8 @@
 // them with the matching SIMSAND_ environment variable when starting the server.
 export const tuningDefaults = {
   lifespanPerConstitutionSeconds: 6 * 60 * 60,
+  // How long a body stays on the map after death before it is removed.
+  corpseSeconds: 10 * 60,
   fatigueGainPerSecond: 0.015,
   fatigueRecoveryPerSecond: 0.025,
   hungerGainPerSecond: 0.004,
@@ -16,6 +18,7 @@ export const tuning = { ...tuningDefaults };
 
 const RATE_ENV = {
   lifespanPerConstitutionSeconds: 'SIMSAND_LIFESPAN_PER_CONSTITUTION_SECONDS',
+  corpseSeconds: 'SIMSAND_CORPSE_SECONDS',
   fatigueGainPerSecond: 'SIMSAND_FATIGUE_GAIN_PER_SECOND',
   fatigueRecoveryPerSecond: 'SIMSAND_FATIGUE_RECOVERY_PER_SECOND',
   hungerGainPerSecond: 'SIMSAND_HUNGER_GAIN_PER_SECOND',
