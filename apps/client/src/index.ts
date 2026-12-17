@@ -88,6 +88,7 @@ connectToSimulation((message) => {
       renderer.setMap(message.data.map);
       renderer.replaceNodes(message.data.nodes);
       renderer.replaceReturning(message.data.returning);
+      renderer.replaceShelters(message.data.shelters);
       renderer.replaceEntities(message.data.entities);
       panel?.replaceCharacters(message.data.entities);
       break;

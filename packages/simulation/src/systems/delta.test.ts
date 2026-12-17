@@ -55,6 +55,7 @@ describe('createWorldDelta', () => {
     ],
     nodes: [{ x: 0, y: 0, item: 'material', quantity: 3 }],
     returning: [],
+    shelters: [],
   };
 
   it('only includes entities whose state changed', () => {
@@ -68,6 +69,7 @@ describe('createWorldDelta', () => {
       ],
       nodes: previous.nodes,
       returning: previous.returning,
+      shelters: previous.shelters,
     };
 
     const delta = createWorldDelta(previous, current);
@@ -106,6 +108,7 @@ describe('createWorldDelta', () => {
       ],
       nodes: previous.nodes,
       returning: previous.returning,
+      shelters: previous.shelters,
     };
 
     const delta = createWorldDelta(previous, current);
@@ -122,6 +125,7 @@ describe('createWorldDelta', () => {
       entities: [previous.entities[1]!],
       nodes: previous.nodes,
       returning: previous.returning,
+      shelters: previous.shelters,
     };
 
     const delta = createWorldDelta(previous, current);

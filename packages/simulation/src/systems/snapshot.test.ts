@@ -71,6 +71,7 @@ describe('createWorldSnapshot', () => {
       { x: 1, y: 4, item: 'material', quantity: 1 },
     ]);
     expect(snapshot.returning).toEqual([]);
+    expect(snapshot.shelters).toEqual([]);
 
     Action.kind[eid] = ACTION_IDS.indexOf('gather');
     Action.elapsed[eid] = MIN_ACTION_SECONDS;

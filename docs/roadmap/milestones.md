@@ -1,7 +1,7 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 15  
-**Version:** 1.27  
+**Status:** Active — Milestone 16  
+**Version:** 1.28  
 **Last updated:** 2026-12-17
 
 ## Guiding approach
@@ -1064,11 +1064,11 @@ Death leaves a body that matters for a while: it occupies space, holds or drops 
 
 ## Milestone 15 — Shelter
 
-**Status: Active**
+**Status: Done**
 
 Add a shared place to sleep so rest concentrates characters and creates regular proximity for social behaviour. Start simple: a demarked shelter area with free spots. Later deepen outdoor penalties, sleep quality, and sleeping-arrangement preferences.
 
-Start from `docs/roadmap/notes/15-shelter.md`. Carry-forward from rites is in `docs/roadmap/notes/15-from-14.md`.
+Start from `docs/roadmap/notes/15-shelter.md`. Carry-forward from rites is in `docs/roadmap/notes/15-from-14.md`. Hand-off to quests is in `docs/roadmap/notes/16-from-15.md`.
 
 ### Goal
 
@@ -1084,9 +1084,9 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 ### Later addendums (same milestone or immediate follow-on)
 
-- **Downsides to sleeping outside** (worse recovery, discomfort, or interrupted rest).
-- **Sleep quality** affecting stats or next-day rates (derived from shelter vs outside, crowding, etc.).
-- **Preferences for sleeping arrangements** (near allies, away from strangers, personality-driven).
+- **Downsides to sleeping outside** — deferred (`15-shelter.md`).
+- **Sleep quality** — deferred.
+- **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
 
 ### Out of scope for the first pass
 
@@ -1096,20 +1096,20 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 ### Definition of done
 
-- [ ] First-pass shelter travel and free-spot sleep work and are saved.
-- [ ] Later addendums are implemented, explicitly deferred with notes, or dropped.
-- [ ] Regression covers shelter claiming and rest-at-shelter behaviour.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [x] First-pass shelter travel and free-spot sleep work and are saved.
+- [x] Later addendums are implemented, explicitly deferred with notes, or dropped.
+- [x] Regression covers shelter claiming and rest-at-shelter behaviour.
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---
 
 ## Milestone 16 — Quest tiers
 
-**Status: Planned**
+**Status: Active**
 
 Expand quests beyond the single distant-camp journey into two tiers. Tier 1 creates purposeful new local interactions (and can be started by admin for a chosen character). Tier 2 is a later addition: leaving the village for a randomized stretch with resource rewards or serious failure costs.
 
-Start from `docs/roadmap/notes/16-quests.md`. Prefer landing Feedback's journey-impact measurements first so new kinds inherit sane rate and spotlight rules.
+Start from `docs/roadmap/notes/16-quests.md`. Carry-forward from shelter is in `docs/roadmap/notes/16-from-15.md`. Prefer landing Feedback's journey-impact measurements first so new kinds inherit sane rate and spotlight rules.
 
 ### Tier 1 — Small quests (first)
 

@@ -64,6 +64,10 @@ export async function createRenderer(container: HTMLElement) {
   const returningSites = new Graphics();
   world.addChild(returningSites);
 
+  // Demarked sleep spots beside camps. Under piles and characters.
+  const shelterSites = new Graphics();
+  world.addChild(shelterSites);
+
   // Journey paths sit under characters and above piles.
   const journeys = new Graphics();
   world.addChild(journeys);
@@ -632,6 +636,17 @@ export async function createRenderer(container: HTMLElement) {
     }
   }
 
+  // Soft pads for sleep spots. Distinct from camp gold and pile brown.
+  function replaceShelters(sites: readonly { x: number; y: number }[]): void {
+    shelterSites.clear();
+
+    for (const site of sites) {
+      shelterSites
+        .circle((site.x + 0.5) * TILE_SIZE, (site.y + 0.5) * TILE_SIZE, 5)
+        .stroke({ color: 0x7a8f9c, alpha: 0.8, width: 1.5 });
+    }
+  }
+
   return {
     setMap,
     updateEntities,
@@ -639,6 +654,7 @@ export async function createRenderer(container: HTMLElement) {
     replaceEntities,
     replaceNodes,
     replaceReturning,
+    replaceShelters,
     pulse,
     bubble,
     gesture,

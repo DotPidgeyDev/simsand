@@ -12,6 +12,7 @@ import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { recordDeath, recordDecay } from '../log/events.js';
+import { releaseShelter } from '../shelter/shelter.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
@@ -41,6 +42,7 @@ export function updateLifecycle(world: SimulationWorld, deltaSeconds: number): v
         Condition.eating[eid] = 0;
         Condition.drinking[eid] = 0;
         Condition.working[eid] = 0;
+        releaseShelter(world, Identity.id[eid]);
         recordDeath(world, eid, Identity.id[eid], 'old_age', Lifecycle.ageSeconds[eid]);
       }
     }

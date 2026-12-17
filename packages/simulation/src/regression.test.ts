@@ -32,6 +32,7 @@ import { CACHE_QUANTITY, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_MIN_STEPS, Q
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
 import { populationDefaults, updatePopulation } from './population/population.js';
+import { placeGeneratedShelters } from './shelter/shelter.js';
 import { createWorldSnapshot } from './systems/snapshot.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
@@ -1605,6 +1606,7 @@ describe('milestone 14 corpse rites', () => {
     const older = structuredClone(current) as unknown as Record<string, unknown>;
     older.version = 31;
     delete older.gatherings;
+    delete older.shelterOccupancy;
     for (const entity of older.entities as Record<string, unknown>[]) {
       const cooldowns = entity.cooldowns as Record<string, unknown>;
       delete cooldowns.burn;
@@ -1614,5 +1616,52 @@ describe('milestone 14 corpse rites', () => {
     expect(upgraded).toEqual(current);
     expect(upgraded.entities[0]?.cooldowns.burn).toBe(0);
     expect(upgraded.gatherings).toEqual([]);
+  });
+});
+
+// Milestone 15 Shelter. Camp-adjacent sleep spots with occupancy.
+describe('milestone 15 shelter', () => {
+  it('claims a shelter for rest, upgrades a version 33 save, and restores occupancy', () => {
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(34);
+
+    const map = createWorldMap(5, 5, 'grass');
+    map.tiles[2 * 5 + 2] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 15);
+    placeGeneratedShelters(world);
+    const eid = createCharacter(world, {
+      id: 'resting-one',
+      x: 2.5,
+      y: 1.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+    expect([...world.shelterOccupancy.values()]).toEqual(['resting-one']);
+
+    const current = capturePersistedWorld(world, createSimulationClock(), 15);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 33;
+    delete older.shelterOccupancy;
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.shelterOccupancy).toEqual([]);
+
+    const withOccupancy = {
+      ...current,
+      shelterOccupancy: current.shelterOccupancy,
+    };
+    const restored = restorePersistedWorld(withOccupancy).world;
+    expect([...restored.shelterOccupancy.values()]).toEqual(['resting-one']);
+    expect(createWorldSnapshot(restored, 0, 0).shelters.length).toBe(4);
   });
 });

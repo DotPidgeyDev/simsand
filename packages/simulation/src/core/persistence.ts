@@ -23,6 +23,7 @@ import { Profession } from '../components/profession.js';
 import { createCharacter } from '../entities/create-character.js';
 import { nodeKey } from '../economy/nodes.js';
 import { rebuildHistoryIndexes } from '../history/records.js';
+import { placeGeneratedShelters, ShelterOccupancy, shelterKey } from '../shelter/shelter.js';
 import { pairKey } from '../social/relationships.js';
 
 // Version 1 predates the tile map. Version 2 predates the character profile.
@@ -54,7 +55,19 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV30 = Omit<PersistedWorld, 'version'> & {
+export type PersistedWorldV33 = Omit<PersistedWorld, 'version' | 'shelterOccupancy'> & {
+  version: 33;
+};
+
+export type PersistedWorldV32 = Omit<PersistedWorldV33, 'version'> & {
+  version: 32;
+};
+
+export type PersistedWorldV31 = Omit<PersistedWorldV32, 'version'> & {
+  version: 31;
+};
+
+export type PersistedWorldV30 = Omit<PersistedWorldV31, 'version'> & {
   version: 30;
 };
 
@@ -236,6 +249,9 @@ export type UpgradeableWorld =
   | PersistedWorldV28
   | PersistedWorldV29
   | PersistedWorldV30
+  | PersistedWorldV31
+  | PersistedWorldV32
+  | PersistedWorldV33
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -303,6 +319,13 @@ export function capturePersistedWorld(
     quests: [...world.quests.values()].map((quest) => ({ ...quest })),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
     gatherings: [...world.gatherings.values()].map((gathering) => ({ ...gathering })),
+    shelterOccupancy: [...world.shelterOccupancy.entries()]
+      .map(([key, characterId]) => ({
+        x: key % world.map.width,
+        y: Math.floor(key / world.map.width),
+        characterId,
+      }))
+      .sort((left, right) => left.y - right.y || left.x - right.x || left.characterId.localeCompare(right.characterId)),
     population: { lastArrivalAt: world.population.lastArrivalAt },
     joinQueue: world.joinQueue.map((entry) => ({ ...entry })),
     viewerLifeCounts: [...world.viewerLifeCounts.entries()].map(([viewerId, lifeIndex]) => ({
@@ -706,15 +729,23 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 32) {
-    return {
+    return upgradePersistedWorld({
       ...persisted,
-      version: PERSISTED_WORLD_VERSION,
+      version: 33 as const,
       gatherings: (persisted as { gatherings?: PersistedWorld['gatherings'] }).gatherings ?? [],
       entities: persisted.entities.map((entity) => {
         const cooldowns = { ...entity.cooldowns, burn: entity.cooldowns.burn ?? 0 } as PersistedEntity['cooldowns'];
         delete (cooldowns as { bury?: number }).bury;
         return { ...entity, cooldowns };
       }),
+    });
+  }
+
+  if (persisted.version === 33) {
+    return {
+      ...persisted,
+      version: PERSISTED_WORLD_VERSION,
+      shelterOccupancy: (persisted as { shelterOccupancy?: PersistedWorld['shelterOccupancy'] }).shelterOccupancy ?? [],
     };
   }
 
@@ -796,6 +827,13 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
   world.gatherings = new Map(persisted.gatherings.map((gathering) => [gathering.gatheringId, { ...gathering }]));
+  placeGeneratedShelters(world);
+  world.shelterOccupancy = new ShelterOccupancy(
+    persisted.shelterOccupancy
+      .filter((entry) => world.entityIds.has(entry.characterId)
+        && world.shelters.has(shelterKey(world.map.width, entry.x, entry.y)))
+      .map((entry) => [shelterKey(world.map.width, entry.x, entry.y), entry.characterId]),
+  );
   world.population = { lastArrivalAt: persisted.population.lastArrivalAt };
   world.joinQueue = persisted.joinQueue.map((entry) => ({ ...entry }));
   world.viewerLifeCounts = new Map(

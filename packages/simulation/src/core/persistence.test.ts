@@ -14,6 +14,7 @@ import {
   restorePersistedWorld,
   upgradePersistedWorld,
 } from './persistence.js';
+import { placeGeneratedShelters } from '../shelter/shelter.js';
 import { createSimulationRunner, tickSimulation } from './runner.js';
 import { createSimulationWorld } from './world.js';
 
@@ -445,6 +446,7 @@ describe('world persistence', () => {
     const older = structuredClone(current) as unknown as Record<string, unknown>;
     older.version = 31;
     delete older.gatherings;
+    delete older.shelterOccupancy;
     for (const entity of older.entities as Record<string, unknown>[]) {
       const cooldowns = entity.cooldowns as Record<string, unknown>;
       delete cooldowns.burn;
@@ -454,6 +456,44 @@ describe('world persistence', () => {
     expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
     expect(upgraded.entities[0]?.cooldowns.burn).toBe(0);
     expect(upgraded.gatherings).toEqual([]);
+    expect(upgraded.shelterOccupancy).toEqual([]);
+  });
+
+  it('adds empty shelter occupancy on a version 33 save', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 33;
+    delete older.shelterOccupancy;
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.shelterOccupancy).toEqual([]);
+    expect(upgraded).toEqual(current);
+  });
+
+  it('restores shelter occupancy with regenerating sites', () => {
+    const map = generateWorldMap(9);
+    const world = createSimulationWorld(map, 9);
+    placeGeneratedShelters(world);
+    createPopulation(world, 1, 9);
+    const id = [...world.entityIds.keys()][0]!;
+    const key = [...world.shelters][0]!;
+    world.shelterOccupancy.set(key, id);
+
+    const persisted = capturePersistedWorld(world, createSimulationClock(), 9);
+    expect(persisted.shelterOccupancy).toEqual([
+      {
+        x: key % map.width,
+        y: Math.floor(key / map.width),
+        characterId: id,
+      },
+    ]);
+
+    const restored = restorePersistedWorld(persisted).world;
+    expect([...restored.shelters].sort((a, b) => a - b)).toEqual([...world.shelters].sort((a, b) => a - b));
+    expect([...restored.shelterOccupancy.entries()]).toEqual([[key, id]]);
   });
 
   it('renames the elder silhouette to keeper on a version 30 save', () => {

@@ -21,6 +21,13 @@ import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupanc
 import { companionRoute } from '../social/companion.js';
 import { corpseRoute } from '../social/corpses.js';
 import { gatheringRoute, hasOpenGathering, openPyre } from '../gatherings/gatherings.js';
+import {
+  claimShelter,
+  nearestFreeShelterTile,
+  ownsShelter,
+  releaseShelter,
+  usableShelterAt,
+} from '../shelter/shelter.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { knownNeighborId } from '../social/relationships.js';
 import { questRoute } from '../quests/quests.js';
@@ -131,11 +138,17 @@ interface NeedState {
   alive: boolean;
   onWater: boolean;
   onCamp: boolean;
+  // Standing on a free shelter spot, or one this sleeper already claimed.
+  onShelter: boolean;
+  // This character currently claims a shelter tile.
+  ownsShelter: boolean;
   // False when the shared route has no tile of that kind to walk to.
   canReachWater: boolean;
   canReachLand: boolean;
   canReachCamp: boolean;
   canReachNode: boolean;
+  // An unoccupied shelter spot with a route to it.
+  canReachShelter: boolean;
   // Someone they have met, alive and elsewhere, with a route to them.
   canReachCompanion: boolean;
   // Someone they have met who wants food, beside them or elsewhere with a route.
@@ -205,12 +218,21 @@ function comfortable(state: NeedState): boolean {
 function stands(state: NeedState): boolean {
   if (state.onWater) return !state.canReachLand && state.thirst <= THIRST_RESUME_AT;
   if (state.thirst > THIRST_RESUME_AT && state.canReachWater) return false;
+  if (seeksShelter(state)) return false;
   if (journeying(state)) return false;
   if (seeksRecipient(state)) return false;
   if (seeksGathering(state)) return false;
   if (seeksCorpse(state)) return false;
   if (labourTarget(state) !== undefined) return false;
   if (seeksCompanion(state)) return false;
+
+  return true;
+}
+
+// Fatigue wants rest and a free shelter spot is elsewhere. Outdoor fallback
+// applies only when no free spot can be reached.
+function seeksShelter(state: NeedState): boolean {
+  if (state.fatigue <= FATIGUE_RESUME_AT || state.onShelter || !state.canReachShelter) return false;
 
   return true;
 }
@@ -428,8 +450,12 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     id: 'rest',
     score: (state) => state.fatigue,
     requiresLife: true,
-    ready: (state) => !state.onWater && state.fatigue > FATIGUE_RESUME_AT,
-    holds: (state) => !state.onWater,
+    // Prefer a free shelter spot. If none are reachable, rest on any land
+    // (no outdoor penalty yet).
+    ready: (state) => !state.onWater && state.fatigue > FATIGUE_RESUME_AT
+      && (state.onShelter || !state.canReachShelter),
+    // A claimed spot must stay underfoot; outdoor fallback only needs land.
+    holds: (state) => !state.onWater && (state.ownsShelter ? state.onShelter : true),
     sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT,
     urgent: (state) => !state.onWater && state.fatigue >= FATIGUE_REST_AT,
     resting: true,
@@ -673,10 +699,13 @@ function needState(input: {
   alive?: boolean;
   onWater?: boolean;
   onCamp?: boolean;
+  onShelter?: boolean;
+  ownsShelter?: boolean;
   canReachWater?: boolean;
   canReachLand?: boolean;
   canReachCamp?: boolean;
   canReachNode?: boolean;
+  canReachShelter?: boolean;
   canReachCompanion?: boolean;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
@@ -717,10 +746,16 @@ function needState(input: {
     alive: input.alive ?? true,
     onWater: input.onWater ?? false,
     onCamp: input.onCamp ?? false,
+    onShelter: input.onShelter ?? false,
+    ownsShelter: input.ownsShelter ?? false,
     canReachWater: input.canReachWater ?? true,
     canReachLand: input.canReachLand ?? true,
     canReachCamp: input.canReachCamp ?? false,
     canReachNode: input.canReachNode ?? false,
+    // Default false so rest stays available on land when no shelter route is
+    // supplied (tests and outdoor fallback). The live loop sets this from the
+    // free-spot field.
+    canReachShelter: input.canReachShelter ?? false,
     canReachCompanion: input.canReachCompanion ?? false,
     hasRecipientNeighbor: input.hasRecipientNeighbor ?? false,
     canReachRecipient: input.canReachRecipient ?? false,
@@ -852,10 +887,13 @@ export function actionAvailability(input: {
   ambition?: number;
   onWater?: boolean;
   onCamp?: boolean;
+  onShelter?: boolean;
+  ownsShelter?: boolean;
   canReachWater?: boolean;
   canReachLand?: boolean;
   canReachCamp?: boolean;
   canReachNode?: boolean;
+  canReachShelter?: boolean;
   canReachCompanion?: boolean;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
@@ -968,7 +1006,11 @@ function preferredAction(
 
 function canApproach(action: ActionId, state: NeedState): boolean {
   if (action === 'drink') return !state.onWater && state.canReachWater;
-  if (action === 'eat' || action === 'rest') return state.onWater && state.canReachLand;
+  if (action === 'eat') return state.onWater && state.canReachLand;
+  if (action === 'rest') {
+    if (state.onWater) return state.canReachLand || state.canReachShelter;
+    return !state.onShelter && state.canReachShelter;
+  }
 
   return false;
 }
@@ -1096,13 +1138,17 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const distressed = mostDistressedNeighbor(nearby);
     const corpseId = hasCorpses ? adjacentCorpseId(world, eid, corpses) : undefined;
     const targetId = Action.target[eid];
+    const characterId = Identity.id[eid];
     const onWater = standingOnWater(world, Position.x[eid], Position.y[eid]);
     const onCamp = standingOnCamp(world, Position.x[eid], Position.y[eid]);
+    const onShelter = usableShelterAt(world, Position.x[eid], Position.y[eid], characterId);
+    const shelterOwned = ownsShelter(world, characterId);
     const waterRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'water');
     const landRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'land');
     const campRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'camp');
     const nodeRoute = nearestNodeTile(world, Position.x[eid], Position.y[eid]);
-    const bias = cachedBias(world, Identity.id[eid]);
+    const shelterRoute = nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]);
+    const bias = cachedBias(world, characterId);
     const state = needState({
       hunger: Needs.hunger[eid],
       thirst: Needs.thirst[eid],
@@ -1118,10 +1164,13 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       alive: true,
       onWater,
       onCamp,
+      onShelter,
+      ownsShelter: shelterOwned,
       canReachWater: waterRoute !== undefined,
       canReachLand: landRoute !== undefined && landRoute.distance > 0,
       canReachCamp: campRoute !== undefined && campRoute.distance > 0,
       canReachNode: nodeRoute !== undefined && nodeRoute.distance > 0,
+      canReachShelter: shelterRoute !== undefined,
       hasRecipientNeighbor: recipientId !== undefined,
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
@@ -1143,15 +1192,16 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     // or the busy builds no routes. The journey comes first because it
     // decides whether the other walks are wanted.
     const walks: Walks = {
-      quest: world.quests.has(Identity.id[eid]) ? questRoute(world, eid, Identity.id[eid]) : undefined,
+      quest: world.quests.has(characterId) ? questRoute(world, eid, characterId) : undefined,
       recipient: undefined,
       gathering: undefined,
       corpse: undefined,
       companion: undefined,
+      shelter: seeksShelter(state) ? shelterRoute : undefined,
     };
     state.canReachQuest = walks.quest !== undefined;
     walks.recipient = seeksRecipient({ ...state, canReachRecipient: true })
-      ? recipientRoute(world, eid, Identity.id[eid])?.route
+      ? recipientRoute(world, eid, characterId)?.route
       : undefined;
     state.canReachRecipient = walks.recipient !== undefined;
     walks.gathering = hasOpenGathering(world) && seeksGathering({ ...state, canReachGathering: true })
@@ -1163,7 +1213,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       : undefined;
     state.canReachCorpse = walks.corpse !== undefined;
     walks.companion = seeksCompanion({ ...state, canReachCompanion: true })
-      ? companionRoute(world, eid, Identity.id[eid])?.route
+      ? companionRoute(world, eid, characterId)?.route
       : undefined;
     state.canReachCompanion = walks.companion !== undefined;
     const utilities = biasedUtilities(actionUtilities(state), bias);
@@ -1214,8 +1264,12 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     Action.target[eid] = socialTarget(next, neighborId, distressed?.id, knownId, recipientId, corpseId);
     applyAction(eid, next);
 
+    if (next === 'rest' && onShelter) {
+      claimShelter(world, characterId, Position.x[eid], Position.y[eid]);
+    }
+
     if (next === 'burn' && corpseId) {
-      openPyre(world, Identity.id[eid], corpseId);
+      openPyre(world, characterId, corpseId);
     }
 
     directMove(world, eid, next, state, walks);
@@ -1245,6 +1299,9 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
     fatigue: Needs.fatigue[eid],
     onWater: standingOnWater(world, Position.x[eid], Position.y[eid]),
     onCamp: standingOnCamp(world, Position.x[eid], Position.y[eid]),
+    onShelter: usableShelterAt(world, Position.x[eid], Position.y[eid], id),
+    ownsShelter: ownsShelter(world, id),
+    canReachShelter: nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]) !== undefined,
     canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
     heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
     heldFood: heldQuantity(world, id, MEAL_ITEM),
@@ -1264,6 +1321,7 @@ interface Walks {
   gathering: TerrainRoute | undefined;
   corpse: TerrainRoute | undefined;
   companion: TerrainRoute | undefined;
+  shelter: TerrainRoute | undefined;
 }
 
 function socialTarget(
@@ -1289,6 +1347,10 @@ function noteEnding(
   action: ActionId,
   result: ActionResult,
 ): void {
+  if (action === 'rest') {
+    releaseShelter(world, Identity.id[eid]);
+  }
+
   writeActionOutcome(eid, action, result);
   recordActionEnding(
     world,
@@ -1309,15 +1371,18 @@ function directMove(
 ): void {
   if (action !== 'move') return;
 
-  // Thirst aims at water. A quiet need aims at someone who wants the food
-  // in hand, then the journey's camp, then an open pyre, then a body to
-  // start one, then someone they know, then the place their profession puts
-  // first. Those routes may cross water. Otherwise leaving the water aims
-  // at land. Any other walk keeps its direction.
+  // Thirst aims at water. Fatigue aims at a free shelter spot. A quiet need
+  // aims at someone who wants the food in hand, then the journey's camp,
+  // then an open pyre, then a body to start one, then someone they know,
+  // then the place their profession puts first. Those routes may cross
+  // water. Otherwise leaving the water aims at land. Any other walk keeps
+  // its direction.
   if (state.thirst > THIRST_RESUME_AT && !state.onWater) {
     if (!state.canReachWater) return;
 
     steerToward(world, eid, 'water');
+  } else if (seeksShelter(state)) {
+    steerAlong(world, eid, walks.shelter);
   } else if (seeksRecipient(state)) {
     steerAlong(world, eid, walks.recipient);
   } else if (journeying(state)) {

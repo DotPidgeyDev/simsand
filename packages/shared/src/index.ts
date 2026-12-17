@@ -68,6 +68,8 @@ export interface WorldSnapshot {
   nodes: ResourceNode[];
   // Depleted pile sites waiting to return. A bounty works on these too.
   returning: Array<{ x: number; y: number }>;
+  // Demarked sleep spots (camp-adjacent). Static for a generated map.
+  shelters: Array<{ x: number; y: number }>;
 }
 
 export interface WorldDelta {
@@ -80,7 +82,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 33;
+export const PERSISTED_WORLD_VERSION = 34;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -602,6 +604,8 @@ export interface PersistedWorld {
   questCooldowns: Array<{ characterId: string; until: number }>;
   // Open gatherings (pyres). Empty when none are under way.
   gatherings: GatheringRecord[];
+  // Who sleeps on which shelter tile. Sites themselves regenerate from the map.
+  shelterOccupancy: Array<{ x: number; y: number; characterId: string }>;
   population: PersistedPopulation;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];

@@ -13,6 +13,7 @@ import { toWorldMapData } from '../core/map.js';
 import type { WorldMap } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
 import { inventoryFor } from '../economy/inventory.js';
+import { snapshotShelters } from '../shelter/shelter.js';
 
 import { Action } from '../components/action.js';
 import { Attributes } from '../components/attributes.js';
@@ -121,5 +122,6 @@ export function createWorldSnapshot(
     entities: entitySnapshots,
     nodes: snapshotNodes(world),
     returning: snapshotReturning(world),
+    shelters: snapshotShelters(world),
   };
 }

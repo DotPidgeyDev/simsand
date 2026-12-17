@@ -4,6 +4,7 @@ import type { GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, Qu
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
+import { ShelterOccupancy } from '../shelter/shelter.js';
 
 // Piles by tile key. The generation changes whenever a tile gains or loses
 // its pile, so a route toward the piles is rebuilt only then.
@@ -72,6 +73,10 @@ export interface SimulationWorld {
   questCooldowns: Map<string, number>;
   // Open gatherings by id. One pyre per corpse.
   gatherings: Map<string, GatheringRecord>;
+  // Sleep sites (tile keys). Camp-adjacent grass; not terrain.
+  shelters: Set<number>;
+  // Who occupies which shelter tile. Distinct from gatherings.
+  shelterOccupancy: ShelterOccupancy;
   population: PopulationState;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];
@@ -123,6 +128,8 @@ export function createSimulationWorld(
     quests: new Map(),
     questCooldowns: new Map(),
     gatherings: new Map(),
+    shelters: new Set(),
+    shelterOccupancy: new ShelterOccupancy(),
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: new Map(),

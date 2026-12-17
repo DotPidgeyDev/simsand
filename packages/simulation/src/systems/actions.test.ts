@@ -14,6 +14,7 @@ import { createWorldMap, getTile } from '../core/map.js';
 import { createSimulationWorld } from '../core/world.js';
 import type { SimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
+import { claimShelter, placeGeneratedShelters, shelterKey } from '../shelter/shelter.js';
 import {
   ACTION_BIAS,
   ACTION_COOLDOWN_SECONDS,
@@ -697,5 +698,104 @@ describe('updateActions', () => {
     expect(ACTION_IDS[Action.kind[eid]]).toBe('move');
     expect(Action.cooldown.rest[eid]).toBe(0);
     expect(readActionOutcome(eid)).toEqual({ action: 'rest', result: 'failed' });
+  });
+
+  it('walks to a free shelter spot when fatigued', () => {
+    const map = createWorldMap(8, 8, 'grass');
+    map.tiles[2 * 8 + 5] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map);
+    placeGeneratedShelters(world);
+    const eid = createCharacter(world, {
+      id: 'sleeper',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('move');
+    expect(Velocity.x[eid]).toBeGreaterThan(0.9);
+    expect(Math.abs(Velocity.y[eid])).toBeLessThan(0.1);
+  });
+
+  it('rests on a shelter spot and claims it until waking', () => {
+    const map = createWorldMap(5, 5, 'grass');
+    map.tiles[2 * 5 + 2] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map);
+    placeGeneratedShelters(world);
+    const eid = createCharacter(world, {
+      id: 'napper',
+      x: 2.5,
+      y: 1.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+    expect(Condition.resting[eid]).toBe(1);
+    expect([...world.shelterOccupancy.values()]).toEqual(['napper']);
+
+    Needs.fatigue[eid] = 0;
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).not.toBe('rest');
+    expect(world.shelterOccupancy.size).toBe(0);
+    expect(readActionOutcome(eid)).toEqual({ action: 'rest', result: 'completed' });
+  });
+
+  it('rests outdoors when every shelter spot is taken', () => {
+    const map = createWorldMap(5, 5, 'grass');
+    map.tiles[2 * 5 + 2] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map);
+    placeGeneratedShelters(world);
+
+    for (const key of world.shelters) {
+      const x = key % map.width;
+      const y = Math.floor(key / map.width);
+      claimShelter(world, `holder-${key}`, x, y);
+    }
+
+    const eid = createCharacter(world, {
+      id: 'outdoors',
+      x: 0.5,
+      y: 0.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+    expect(world.shelterOccupancy.has(shelterKey(map.width, 0, 0))).toBe(false);
+    expect([...world.shelterOccupancy.values()].includes('outdoors')).toBe(false);
   });
 });

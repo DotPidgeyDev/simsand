@@ -1,8 +1,8 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-17, Milestone 14 closed — now active  
-**Use when:** adding shared sleep areas and later sleep-quality rules
+**Updated:** 2026-12-17, first pass landed  
+**Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences
 
 Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
 
@@ -13,47 +13,38 @@ regular proximity and social opportunity. Start with a demarked area and
 free spots; deepen outdoor penalties, sleep quality, and arrangement
 preferences later.
 
-## Today
+## Shipped — first pass
 
-- `rest` is a utility action scored from fatigue. It starts on **land**
-  (not in water), continues until fatigue recovers to 0, and does not
-  seek a special tile.
-- Camps are labour/craft sites and journey goals, not bedrooms.
-- Shared route fields already seek water, land, camps, and piles;
-  person targets use `routeToTile`. Shelter can reuse that pattern
-  (site list + free tile claim).
+- Camp-adjacent **grass** tiles are demarked as shelter sites
+  (`generateShelterSites` / `placeGeneratedShelters`). Camps stay labour;
+  sleep never claims a camp tile.
+- When fatigue passes the resume line, characters **walk to a free shelter
+  spot** (`nearestFreeShelterTile`), then `rest` and **claim** the tile.
+- Occupancy releases on wake, death, or character removal.
+- **Full-shelter fallback:** if every free spot is unreachable or taken,
+  rest on any land with **no outdoor penalty** yet.
+- Stream snapshot includes `shelters`; client draws hollow pads
+  (`replaceShelters`). Resting circle already marks sleepers.
+- Save format **34**: `shelterOccupancy` persisted; sites regenerate from
+  the map on restore. Gatherings stay separate.
 
-## First pass — demarked area
+## Later addendums (deferred)
 
-1. Mark shelter tiles or a shelter site list on the generated map
-   (simplest: a block of tiles next to camp, or a new terrain/site flag).
-2. When rest should start (or when fatigue is high enough that rest will
-   win), the character **walks to a free shelter spot**, then rests.
-3. Occupied spots are not free until the sleeper wakes or leaves.
-4. Fallback when full: TBD (queue at edge, rest outside with no penalty
-   yet, or expand capacity with population).
-5. Snapshot/client: show the area and preferably who is sleeping where.
+| Addendum | Status | Notes |
+| --- | --- | --- |
+| Sleeping outside | Deferred | First pass allows outdoor rest with no recovery hit. Add worse recovery / discomfort / interruption once density is measured. |
+| Sleep quality | Deferred | Needs a measured post-wake effect (rates or short-term stats). Shelter vs outside and crowding are likely inputs. |
+| Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Wait for Social depth (17) relationship state if valence should drive it. |
 
-## Later addendums
+## Design notes after landing
 
-| Addendum | Idea |
-| --- | --- |
-| Sleeping outside | Worse recovery, discomfort, or easy interruption |
-| Sleep quality | Affects derived rates or short-term stats after waking |
-| Arrangement preferences | Prefer spots near friends / away from strangers; personality |
-
-## Design tensions to resolve when implementing
-
-- **Rest vs labour camps.** Keep camp = work and shelter = sleep unless
-  one tile type intentionally serves both.
-- **Interaction goal.** Shelter only helps social density if characters
-  arrive overlapping in time; may need a shared fatigue rhythm or a
-  mild “evening” bias later — not required for the first demarked area.
-- **Needs balancing (Feedback).** Shelter travel time increases the cost
-  of rest; re-check quiet-time and labour/social rates after it lands.
-- **Persistence.** Shelter occupancy almost certainly needs a save bump.
+- **Rest vs labour camps.** Kept separate: shelter = grass beside camp.
+- **Interaction goal.** Overlap still depends on fatigue rhythm; no evening
+  bias yet. Re-check after Feedback quiet-time if travel cost starves rest.
+- **Needs balancing (Feedback).** Shelter travel increases rest cost; worth
+  a quiet-time / labour / social re-check once this runs on the live seed.
+- **Persistence.** Occupancy is authoritative; site list is regenerable.
 
 ## Not Feedback
 
-This is a new place and behaviour, not a small loop tweak. Keep it out
-of Milestone 12.
+This was a new place and behaviour, not a small loop tweak.

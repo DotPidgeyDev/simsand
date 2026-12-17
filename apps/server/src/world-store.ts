@@ -1029,6 +1029,41 @@ function assertDirectorConfigPayload(
   }
 }
 
+function assertShelterOccupancy(world: Record<string, unknown>): void {
+  if (!Array.isArray(world.shelterOccupancy)) {
+    throw new Error('World shelter occupancy is missing');
+  }
+
+  const map = world.map as WorldMapData;
+  const ids = new Set((world.entities as { id: string }[]).map((entity) => entity.id));
+  const tiles = new Set<string>();
+  const sleepers = new Set<string>();
+
+  for (const entry of world.shelterOccupancy as Record<string, unknown>[]) {
+    const characterId = entry?.characterId;
+    const tile = `${entry?.x},${entry?.y}`;
+
+    if (
+      typeof characterId !== 'string'
+      || characterId.length === 0
+      || !ids.has(characterId)
+      || sleepers.has(characterId)
+      || tiles.has(tile)
+      || !Number.isInteger(entry.x)
+      || !Number.isInteger(entry.y)
+      || (entry.x as number) < 0
+      || (entry.y as number) < 0
+      || (entry.x as number) >= map.width
+      || (entry.y as number) >= map.height
+    ) {
+      throw new Error('World shelter occupancy has an invalid entry');
+    }
+
+    tiles.add(tile);
+    sleepers.add(characterId);
+  }
+}
+
 function assertGatherings(world: Record<string, unknown>): void {
   if (!Array.isArray(world.gatherings)) {
     throw new Error('World gatherings are missing');
@@ -1513,6 +1548,10 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
   if (Number(world.version) >= 33) {
     assertGatherings(world);
+  }
+
+  if (Number(world.version) >= 34) {
+    assertShelterOccupancy(world);
   }
 
   if (Number(world.version) >= 28) {

@@ -216,11 +216,13 @@ model incrementally as simulation systems become real.
     version 3 gains `command_receipts`, version 5 gains
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **33** (current `PERSISTED_WORLD_VERSION`): same as 32, with open
-    `gatherings` (pyres) and burn-only rite cooldown (`bury` removed).
-    Version **32**: burn cooldown on the path from 31. Version **31**:
-    same as 30, with sprite `elder` renamed to `keeper` (look catalog
-    only; not an age band).
+    **34** (current `PERSISTED_WORLD_VERSION`): same as 33, with
+    `shelterOccupancy` (who sleeps on which camp-adjacent spot; sites
+    regenerate from the map). Version **33**: open `gatherings` (pyres)
+    and burn-only rite cooldown (`bury` removed). Version **32**: burn
+    cooldown on the path from 31. Version **31**: same as 30, with
+    sprite `elder` renamed to `keeper` (look catalog only; not an age
+    band).
     Version **30**: seed, tick, elapsed time,
     fixed timestep, the tile map, sparse inventories, resource piles,
     piles waiting to return, world `relationships`, the in-snapshot

@@ -81,7 +81,8 @@ const snapshot: WorldSnapshot = {
     { id: 'character-0002', x: 3, y: 4, color: 0x00ff00, sprite: 'wanderer', name: 'Other', profession: 'gatherer', action: 'eat', viewerId: 'viewer-1', resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [{ item: 'food', quantity: 1 }], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
   ],
   nodes: [{ x: 0, y: 0, item: 'material', quantity: 2 }],
-    returning: [],
+  returning: [],
+  shelters: [],
 };
 
 function source(overrides: Partial<InspectionSource> = {}): InspectionSource {

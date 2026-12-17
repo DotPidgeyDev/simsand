@@ -1,6 +1,7 @@
 import { removeEntity } from 'bitecs';
 
 import type { SimulationWorld } from '../core/world.js';
+import { releaseShelter } from '../shelter/shelter.js';
 
 // remove a char by its stable id. returns false if no char has that id.
 export function removeCharacter(
@@ -13,6 +14,7 @@ export function removeCharacter(
     return false;
   }
 
+  releaseShelter(world, id);
   removeEntity(world.ecs, eid);
   world.entityIds.delete(id);
   world.inventories.delete(id);

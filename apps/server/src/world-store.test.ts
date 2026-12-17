@@ -57,6 +57,7 @@ function world(tick: number): PersistedWorld {
     quests: [],
     questCooldowns: [],
     gatherings: [],
+    shelterOccupancy: [],
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: [],

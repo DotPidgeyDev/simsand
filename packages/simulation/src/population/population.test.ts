@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LIFECYCLE_STATES } from '@simsand/shared';
+import { LIFECYCLE_STATES, PERSISTED_WORLD_VERSION } from '@simsand/shared';
 
 import { Lifecycle } from '../components/lifecycle.js';
 import { Position } from '../components/position.js';
@@ -157,7 +157,7 @@ describe('repopulation', () => {
 
     const clock = createSimulationClock();
     const saved = capturePersistedWorld(world, clock, 7);
-    expect(saved.version).toBe(33);
+    expect(saved.version).toBe(PERSISTED_WORLD_VERSION);
     expect(saved.joinQueue).toEqual([
       { viewerId: 'viewer-1', displayName: 'Ada', lifeIndex: 1, enqueuedAt: 0 },
       { viewerId: 'viewer-2', displayName: 'Bea', lifeIndex: 1, enqueuedAt: 0 },
