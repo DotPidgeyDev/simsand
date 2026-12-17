@@ -1,8 +1,9 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-17, post-wake linger measured  
-**Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences
+**Updated:** 2026-12-17, hub vs vitals social recommendation  
+**Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences;
+also when deciding whether need-rate tweaks will move social metrics
 
 Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
 
@@ -44,6 +45,23 @@ Shelter alone lifts social; linger adds another clear bump (especially
 seeds 12345 and 7). Quiet share dips slightly with shelter travel; urgent
 rises when rest waits on the walk.
 
+### Hub concentration vs vital drain (2026-12-17)
+
+Need-gain A/B (`needs-extend-ab.test.ts`, notes in `12-from-11.md`) showed
+that **lowering hunger/thirst/fatigue gains does not reliably raise
+social** — spare time becomes wander/labour, not greetings. Raising gains
+hurts labour and crowds need-care without a social win.
+
+Need care still matters for meetings indirectly: water, shelter and camp
+are shared destinations; social fires in the quiet beat *after* recovery
+while people remain adjacent (linger is the explicit post-rest hold).
+Social actions require `comfortable()`, so the needy actor does not greet
+mid-drink/rest.
+
+**Recommendation.** Keep drain defaults. Treat shelter (and similar hubs)
+as the social lever; extend concentration/hold, not softer vitals.
+Cross-ref Milestone 17 assessment in `17-social.md`.
+
 ## Later addendums (deferred)
 
 | Addendum | Status | Notes |
@@ -59,9 +77,11 @@ rises when rest waits on the walk.
   prefers short walks to camp and water (village sense); grass/rock
   constraints may still isolate it.
 - **Interaction goal.** Overlap still depends on fatigue rhythm; linger
-  covers the post-wake beat. No evening bias yet.
+  covers the post-wake beat. No evening bias yet. Measured: hubs beat
+  need-rate easing for social completions.
 - **Needs balancing (Feedback).** Shelter travel raises urgent share; linger
-  trades some labour completions for social. Re-check on the live seed.
+  trades some labour completions for social. Drain defaults left alone
+  after the 2026-12-17 A/B — see hub vs vitals above.
 - **Persistence.** Occupancy is authoritative; site list is regenerable.
 
 ## Not Feedback

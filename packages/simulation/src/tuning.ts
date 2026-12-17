@@ -8,8 +8,11 @@ export const tuningDefaults = {
   corpseSeconds: 10 * 60,
   fatigueGainPerSecond: 0.015,
   fatigueRecoveryPerSecond: 0.025,
-  // Feedback balance sweep (2026-12-15): 0.004 spent ~48% of living time in
-  // need-care. 0.0032 frees labour/social without collapsing quiet share.
+  // Feedback balance (2026-12-15): 0.004 spent ~48% in need-care; 0.0032
+  // frees labour without collapsing quiet. Follow-up A/B (2026-12-17):
+  // raising gains crowds care / squeezes labour; lowering frees wander
+  // and labour but does not reliably raise social — prefer shelter/linger
+  // hubs for meetup density (docs/roadmap/notes/12-from-11.md).
   hungerGainPerSecond: 0.0032,
   hungerRecoveryPerSecond: 0.02,
   thirstGainPerSecond: 0.0032,

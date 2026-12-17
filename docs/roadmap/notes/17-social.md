@@ -65,6 +65,11 @@ piling on verbs.
   — keep cream for neutral talk; do not colour from behaviour traits.
 - **Shelter (15):** increases proximity; makes richer social more visible.
   Optional before/beside; not part of this milestone’s delivery.
+- **Measured (2026-12-17):** shelter + post-wake linger raise social
+  completions clearly (`15-shelter.md`). Softening vital drain rates does
+  **not** — quieter maps wander apart; need hubs are the meetup engine
+  (`12-from-11.md` needs follow-up). Phase 1 assessment should assume
+  concentration mechanics, not need-rate retunes, as the density dial.
 - **Quest tiers (16):** small “first greet” quests reuse the graph;
   prefer phase 2 state if quests should care who likes whom.
 
