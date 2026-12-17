@@ -6,11 +6,14 @@ import type { ActionId, SimulationLogEvent } from '@simsand/shared';
 import { Action } from '../components/action.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
+import { TERRAIN_TYPES } from '@simsand/shared';
+
 import { createSimulationClock } from '../core/clock.js';
 import { generateWorldMap } from '../core/map.js';
 import { createSimulationRunner, tickSimulation } from '../core/runner.js';
 import { createSimulationWorld } from '../core/world.js';
 import { createPopulation } from '../entities/create-population.js';
+import { placeGeneratedShelters } from '../shelter/shelter.js';
 import {
   FATIGUE_RESUME_AT,
   HUNGER_RESUME_AT,
@@ -38,6 +41,10 @@ export interface BalanceRunOptions {
   // Simulated duration. Milestone 09 baselines used 10 minutes.
   minutes?: number;
   fixedDeltaSeconds?: number;
+  // When false, strip shelter terrain so rest stays outdoor (A/B). Default true.
+  shelter?: boolean;
+  // When false, wake-and-go with no post-rest linger (A/B). Default true.
+  linger?: boolean;
 }
 
 export interface BalanceReport {
@@ -76,7 +83,20 @@ export function runBalanceReport(options: BalanceRunOptions = {}): BalanceReport
   const fixedDeltaSeconds = options.fixedDeltaSeconds ?? 0.1;
   const ticks = Math.round((minutes * 60) / fixedDeltaSeconds);
 
-  const world = createSimulationWorld(generateWorldMap(seed), seed);
+  const map = generateWorldMap(seed);
+  const withShelter = options.shelter !== false;
+
+  if (!withShelter) {
+    const grass = TERRAIN_TYPES.indexOf('grass');
+    const shelter = TERRAIN_TYPES.indexOf('shelter');
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] === shelter) map.tiles[i] = grass;
+    }
+  }
+
+  const world = createSimulationWorld(map, seed);
+  if (withShelter) placeGeneratedShelters(world);
+  if (options.linger === false) world.shelterLingerSeconds = 0;
   createPopulation(world, population, seed);
   const runner = createSimulationRunner(world, createSimulationClock(fixedDeltaSeconds));
 

@@ -14,7 +14,7 @@ import { createWorldMap, getTile } from '../core/map.js';
 import { createSimulationWorld } from '../core/world.js';
 import type { SimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
-import { claimShelter, placeGeneratedShelters, shelterKey } from '../shelter/shelter.js';
+import { SHELTER_LINGER_SECONDS, claimShelter, placeGeneratedShelters, shelterKey } from '../shelter/shelter.js';
 import {
   ACTION_BIAS,
   ACTION_COOLDOWN_SECONDS,
@@ -791,6 +791,50 @@ describe('updateActions', () => {
     expect(ACTION_IDS[Action.kind[eid]]).not.toBe('rest');
     expect(world.shelterOccupancy.size).toBe(0);
     expect(readActionOutcome(eid)).toEqual({ action: 'rest', result: 'completed' });
+    expect(world.shelterLingerUntil.get('napper')).toBe(
+      world.elapsedSeconds + SHELTER_LINGER_SECONDS,
+    );
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('idle');
+  });
+
+  it('lingers idle in shelter after waking instead of walking to labour', () => {
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 3);
+    placeGeneratedShelters(world);
+    const spot = [...world.shelters][0]!;
+    const x = (spot % map.width) + 0.5;
+    const y = Math.floor(spot / map.width) + 0.5;
+    const eid = createCharacter(world, {
+      id: 'lingerer',
+      x,
+      y,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0;
+    Personality.curiosity[eid] = 0;
+    Personality.industriousness[eid] = 1;
+    world.shelterLingerUntil.set('lingerer', world.elapsedSeconds + SHELTER_LINGER_SECONDS);
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('idle');
+    expect(Position.x[eid]).toBeCloseTo(x);
+    expect(Position.y[eid]).toBeCloseTo(y);
+
+    world.elapsedSeconds += SHELTER_LINGER_SECONDS;
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(world.shelterLingerUntil.has('lingerer')).toBe(false);
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('move');
   });
 
   it('rests outdoors when every shelter spot is taken', () => {

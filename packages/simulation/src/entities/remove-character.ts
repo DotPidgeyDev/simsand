@@ -15,6 +15,7 @@ export function removeCharacter(
   }
 
   releaseShelter(world, id);
+  world.shelterLingerUntil.delete(id);
   removeEntity(world.ecs, eid);
   world.entityIds.delete(id);
   world.inventories.delete(id);

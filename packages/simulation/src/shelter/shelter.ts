@@ -32,6 +32,10 @@ export class ShelterOccupancy extends Map<number, string> {
 
 export const SHELTER_CAPACITY = SHELTER_BUILDING_SIDE * SHELTER_BUILDING_SIDE;
 
+// Quiet seconds after waking in the building so neighbours can greet before
+// labour pulls them away. Matches about one social beat.
+export const SHELTER_LINGER_SECONDS = 20;
+
 // Sleep spots are the shelter-terrain building tiles themselves.
 export function generateShelterSites(map: WorldMap): Array<{ x: number; y: number }> {
   const sites: Array<{ x: number; y: number }> = [];

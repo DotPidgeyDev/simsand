@@ -1,7 +1,7 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-17, first pass landed  
+**Updated:** 2026-12-17, post-wake linger measured  
 **Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences
 
 Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
@@ -22,12 +22,27 @@ preferences later.
 - When fatigue passes the resume line, characters **walk to a free shelter
   spot** (`nearestFreeShelterTile`), then `rest` and **claim** the tile.
 - Occupancy releases on wake, death, or character removal.
+- **Post-wake linger:** after a completed shelter rest, stay put
+  `SHELTER_LINGER_SECONDS` (20) so overlapping wake windows can socialise
+  before labour/move pulls them out. Cleared if they leave the building.
 - **Full-shelter fallback:** if every free spot is unreachable or taken,
   rest on any land with **no outdoor penalty** yet.
 - Stream snapshot includes `shelters`; client draws hollow pads
   (`replaceShelters`). Resting circle already marks sleepers.
 - Save format **35**: `shelter` terrain on the map; `shelterOccupancy`
-  persisted. Gatherings stay separate.
+  persisted. Gatherings stay separate. Linger is runtime-only.
+
+## Social A/B (10 min × 20 chars × seeds 12345 / 7 / 99)
+
+| Arm | Social completions |
+| --- | --- |
+| No shelter | 58 / 26 / 41 |
+| Shelter, no linger | 74 / 45 / 68 |
+| Shelter + linger | 95 / 70 / 72 |
+
+Shelter alone lifts social; linger adds another clear bump (especially
+seeds 12345 and 7). Quiet share dips slightly with shelter travel; urgent
+rises when rest waits on the walk.
 
 ## Later addendums (deferred)
 
@@ -43,10 +58,10 @@ preferences later.
   building terrain, at least one tile clear of every camp. Placement
   prefers short walks to camp and water (village sense); grass/rock
   constraints may still isolate it.
-- **Interaction goal.** Overlap still depends on fatigue rhythm; no evening
-  bias yet. Re-check after Feedback quiet-time if travel cost starves rest.
-- **Needs balancing (Feedback).** Shelter travel increases rest cost; worth
-  a quiet-time / labour / social re-check once this runs on the live seed.
+- **Interaction goal.** Overlap still depends on fatigue rhythm; linger
+  covers the post-wake beat. No evening bias yet.
+- **Needs balancing (Feedback).** Shelter travel raises urgent share; linger
+  trades some labour completions for social. Re-check on the live seed.
 - **Persistence.** Occupancy is authoritative; site list is regenerable.
 
 ## Not Feedback

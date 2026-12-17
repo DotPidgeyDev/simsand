@@ -142,6 +142,8 @@ interface NeedState {
   onShelter: boolean;
   // This character currently claims a shelter tile.
   ownsShelter: boolean;
+  // Post-wake linger in the building: stay put for local social.
+  lingering: boolean;
   // False when the shared route has no tile of that kind to walk to.
   canReachWater: boolean;
   canReachLand: boolean;
@@ -220,6 +222,8 @@ function stands(state: NeedState): boolean {
   if (state.thirst > THIRST_RESUME_AT && state.canReachWater) return false;
   if (seeksShelter(state)) return false;
   if (journeying(state)) return false;
+  // Freshly awake in the building: hold still so neighbours can socialise.
+  if (state.lingering) return true;
   if (seeksRecipient(state)) return false;
   if (seeksGathering(state)) return false;
   if (seeksCorpse(state)) return false;
@@ -320,6 +324,7 @@ function burningHere(state: NeedState): boolean {
 // Food in hand, nobody beside them who wants it, and someone they know
 // elsewhere who does. Labour that scores at least as high takes the walk.
 function seeksRecipient(state: NeedState): boolean {
+  if (state.lingering) return false;
   if (!comfortable(state) || state.heldFood < 1 || state.hasRecipientNeighbor || !state.canReachRecipient) return false;
   if (!outranksWander(state, 'bring', state.empathy)) return false;
 
@@ -331,6 +336,7 @@ function seeksRecipient(state: NeedState): boolean {
 // An open pyre elsewhere. Every quiet villager walks toward it; need care and
 // journeys still win. Beats labour and companion so funerals gather.
 function seeksGathering(state: NeedState): boolean {
+  if (state.lingering) return false;
   if (!comfortable(state) || !state.canReachGathering) return false;
   if (journeying(state) || seeksRecipient(state)) return false;
 
@@ -340,6 +346,7 @@ function seeksGathering(state: NeedState): boolean {
 // No open pyre: an empathetic character walks to a body to start one.
 // A journey or food to bring comes first; labour that scores higher wins.
 function seeksCorpse(state: NeedState): boolean {
+  if (state.lingering) return false;
   if (!comfortable(state) || state.hasCorpseNeighbor || !state.canReachCorpse) return false;
   if (journeying(state) || seeksRecipient(state) || seeksGathering(state)) return false;
   if (!outranksWander(state, 'burn', state.empathy)) return false;
@@ -353,6 +360,7 @@ function seeksCorpse(state: NeedState): boolean {
 // that scores at least as high takes the walk instead, and a journey, food
 // to bring, or a pyre comes first.
 function seeksCompanion(state: NeedState): boolean {
+  if (state.lingering) return false;
   if (!comfortable(state) || state.hasKnownNeighbor || !state.canReachCompanion) return false;
   if (journeying(state) || seeksRecipient(state) || seeksGathering(state) || seeksCorpse(state)) return false;
   if (!outranksWander(state, 'keep', state.loyalty)) return false;
@@ -364,7 +372,7 @@ function seeksCompanion(state: NeedState): boolean {
 
 // Where the planned job happens, when it is elsewhere and outranks wandering.
 function labourTarget(state: NeedState): 'camp' | 'node' | undefined {
-  if (!comfortable(state) || journeying(state)) return undefined;
+  if (state.lingering || !comfortable(state) || journeying(state)) return undefined;
 
   const plan = labourPlan(state);
 
@@ -650,9 +658,9 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     score: (state) => movePreference(state) * ambient(state),
     requiresLife: true,
     // In the water with a thirst to deal with, walking would carry them off
-    // the only place they can drink.
-    ready: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state) && !burningHere(state),
-    holds: (state) => !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state) && !burningHere(state),
+    // the only place they can drink. Post-wake linger stays put for greetings.
+    ready: (state) => !state.lingering && !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state) && !burningHere(state),
+    holds: (state) => !state.lingering && !(state.onWater && state.thirst > THIRST_RESUME_AT) && !labouringHere(state) && !keepingHere(state) && !bringingHere(state) && !burningHere(state),
     sustain: () => false,
     urgent: () => false,
     resting: false,
@@ -704,6 +712,7 @@ function needState(input: {
   onCamp?: boolean;
   onShelter?: boolean;
   ownsShelter?: boolean;
+  lingering?: boolean;
   canReachWater?: boolean;
   canReachLand?: boolean;
   canReachCamp?: boolean;
@@ -751,6 +760,7 @@ function needState(input: {
     onCamp: input.onCamp ?? false,
     onShelter: input.onShelter ?? false,
     ownsShelter: input.ownsShelter ?? false,
+    lingering: input.lingering ?? false,
     canReachWater: input.canReachWater ?? true,
     canReachLand: input.canReachLand ?? true,
     canReachCamp: input.canReachCamp ?? false,
@@ -892,6 +902,7 @@ export function actionAvailability(input: {
   onCamp?: boolean;
   onShelter?: boolean;
   ownsShelter?: boolean;
+  lingering?: boolean;
   canReachWater?: boolean;
   canReachLand?: boolean;
   canReachCamp?: boolean;
@@ -1146,6 +1157,12 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const onCamp = standingOnCamp(world, Position.x[eid], Position.y[eid]);
     const onShelter = usableShelterAt(world, Position.x[eid], Position.y[eid], characterId);
     const shelterOwned = ownsShelter(world, characterId);
+    const lingerUntil = world.shelterLingerUntil.get(characterId);
+    if (!onShelter || (lingerUntil !== undefined && world.elapsedSeconds >= lingerUntil)) {
+      world.shelterLingerUntil.delete(characterId);
+    }
+    const lingering = onShelter
+      && (world.shelterLingerUntil.get(characterId) ?? 0) > world.elapsedSeconds;
     const waterRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'water');
     const landRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'land');
     const campRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'camp');
@@ -1169,6 +1186,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       onCamp,
       onShelter,
       ownsShelter: shelterOwned,
+      lingering,
       canReachWater: waterRoute !== undefined,
       canReachLand: landRoute !== undefined && landRoute.distance > 0,
       canReachCamp: campRoute !== undefined && campRoute.distance > 0,
@@ -1247,6 +1265,20 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       }
 
       noteEnding(world, eid, current, result);
+      // Rest may have just armed a linger window; refresh so this pick stays put.
+      state.lingering = onShelter
+        && (world.shelterLingerUntil.get(characterId) ?? 0) > world.elapsedSeconds;
+      if (state.lingering) {
+        walks.recipient = undefined;
+        walks.gathering = undefined;
+        walks.corpse = undefined;
+        walks.companion = undefined;
+        walks.shelter = undefined;
+        state.canReachRecipient = false;
+        state.canReachGathering = false;
+        state.canReachCorpse = false;
+        state.canReachCompanion = false;
+      }
     }
 
     const cooldowns = readCooldowns(eid);
@@ -1304,6 +1336,8 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
     onCamp: standingOnCamp(world, Position.x[eid], Position.y[eid]),
     onShelter: usableShelterAt(world, Position.x[eid], Position.y[eid], id),
     ownsShelter: ownsShelter(world, id),
+    lingering: usableShelterAt(world, Position.x[eid], Position.y[eid], id)
+      && (world.shelterLingerUntil.get(id) ?? 0) > world.elapsedSeconds,
     canReachShelter: nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]) !== undefined,
     canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
     heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
@@ -1351,7 +1385,18 @@ function noteEnding(
   result: ActionResult,
 ): void {
   if (action === 'rest') {
-    releaseShelter(world, Identity.id[eid]);
+    const id = Identity.id[eid];
+    if (
+      result === 'completed'
+      && world.shelterLingerSeconds > 0
+      && usableShelterAt(world, Position.x[eid], Position.y[eid], id)
+    ) {
+      world.shelterLingerUntil.set(
+        id,
+        world.elapsedSeconds + world.shelterLingerSeconds,
+      );
+    }
+    releaseShelter(world, id);
   }
 
   writeActionOutcome(eid, action, result);
