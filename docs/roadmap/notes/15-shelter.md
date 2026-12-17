@@ -15,9 +15,10 @@ preferences later.
 
 ## Shipped — first pass
 
-- Camp-adjacent **grass** tiles are demarked as shelter sites
-  (`generateShelterSites` / `placeGeneratedShelters`). Camps stay labour;
-  sleep never claims a camp tile.
+- One **communal shelter building**: `shelter` terrain (6×6), stamped
+  clear of camps and scored toward nearby camp + water when a grass
+  footprint exists (`stampShelters`). Awkward grass-only pockets can still
+  force a worse site; that is intended. Camps stay labour-only.
 - When fatigue passes the resume line, characters **walk to a free shelter
   spot** (`nearestFreeShelterTile`), then `rest` and **claim** the tile.
 - Occupancy releases on wake, death, or character removal.
@@ -25,8 +26,8 @@ preferences later.
   rest on any land with **no outdoor penalty** yet.
 - Stream snapshot includes `shelters`; client draws hollow pads
   (`replaceShelters`). Resting circle already marks sleepers.
-- Save format **34**: `shelterOccupancy` persisted; sites regenerate from
-  the map on restore. Gatherings stay separate.
+- Save format **35**: `shelter` terrain on the map; `shelterOccupancy`
+  persisted. Gatherings stay separate.
 
 ## Later addendums (deferred)
 
@@ -38,7 +39,10 @@ preferences later.
 
 ## Design notes after landing
 
-- **Rest vs labour camps.** Kept separate: shelter = grass beside camp.
+- **Rest vs labour camps.** Kept separate: shelter is its own covered
+  building terrain, at least one tile clear of every camp. Placement
+  prefers short walks to camp and water (village sense); grass/rock
+  constraints may still isolate it.
 - **Interaction goal.** Overlap still depends on fatigue rhythm; no evening
   bias yet. Re-check after Feedback quiet-time if travel cost starves rest.
 - **Needs balancing (Feedback).** Shelter travel increases rest cost; worth

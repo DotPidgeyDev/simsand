@@ -11,6 +11,7 @@ const DIRT = TERRAIN_TYPES.indexOf('dirt');
 const WATER = TERRAIN_TYPES.indexOf('water');
 const ROCK = TERRAIN_TYPES.indexOf('rock');
 const CAMP = TERRAIN_TYPES.indexOf('camp');
+const SHELTER = TERRAIN_TYPES.indexOf('shelter');
 
 // Proportions of the map, chosen by quantile so every seed gets a similar
 // amount of each terrain.
@@ -20,10 +21,16 @@ const DIRT_PATCH_FRACTION = 0.06;
 const ROCK_FRACTION = 0.04;
 const CAMP_FRACTION = 0.015;
 
+// One communal sleep building. Side length so width² covers the living floor.
+export const SHELTER_BUILDING_SIDE = 6;
+// Chebyshev gap from any camp tile so labour and sleep stay separate.
+const SHELTER_CAMP_CLEARANCE = 2;
+
 // Keeps the terrain stream independent of other uses of the world seed.
 const MAP_SEED_SALT = 0x9e3779b9;
 const ROCK_SEED_SALT = 0x6a09e667;
 const CAMP_SEED_SALT = 0xbb67ae85;
+const SHELTER_SEED_SALT = 0xa54ff53a;
 const NODE_SEED_SALT = 0x3c6ef372;
 
 // A grass tile's pile. Small enough that most grass is empty, large enough
@@ -79,6 +86,7 @@ export function generateWorldMap(
 
   stampRocks(map, seed);
   stampCamps(map, seed);
+  stampShelters(map, seed);
 
   return map;
 }
@@ -110,6 +118,96 @@ export function stampCamps(map: WorldMap, seed: number, occupied: ReadonlySet<nu
 
     map.tiles[i] = CAMP;
   }
+}
+
+// One covered sleep building on grass, clear of camps. Villagers site it near
+// work and water when a grass footprint allows; awkward grass-only pockets
+// can still force a worse spot, and that is intentional. Own salt so older
+// saves can gain it without moving water, rock or camps.
+export function stampShelters(map: WorldMap, seed: number, occupied: ReadonlySet<number> = new Set()): void {
+  if ([...map.tiles].some((tile) => tile === SHELTER)) return;
+
+  const camps: Array<{ x: number; y: number }> = [];
+  const waters: Array<{ x: number; y: number }> = [];
+
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const tile = map.tiles[y * map.width + x];
+      if (tile === CAMP) camps.push({ x, y });
+      if (tile === WATER) waters.push({ x, y });
+    }
+  }
+
+  const side = SHELTER_BUILDING_SIDE;
+  const random = createRandom((seed ^ SHELTER_SEED_SALT) >>> 0);
+  let best: { x: number; y: number; score: number } | undefined;
+
+  for (let y = 0; y <= map.height - side; y++) {
+    for (let x = 0; x <= map.width - side; x++) {
+      if (!shelterFootprintFits(map, x, y, side, camps, occupied)) continue;
+
+      const cx = x + (side - 1) / 2;
+      const cy = y + (side - 1) / 2;
+      // Prefer a short walk to camp and to water. Map-centre bias only if
+      // neither landmark exists.
+      const toCamp = nearestLandmarkDistSq(cx, cy, camps);
+      const toWater = nearestLandmarkDistSq(cx, cy, waters);
+      const toCentre = (cx - (map.width - 1) / 2) ** 2 + (cy - (map.height - 1) / 2) ** 2;
+      const score = (toCamp ?? toCentre) + (toWater ?? toCentre) + random() * 0.01;
+
+      if (!best || score < best.score) best = { x, y, score };
+    }
+  }
+
+  if (!best) return;
+
+  for (let y = best.y; y < best.y + side; y++) {
+    for (let x = best.x; x < best.x + side; x++) {
+      map.tiles[y * map.width + x] = SHELTER;
+    }
+  }
+}
+
+function nearestLandmarkDistSq(
+  x: number,
+  y: number,
+  landmarks: ReadonlyArray<{ x: number; y: number }>,
+): number | undefined {
+  if (landmarks.length === 0) return undefined;
+
+  let best = Number.POSITIVE_INFINITY;
+
+  for (const landmark of landmarks) {
+    const dist = (landmark.x - x) ** 2 + (landmark.y - y) ** 2;
+    if (dist < best) best = dist;
+  }
+
+  return best;
+}
+
+function shelterFootprintFits(
+  map: WorldMap,
+  originX: number,
+  originY: number,
+  side: number,
+  camps: ReadonlyArray<{ x: number; y: number }>,
+  occupied: ReadonlySet<number>,
+): boolean {
+  for (let y = originY; y < originY + side; y++) {
+    for (let x = originX; x < originX + side; x++) {
+      const index = y * map.width + x;
+
+      if (map.tiles[index] !== GRASS || occupied.has(index)) return false;
+
+      for (const camp of camps) {
+        if (Math.max(Math.abs(camp.x - x), Math.abs(camp.y - y)) < SHELTER_CAMP_CLEARANCE) {
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
 }
 
 // Nodes are not terrain. They sit on grass, from their own salt, so camps,

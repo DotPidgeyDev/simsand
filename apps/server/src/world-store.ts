@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -1552,6 +1552,16 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
   if (Number(world.version) >= 34) {
     assertShelterOccupancy(world);
+  }
+
+  if (Number(world.version) >= 35) {
+    const map = world.map as WorldMapData;
+    const shelterIndex = TERRAIN_TYPES.indexOf('shelter');
+    const hasShelter = map.tiles.some((tile) => tile === shelterIndex);
+
+    if (!hasShelter) {
+      throw new Error('World map is missing shelter terrain');
+    }
   }
 
   if (Number(world.version) >= 28) {

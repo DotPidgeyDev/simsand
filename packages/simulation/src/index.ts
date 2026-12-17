@@ -86,15 +86,17 @@ export { createWorldSnapshot } from './systems/snapshot.js';
 export { createWorldDelta } from './systems/delta.js';
 
 export { placeGeneratedNodes } from './economy/nodes.js';
-export { placeGeneratedShelters, generateShelterSites } from './shelter/shelter.js';
+export { placeGeneratedShelters, generateShelterSites, SHELTER_CAPACITY } from './shelter/shelter.js';
 
 export {
   DEFAULT_MAP_WIDTH,
   DEFAULT_MAP_HEIGHT,
+  SHELTER_BUILDING_SIDE,
   createWorldMap,
   generateWorldMap,
   generateResourceNodes,
   getTile,
+  stampShelters,
   toWorldMapData,
   fromWorldMapData,
 } from './core/map.js';

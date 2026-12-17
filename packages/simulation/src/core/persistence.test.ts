@@ -26,7 +26,8 @@ function runTicks(runner: ReturnType<typeof createSimulationRunner>, count: numb
 
 describe('world persistence', () => {
   it('resumes exactly where the original world would have continued', () => {
-    const world = createSimulationWorld();
+    const world = createSimulationWorld(generateWorldMap(12345), 12345);
+    placeGeneratedShelters(world);
     createPopulation(world, 20, 12345);
     const original = createSimulationRunner(world, createSimulationClock());
     runTicks(original, 50);
@@ -470,7 +471,24 @@ describe('world persistence', () => {
     const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
     expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
     expect(upgraded.shelterOccupancy).toEqual([]);
-    expect(upgraded).toEqual(current);
+    expect(upgraded.map.tiles.some((tile) => tile === TERRAIN_TYPES.indexOf('shelter'))).toBe(true);
+  });
+
+  it('stamps shelter terrain on a version 34 save', () => {
+    const map = generateWorldMap(3);
+    // Pretend an older grass-pad world: strip shelter tiles back to grass.
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] === TERRAIN_TYPES.indexOf('shelter')) map.tiles[i] = TERRAIN_TYPES.indexOf('grass');
+    }
+    const world = createSimulationWorld(map, 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = { ...current, version: 34 as const };
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.shelterOccupancy).toEqual([]);
+    expect(upgraded.map.tiles.filter((tile) => tile === TERRAIN_TYPES.indexOf('shelter'))).toHaveLength(36);
   });
 
   it('restores shelter occupancy with regenerating sites', () => {

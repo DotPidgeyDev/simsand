@@ -457,7 +457,10 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     // A claimed spot must stay underfoot; outdoor fallback only needs land.
     holds: (state) => !state.onWater && (state.ownsShelter ? state.onShelter : true),
     sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT,
-    urgent: (state) => !state.onWater && state.fatigue >= FATIGUE_REST_AT,
+    // Only urgent where rest can start. Otherwise an exhausted walk to shelter
+    // is interrupted forever and move cools down without arriving.
+    urgent: (state) => !state.onWater && state.fatigue >= FATIGUE_REST_AT
+      && (state.onShelter || !state.canReachShelter),
     resting: true,
     eating: false,
     drinking: false,

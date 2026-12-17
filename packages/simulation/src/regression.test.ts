@@ -1622,16 +1622,17 @@ describe('milestone 14 corpse rites', () => {
 // Milestone 15 Shelter. Camp-adjacent sleep spots with occupancy.
 describe('milestone 15 shelter', () => {
   it('claims a shelter for rest, upgrades a version 33 save, and restores occupancy', () => {
-    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(34);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(35);
 
-    const map = createWorldMap(5, 5, 'grass');
-    map.tiles[2 * 5 + 2] = TERRAIN_TYPES.indexOf('camp');
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
     const world = createSimulationWorld(map, 15);
     placeGeneratedShelters(world);
+    const spot = [...world.shelters][0]!;
     const eid = createCharacter(world, {
       id: 'resting-one',
-      x: 2.5,
-      y: 1.5,
+      x: (spot % map.width) + 0.5,
+      y: Math.floor(spot / map.width) + 0.5,
       velocityX: 0,
       velocityY: 0,
       color: 0xffffff,
@@ -1662,6 +1663,6 @@ describe('milestone 15 shelter', () => {
     };
     const restored = restorePersistedWorld(withOccupancy).world;
     expect([...restored.shelterOccupancy.values()]).toEqual(['resting-one']);
-    expect(createWorldSnapshot(restored, 0, 0).shelters.length).toBe(4);
+    expect(createWorldSnapshot(restored, 0, 0).shelters.length).toBe(36);
   });
 });

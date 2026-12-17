@@ -19,6 +19,8 @@ const TERRAIN_COLORS: Record<TerrainType, number> = {
   water: 0x3d6e8f,
   rock: 0x6e6a62,
   camp: 0xc6a15a,
+  // Covered sleep building — cooler roof tone, distinct from camp gold.
+  shelter: 0x6a7a82,
 };
 
 const PILE_COLORS: Record<ItemId, number> = {
@@ -636,15 +638,9 @@ export async function createRenderer(container: HTMLElement) {
     }
   }
 
-  // Soft pads for sleep spots. Distinct from camp gold and pile brown.
-  function replaceShelters(sites: readonly { x: number; y: number }[]): void {
+  // Shelter is its own terrain colour; keep the layer clear so the building reads.
+  function replaceShelters(_sites: readonly { x: number; y: number }[]): void {
     shelterSites.clear();
-
-    for (const site of sites) {
-      shelterSites
-        .circle((site.x + 0.5) * TILE_SIZE, (site.y + 0.5) * TILE_SIZE, 5)
-        .stroke({ color: 0x7a8f9c, alpha: 0.8, width: 1.5 });
-    }
   }
 
   return {

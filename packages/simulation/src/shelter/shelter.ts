@@ -1,5 +1,5 @@
 import type { TerrainRoute } from '../core/map.js';
-import { getTile, routesToward } from '../core/map.js';
+import { SHELTER_BUILDING_SIDE, getTile, routesToward, stampShelters } from '../core/map.js';
 import type { WorldMap } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
 
@@ -30,42 +30,27 @@ export class ShelterOccupancy extends Map<number, string> {
   }
 }
 
-// Grass tiles orthogonally beside a camp. Work stays on camp; sleep stays off it.
+export const SHELTER_CAPACITY = SHELTER_BUILDING_SIDE * SHELTER_BUILDING_SIDE;
+
+// Sleep spots are the shelter-terrain building tiles themselves.
 export function generateShelterSites(map: WorldMap): Array<{ x: number; y: number }> {
   const sites: Array<{ x: number; y: number }> = [];
-  const seen = new Set<number>();
-  const neighbors = [
-    [1, 0],
-    [0, 1],
-    [-1, 0],
-    [0, -1],
-  ] as const;
 
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (getTile(map, x, y) !== 'camp') continue;
-
-      for (const [dx, dy] of neighbors) {
-        const nx = x + dx;
-        const ny = y + dy;
-
-        if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
-        if (getTile(map, nx, ny) !== 'grass') continue;
-
-        const key = shelterKey(map.width, nx, ny);
-
-        if (seen.has(key)) continue;
-
-        seen.add(key);
-        sites.push({ x: nx, y: ny });
-      }
+      if (getTile(map, x, y) !== 'shelter') continue;
+      sites.push({ x, y });
     }
   }
 
   return sites.sort((left, right) => left.y - right.y || left.x - right.x);
 }
 
+// Sync the runtime shelter set from shelter terrain. Stamps a building when
+// the map has none yet (tests / older blank maps). generateWorldMap already
+// stamps, so a normal new world only collects here.
 export function placeGeneratedShelters(world: SimulationWorld): void {
+  stampShelters(world.map, world.seed);
   world.shelters = new Set(
     generateShelterSites(world.map).map((site) => shelterKey(world.map.width, site.x, site.y)),
   );

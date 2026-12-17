@@ -48,7 +48,7 @@ export interface EntitySnapshot {
 
 // A tile's terrain is stored as its index in this list, so entries may be
 // appended but never reordered or removed.
-export const TERRAIN_TYPES = ['grass', 'dirt', 'water', 'rock', 'camp'] as const;
+export const TERRAIN_TYPES = ['grass', 'dirt', 'water', 'rock', 'camp', 'shelter'] as const;
 
 export type TerrainType = (typeof TERRAIN_TYPES)[number];
 
@@ -68,7 +68,7 @@ export interface WorldSnapshot {
   nodes: ResourceNode[];
   // Depleted pile sites waiting to return. A bounty works on these too.
   returning: Array<{ x: number; y: number }>;
-  // Demarked sleep spots (camp-adjacent). Static for a generated map.
+  // Sleep-building tiles (shelter terrain). Static for a generated map.
   shelters: Array<{ x: number; y: number }>;
 }
 
@@ -82,7 +82,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 34;
+export const PERSISTED_WORLD_VERSION = 35;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;

@@ -10,7 +10,7 @@ import { Condition } from '../components/condition.js';
 import { FATIGUE_REST_AT, HUNGER_EAT_AT, THIRST_DRINK_AT } from '../systems/needs.js';
 import type { SimulationClock } from './clock.js';
 import { createSimulationClock } from './clock.js';
-import { fromWorldMapData, generateResourceNodes, generateWorldMap, stampCamps, stampRocks, toWorldMapData } from './map.js';
+import { fromWorldMapData, generateResourceNodes, generateWorldMap, stampCamps, stampRocks, stampShelters, toWorldMapData } from './map.js';
 import type { SimulationWorld } from './world.js';
 import { createSimulationWorld, ResourceNodes } from './world.js';
 
@@ -55,7 +55,11 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV33 = Omit<PersistedWorld, 'version' | 'shelterOccupancy'> & {
+export type PersistedWorldV34 = Omit<PersistedWorld, 'version'> & {
+  version: 34;
+};
+
+export type PersistedWorldV33 = Omit<PersistedWorldV34, 'version' | 'shelterOccupancy'> & {
   version: 33;
 };
 
@@ -252,6 +256,7 @@ export type UpgradeableWorld =
   | PersistedWorldV31
   | PersistedWorldV32
   | PersistedWorldV33
+  | PersistedWorldV34
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -742,10 +747,31 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 33) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 34 as const,
+      shelterOccupancy: (persisted as { shelterOccupancy?: PersistedWorld['shelterOccupancy'] }).shelterOccupancy ?? [],
+    });
+  }
+
+  if (persisted.version === 34) {
+    const map = fromWorldMapData(persisted.map);
+    const occupied = new Set<number>();
+
+    for (const entity of persisted.entities) {
+      const tileX = Math.min(map.width - 1, Math.max(0, Math.floor(entity.x)));
+      const tileY = Math.min(map.height - 1, Math.max(0, Math.floor(entity.y)));
+      occupied.add(tileY * map.width + tileX);
+    }
+
+    stampShelters(map, persisted.seed, occupied);
+
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      shelterOccupancy: (persisted as { shelterOccupancy?: PersistedWorld['shelterOccupancy'] }).shelterOccupancy ?? [],
+      map: toWorldMapData(map),
+      // Old grass-pad occupancy does not match the new building tiles.
+      shelterOccupancy: [],
     };
   }
 

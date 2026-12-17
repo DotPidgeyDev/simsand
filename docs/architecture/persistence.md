@@ -216,10 +216,11 @@ model incrementally as simulation systems become real.
     version 3 gains `command_receipts`, version 5 gains
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **34** (current `PERSISTED_WORLD_VERSION`): same as 33, with
-    `shelterOccupancy` (who sleeps on which camp-adjacent spot; sites
-    regenerate from the map). Version **33**: open `gatherings` (pyres)
-    and burn-only rite cooldown (`bury` removed). Version **32**: burn
+    **35** (current `PERSISTED_WORLD_VERSION`): same as 34, with a
+    stamped `shelter` terrain building (away from camps); occupancy
+    cleared on upgrade from grass-pad sites. Version **34**:
+    `shelterOccupancy`. Version **33**: open `gatherings` (pyres) and
+    burn-only rite cooldown (`bury` removed). Version **32**: burn
     cooldown on the path from 31. Version **31**: same as 30, with
     sprite `elder` renamed to `keeper` (look catalog only; not an age
     band).
