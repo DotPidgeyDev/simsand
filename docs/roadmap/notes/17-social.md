@@ -1,7 +1,9 @@
 # Milestone 17 notes — Social depth
 
 **Written:** 2026-12-14, during Milestone 11 deep dive  
-**Use when:** assessing and extending the social system after Feedback
+**Updated:** 2026-12-17, blocked until Circadian sleep  
+**Use when:** assessing and extending the social system after Circadian sleep
+(hard gate after Milestone 16 — see `15-circadian.md`)
 
 ## Intent
 
@@ -64,14 +66,19 @@ piling on verbs.
   tint (familiarity / valence) once phase 2 state can reach the client
   — keep cream for neutral talk; do not colour from behaviour traits.
 - **Shelter (15):** increases proximity; makes richer social more visible.
-  Optional before/beside; not part of this milestone’s delivery.
+- **Circadian sleep (hard gate):** **Required before this milestone.**
+  Day/night sync + rest-time need rates + stream cue
+  (`15-circadian.md`). Opens the day Milestone 16 is Done; do not start
+  Social depth until that pass’s DoD is checked.
 - **Measured (2026-12-17):** shelter + post-wake linger raise social
   completions clearly (`15-shelter.md`). Softening vital drain rates does
   **not** — quieter maps wander apart; need hubs are the meetup engine
   (`12-from-11.md` needs follow-up). Phase 1 assessment should assume
-  concentration mechanics, not need-rate retunes, as the density dial.
+  concentration mechanics (including circadian peaks once shipped), not
+  global need-rate retunes, as the density dial.
 - **Quest tiers (16):** small “first greet” quests reuse the graph;
-  prefer phase 2 state if quests should care who likes whom.
+  prefer phase 2 state if quests should care who likes whom. Finish 16,
+  then circadian, then this.
 
 ## Carry-in from Milestone 14 — GroupEvent (thin pyre → deep system)
 

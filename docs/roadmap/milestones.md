@@ -1,8 +1,9 @@
 # Implementation Roadmap
 
 **Status:** Active — Milestone 16  
-**Version:** 1.28  
-**Last updated:** 2026-12-17
+**Version:** 1.29  
+**Last updated:** 2026-12-17  
+**Hard gate after 16:** Circadian sleep (`docs/roadmap/notes/15-circadian.md`) opens the day Milestone 16 is Done and **blocks** Milestone 17.
 
 ## Guiding approach
 
@@ -1082,16 +1083,16 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 - Render shelter and occupied spots clearly enough for the stream view.
 - Record enough state for save/restore (shelter sites, who occupies which spot).
 
-### Later addendums (same milestone or immediate follow-on)
+### Later addendums
 
-- **Downsides to sleeping outside** — deferred (`15-shelter.md`).
-- **Sleep quality** — deferred.
+- **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Scheduled hard gate after Milestone 16**, before Social depth. Notes: `docs/roadmap/notes/15-circadian.md`.
+- **Downsides to sleeping outside** — deferred (`15-shelter.md`); may thin-ship under circadian if sync demands it.
 - **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
 
 ### Out of scope for the first pass
 
 - Full housing, private homes, or settlement growth trees.
-- A day/night clock unless rest cadence already needs it; fatigue-driven shelter trips are enough to start.
+- Day/night clock and rest-time hunger/thirst multipliers — first pass used fatigue only; **now scheduled** in `15-circadian.md` (not Feedback, not Milestone 16).
 - Belonging as a fourth need (still separate unless shelter work proves it is required).
 
 ### Definition of done
@@ -1140,19 +1141,54 @@ Short, local, purposeful interactions that push novelty:
 - [ ] Tier 1 small quests exist, can auto-start and be admin-assigned, and are rate-limited.
 - [ ] Tier 2 is implemented or explicitly deferred with updated notes.
 - [ ] Spotlight and anti-spam rules are documented and tested.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/` (must point at Circadian sleep as the next hard gate).
+
+---
+
+## Circadian sleep (hard gate after 16)
+
+**Status: Scheduled — opens the calendar day Milestone 16 is Done; blocks Milestone 17**
+
+Shelter deepen: synchronized rest rhythm, rest-time hunger/thirst gain, and stream day/night visuals so meetup density has a readable night/dawn shape instead of all-day pad occupancy.
+
+**Do not start during Milestone 16.** **Do not open Milestone 17 until this pass is Done.**
+
+Start from `docs/roadmap/notes/15-circadian.md`. Background: shelter hub A/B and vitals-vs-hubs recommendation in `15-shelter.md` / `12-from-11.md`.
+
+### Goal
+
+Bias the village toward a shared sleep window; keep sleepers from bleeding out to water/food mid-bout; show time-of-day clearly on the stream; re-measure social/labour vs today’s fatigue smear.
+
+### In scope
+
+- Day/night or rest-phase clock biasing shelter rest (fatigue spine remains).
+- Reduced hunger/thirst gain while resting (tuning + balance A/B).
+- Client/stream visual cue for phase (tint and/or simple clock — one composition).
+- Occupancy / social / labour soak notes; capacity under sync.
+
+### Out of scope
+
+- Housing trees, arrangement preferences, belonging, global vitals retune for social.
+- Quest-tier feature work (finished or deferred under 16 before this opens).
+
+### Definition of done
+
+- [ ] Rest-phase bias and rest-time need-rate multiplier are live and tested.
+- [ ] Stream time-of-day / night-shelter cue is shipped.
+- [ ] Balance notes updated; `15-circadian.md` DoD checked.
+- [ ] Hand-off note written; Milestone 17 unblocked.
 
 ---
 
 ## Milestone 17 — Social depth
 
-**Status: Planned**
+**Status: Planned — blocked until Circadian sleep is Done**
 
 Flesh out the social system beyond “met + meetings.” Work in order: assess what today’s verbs and graph actually do, grow **relationship state** so pairs carry meaning, then add dimensions and verbs that write into that state. Keep the strong spine (pair graph, shared log, social cooldowns, seek-known-person routing).
 
 **Claims the M04 leftover belonging need** — phase 1 decides whether it is required; if so, phase 3 delivers it (or a thin loneliness pressure). It is not left for an unnamed later milestone.
 
-Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. Shelter (15) and expression (13) help density and flavour but are not part of this delivery — except **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles), which was deferred from Milestone 13 and belongs here once pairs carry meaning.
+Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. **Circadian sleep must land first** so assessment sees synchronized hub peaks, not only fatigue smear. Shelter (15) and expression (13) help density and flavour — **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles) was deferred from Milestone 13 and belongs here once pairs carry meaning.
 
 ### Phase 1 — Assess
 
@@ -1177,7 +1213,7 @@ Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing fi
 ### Out of scope
 
 - Aggression/courage (combat), factions, families, settlements.
-- Merging shelter, expression, or quest-tier delivery into this milestone.
+- Merging shelter, circadian sleep, expression, or quest-tier delivery into this milestone (circadian is a prior hard gate).
 - Replacing the log with per-character diaries.
 - LLM-authored conversation in the tick loop (expression may flavour lines over facts).
 

@@ -1,11 +1,13 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-17, hub vs vitals social recommendation  
+**Updated:** 2026-12-17, circadian hard-gated after Milestone 16  
 **Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences;
 also when deciding whether need-rate tweaks will move social metrics
 
 Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
+**Circadian / day-night / rest-time need rates:** `docs/roadmap/notes/15-circadian.md`
+(hard gate after Milestone 16, blocks 17).
 
 ## Intent
 
@@ -62,12 +64,12 @@ mid-drink/rest.
 as the social lever; extend concentration/hold, not softer vitals.
 Cross-ref Milestone 17 assessment in `17-social.md`.
 
-## Later addendums (deferred)
+## Later addendums
 
 | Addendum | Status | Notes |
 | --- | --- | --- |
-| Sleeping outside | Deferred | First pass allows outdoor rest with no recovery hit. Add worse recovery / discomfort / interruption once density is measured. |
-| Sleep quality | Deferred | Needs a measured post-wake effect (rates or short-term stats). Shelter vs outside and crowding are likely inputs. |
+| **Circadian sleep** (day/night bias, rest slows hunger/thirst, stream cue) | **Scheduled** | Hard gate: opens the day Milestone 16 is Done; **blocks Milestone 17**. Full brief in `15-circadian.md`. Do not start during quests. |
+| Sleeping outside | Deferred | First pass allows outdoor rest with no recovery hit. Thin version may ship under circadian if sync needs it. |
 | Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Wait for Social depth (17) relationship state if valence should drive it. |
 
 ## Design notes after landing
@@ -77,8 +79,9 @@ Cross-ref Milestone 17 assessment in `17-social.md`.
   prefers short walks to camp and water (village sense); grass/rock
   constraints may still isolate it.
 - **Interaction goal.** Overlap still depends on fatigue rhythm; linger
-  covers the post-wake beat. No evening bias yet. Measured: hubs beat
-  need-rate easing for social completions.
+  covers the post-wake beat. Evening / day-night sync is **scheduled** in
+  `15-circadian.md` (after 16, before 17). Measured: hubs beat need-rate
+  easing for social completions.
 - **Needs balancing (Feedback).** Shelter travel raises urgent share; linger
   trades some labour completions for social. Drain defaults left alone
   after the 2026-12-17 A/B — see hub vs vitals above.
