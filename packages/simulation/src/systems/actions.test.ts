@@ -58,7 +58,7 @@ function character() {
 describe('updateActions', () => {
   it('defines every action once, in tie-break order', () => {
     expect(actionDefinitions.map((definition) => definition.id)).toEqual([
-      'eat', 'dine', 'drink', 'rest', 'work', 'gather', 'craft', 'bring', 'comfort', 'keep', 'confide', 'bluff', 'greet', 'give', 'buy', 'move', 'idle',
+      'eat', 'dine', 'drink', 'rest', 'work', 'gather', 'craft', 'burn', 'bring', 'comfort', 'keep', 'confide', 'bluff', 'greet', 'give', 'buy', 'move', 'idle',
     ]);
   });
 
@@ -343,6 +343,7 @@ describe('updateActions', () => {
       dine: false,
       buy: false,
       bring: false,
+      burn: false,
     });
   });
 
@@ -408,6 +409,7 @@ describe('updateActions', () => {
       dine: false,
       buy: false,
       bring: false,
+      burn: false,
     });
   });
 

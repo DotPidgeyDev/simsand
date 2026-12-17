@@ -23,6 +23,8 @@ import type { SimulationWorld } from '../core/world.js';
 import { CAMP_YIELD, CAMP_YIELD_QUANTITY, CRAFT_INPUT, CRAFT_OUTPUT, CRAFT_QUANTITY, FOOD_PRICE, MEAL_ITEM, MEAL_QUANTITY, buyFood, grantItem, spendItem, transferItem } from '../economy/inventory.js';
 import { takeResource } from '../economy/nodes.js';
 import { labourYield, practise } from '../economy/skill.js';
+import { removeCharacter } from '../entities/remove-character.js';
+import { adjacentAttendees, closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { eventsFor, eventsForPair, indexLogEvent, unindexLogEvent } from '../history/records.js';
 import { rememberEvent } from '../social/memories.js';
 import { pairKey, rememberMeeting, sortedPair } from '../social/relationships.js';
@@ -367,6 +369,12 @@ export function recordActionEnding(
     return recordBringing(world, eid, actorId, otherId);
   }
 
+  if (action === 'burn' && result === 'completed') {
+    if (!otherId) return undefined;
+
+    return recordBurning(world, eid, actorId, otherId);
+  }
+
   if (action === 'work' && result === 'completed') {
     grantItem(world, actorId, CAMP_YIELD, CAMP_YIELD_QUANTITY * labourYield(eid, action));
   }
@@ -508,6 +516,53 @@ export function recordDecay(
     location: { x: Position.x[eid], y: Position.y[eid] },
     payload: { cause: 'decay', ageSeconds, diedAt },
   });
+}
+
+// Burn a body in place. Stacks vanish with it, the same rule as decay,
+// until looting exists. Adjacent living attendees share a meeting bump.
+export function recordBurning(
+  world: SimulationWorld,
+  initiatorEid: number,
+  initiatorId: string,
+  corpseId: string,
+): SimulationLogEvent | undefined {
+  const corpseEid = world.entityIds.get(corpseId);
+
+  if (corpseEid === undefined) return undefined;
+
+  const attendees = adjacentAttendees(world, initiatorId, corpseId);
+  const participants = [...new Set([...attendees, corpseId])].sort((left, right) => (
+    left < right ? -1 : left > right ? 1 : 0
+  ));
+
+  const event: ActionLogEvent = {
+    eventId: nextEventId(world),
+    type: 'character.burned',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants,
+    location: { x: Position.x[initiatorEid], y: Position.y[initiatorEid] },
+    payload: {
+      action: 'burn',
+      result: 'completed',
+      initiator: initiatorId,
+      attendees,
+    },
+  };
+
+  append(world, event);
+
+  for (let i = 0; i < attendees.length; i++) {
+    for (let j = i + 1; j < attendees.length; j++) {
+      rememberMeeting(world, attendees[i]!, attendees[j]!, event.eventId, world.tick);
+    }
+  }
+
+  closeGatheringForCorpse(world, corpseId);
+  // Stacks vanish with the body — same rule as decay until looting exists.
+  removeCharacter(world, corpseId);
+
+  return event;
 }
 
 export function historyFor(world: SimulationWorld, id: string): SimulationLogEvent[] {

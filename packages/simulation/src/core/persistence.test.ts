@@ -438,6 +438,24 @@ describe('world persistence', () => {
     expect(upgraded.entities[0]?.lifecycle).toBe('dead');
   });
 
+  it('adds burn cooldown and empty gatherings on a version 31 save', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 31;
+    delete older.gatherings;
+    for (const entity of older.entities as Record<string, unknown>[]) {
+      const cooldowns = entity.cooldowns as Record<string, unknown>;
+      delete cooldowns.burn;
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.entities[0]?.cooldowns.burn).toBe(0);
+    expect(upgraded.gatherings).toEqual([]);
+  });
+
   it('renames the elder silhouette to keeper on a version 30 save', () => {
     const world = createSimulationWorld();
     createPopulation(world, 1, 99);

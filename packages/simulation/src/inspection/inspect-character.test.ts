@@ -117,6 +117,7 @@ describe('inspectCharacter', () => {
       dine: false,
       buy: false,
       bring: false,
+      burn: false,
     });
   });
 

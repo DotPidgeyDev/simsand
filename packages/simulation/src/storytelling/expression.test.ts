@@ -27,8 +27,10 @@ describe('expressionLineFor', () => {
       'character.bluffed',
       'item.transferred',
       'item.traded',
+      'character.burned',
     ]);
     expect(isExpressionLogType('character.greeted')).toBe(true);
+    expect(isExpressionLogType('character.burned')).toBe(true);
     expect(isExpressionLogType('character.died')).toBe(false);
   });
 
@@ -109,5 +111,15 @@ describe('expressionLineFor', () => {
         speaker(),
       ),
     ).toBeNull();
+  });
+
+  it('offers mournful age-pair lines for a burning rite', () => {
+    const entry = { eventId: 'log-14', type: 'character.burned' as const };
+
+    expect(expressionLineFor(entry, speaker(), speaker())).toMatch(/Rest|ash|send you/);
+    expect(expressionLineFor(entry, speaker({ ageBand: 'youth' }), speaker({ ageBand: 'elder' })))
+      .toMatch(/Honour|ash|send you/);
+    expect(expressionLineFor(entry, speaker({ ageBand: 'elder' }), speaker({ ageBand: 'youth' })))
+      .toMatch(/child|ash|send you/);
   });
 });

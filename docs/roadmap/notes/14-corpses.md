@@ -1,48 +1,41 @@
 # Milestone 14 notes — Corpse rites
 
 **Written:** 2026-12-14, during Milestone 11  
-**Use when:** adding burial, burning, hauling, and mood pressure from bodies
+**Updated:** 2026-12-17, closed  
+**Use when:** corpse disposal and thin group gatherings
 
-## Split with Feedback
+**Complete.** Burn-only rites, thin pyre gatherings, discomfort, dramatic
+`character.burned` (camera + mournful bubble), format 33, streamer demos.
+
+## Split
 
 | Piece | Where |
 | --- | --- |
-| Forced time decay — body disappears after N seconds | **Milestone 12 — Feedback** (`12-from-11.md`) |
-| Bury / burn / move to burial area / mood incentive | **This milestone** |
+| Forced time decay | **Milestone 12 — Feedback** (landed) |
+| Burn in place + mood + thin pyre gathering | **This milestone** |
+| Haul / burial sites / loot | **Milestone 18** |
 
-Decay is the always-on backstop so long runs stay bounded. Rites are the
-player-visible, character-driven path.
+## Landed
 
-## Today
+1. **`burn` only** — adjacent corpse, quiet needs, empathy scores the rite.
+2. Starting burn opens a **`pyre` gathering** (`world.gatherings`). Quiet
+   villagers soft-seek the focus; urgent eat/drink/rest and journeys win.
+   Solo host is enough if everyone else is busy.
+3. Completing burn writes **`character.burned`** (dramatic camera) with
+   `attendees` (adjacent living, always includes host), bumps `meetings`
+   for each attendee pair, removes the body (stacks vanish like decay),
+   closes the gathering.
+4. Decay closes any pyre for that body with no burn fact.
+5. Adjacent corpses apply `CORPSE_DISCOMFORT` (0.5) via ambient comfort.
+6. Save format **33** — `gatherings`; burn cooldown (no `bury`).
 
-- Death writes `character.died`; the entity stays `dead` on the map.
-- Inventory stays on the body through death and save (Milestone 09).
-- Living cannot buy from or give to the body.
-- Taking from a body and a route to a stack are still deferred.
-- Nothing auto-removes corpses yet (until Feedback lands decay).
+## Deferred
 
-## Target rites
+- Haul / burial sites → Milestone 18.
+- Deeper GroupEvent (invite rules, valence, festivals) → Milestone 17
+  (`17-social.md` carry-in).
 
-1. **Bury** and **burn** — deliberate actions that remove (or replace)
-   the corpse entity and write one log fact each. Chronicle should score
-   them (notable or significant).
-2. **Haul to a burial area** — needs a place (camp-adjacent plot, marked
-   tiles, or a new map feature) and a move-corpse / haul behaviour.
-   Likely shares machinery with a future route-to-stack.
-3. **Mood pressure** — a corpse worsens nearby characters' comfort or a
-   small dedicated discomfort so idle/social/labour preferences shift
-   toward clearing it. Keep the model explicit; do not silently reuse
-   fatigue. A full belonging need may still be a separate later piece.
+## Expression
 
-## Ordering constraints
-
-- Implement or stub Feedback decay first so body lifetime is defined.
-- Inventory on decay vs on rite must be one coherent rule (vanish, drop
-  pile, or lootable remains).
-- Viewer join-queue / ownership must define what body removal means for
-  a dead viewer character.
-
-## Not in Feedback
-
-Do not implement bury/burn/mood inside Milestone 12. Only the timer and
-removal fact belong there.
+- `character.burned` is in `EXPRESSION_LOG_TYPES` with age-pair mournful
+  lines (host speaks). Presentation only — same catalog path as M13.

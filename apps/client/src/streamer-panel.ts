@@ -59,7 +59,10 @@ const BUTTON_LABELS: Record<InterventionCommandType, string> = {
 // server's gateway, so the panel never decides what is allowed.
 export function createStreamerPanel(
   form: HTMLFormElement,
-  options: { onSelect: (id: string | undefined) => void },
+  options: {
+    onSelect: (id: string | undefined) => void;
+    onFocus?: (location: { x: number; y: number }, characterId?: string) => void;
+  },
 ) {
   const target = field<HTMLSelectElement>(form, 'target');
   const need = field<HTMLSelectElement>(form, 'need');
@@ -192,10 +195,10 @@ export function createStreamerPanel(
     }
   }
 
-  async function send(command: CommandRequest): Promise<void> {
+  async function send(command: CommandRequest): Promise<CommandResult | undefined> {
     if (missingProductionToken()) {
       show('Add ?token=… once; the panel stores it for this session', true);
-      return;
+      return undefined;
     }
 
     show(`Sending ${command.type}…`, false);
@@ -208,12 +211,21 @@ export function createStreamerPanel(
       });
       const result = await response.json() as CommandResult;
 
-      if (result.status === 'applied') show(`${command.type} applied`, false);
-      else show(result.message, true);
+      if (result.status === 'applied') {
+        show(`${command.type} applied`, false);
+        if (result.focus) {
+          options.onFocus?.(result.focus, result.focus.characterId);
+          if (result.focus.characterId) select(result.focus.characterId);
+        }
+      } else {
+        show(result.message, true);
+      }
 
       await refreshCooldowns();
+      return result;
     } catch {
       show('The command server is not reachable', true);
+      return undefined;
     }
   }
 
@@ -234,6 +246,18 @@ export function createStreamerPanel(
   form.addEventListener('submit', (event) => event.preventDefault());
 
   form.addEventListener('click', (event) => {
+    const demo = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-demo]');
+
+    if (demo && !demo.disabled) {
+      if (demo.dataset.demo === 'spawn-corpse') {
+        void send({ type: 'character.spawnCorpse', params: {} });
+      } else if (demo.dataset.demo === 'begin-rite') {
+        void send({ type: 'rite.begin', params: {} });
+      }
+
+      return;
+    }
+
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-intervention]');
 
     if (!button || button.disabled) return;

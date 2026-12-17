@@ -53,6 +53,20 @@ const commandRequestSchema = z.strictObject({
       params: z.strictObject({ characterId }),
     }),
     z.strictObject({
+      type: z.literal('character.spawnCorpse'),
+      params: z.strictObject({
+        x: tile.optional(),
+        y: tile.optional(),
+      }).refine(
+        (params) => (params.x === undefined) === (params.y === undefined),
+        'x and y must both be set or both omitted',
+      ),
+    }),
+    z.strictObject({
+      type: z.literal('rite.begin'),
+      params: z.strictObject({}),
+    }),
+    z.strictObject({
       type: z.literal('intervention.bless'),
       params: z.strictObject({ characterId }),
     }),
@@ -100,9 +114,18 @@ const commandRequestSchema = z.strictObject({
 // interventions stay with admin, streamer, and system; the world director
 // will issue as system.
 const PERMISSIONS: Record<CommandSource, readonly CommandType[]> = {
-  admin: ['character.create', 'character.remove', 'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
-  streamer: ['character.create', 'character.remove', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
-  system: ['character.create', 'character.remove', 'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure'],
+  admin: [
+    'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
+    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+  ],
+  streamer: [
+    'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
+    ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+  ],
+  system: [
+    'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
+    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+  ],
   viewer: ['viewer.join'],
 };
 

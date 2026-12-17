@@ -302,6 +302,7 @@ export function capturePersistedWorld(
     },
     quests: [...world.quests.values()].map((quest) => ({ ...quest })),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
+    gatherings: [...world.gatherings.values()].map((gathering) => ({ ...gathering })),
     population: { lastArrivalAt: world.population.lastArrivalAt },
     joinQueue: world.joinQueue.map((entry) => ({ ...entry })),
     viewerLifeCounts: [...world.viewerLifeCounts.entries()].map(([viewerId, lifeIndex]) => ({
@@ -682,14 +683,38 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 30) {
-    return {
+    return upgradePersistedWorld({
       ...persisted,
-      version: PERSISTED_WORLD_VERSION,
+      version: 31 as const,
       entities: persisted.entities.map((entity) => ({
         ...entity,
         // Look catalog rename: elder was a silhouette name, not an age band.
         sprite: (entity.sprite as string) === 'elder' ? 'keeper' : entity.sprite,
       })),
+    });
+  }
+
+  if (persisted.version === 31) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 32 as const,
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        cooldowns: { ...entity.cooldowns, burn: 0 },
+      })),
+    });
+  }
+
+  if (persisted.version === 32) {
+    return {
+      ...persisted,
+      version: PERSISTED_WORLD_VERSION,
+      gatherings: (persisted as { gatherings?: PersistedWorld['gatherings'] }).gatherings ?? [],
+      entities: persisted.entities.map((entity) => {
+        const cooldowns = { ...entity.cooldowns, burn: entity.cooldowns.burn ?? 0 } as PersistedEntity['cooldowns'];
+        delete (cooldowns as { bury?: number }).bury;
+        return { ...entity, cooldowns };
+      }),
     };
   }
 
@@ -770,6 +795,7 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   };
   world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
+  world.gatherings = new Map(persisted.gatherings.map((gathering) => [gathering.gatheringId, { ...gathering }]));
   world.population = { lastArrivalAt: persisted.population.lastArrivalAt };
   world.joinQueue = persisted.joinQueue.map((entry) => ({ ...entry }));
   world.viewerLifeCounts = new Map(

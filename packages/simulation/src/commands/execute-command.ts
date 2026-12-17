@@ -19,6 +19,7 @@ import { giftCharacter } from '../interventions/gift.js';
 import type { InterventionCause, InterventionOutcome } from '../interventions/outcome.js';
 import { recordLifecycleEvent } from '../log/events.js';
 import { enqueueViewer, isQueued, leaveQueue } from '../population/join-queue.js';
+import { beginRite, spawnCorpse } from '../rites/demo.js';
 import { Position } from '../components/position.js';
 
 const DEFAULT_COLOR = 0xffffff;
@@ -236,6 +237,42 @@ export function executeCommand(
         status: 'applied',
         tick: clock.tick,
         events: [event('character.removed', { logEventId: logged.eventId }, clock, command)],
+      };
+    }
+
+    case 'character.spawnCorpse': {
+      world.tick = clock.tick;
+      world.elapsedSeconds = clock.elapsedSeconds;
+      const outcome = spawnCorpse(world, command.commandId, command.issuer, command.params);
+
+      if (outcome.status === 'rejected') {
+        return rejected(command, outcome.reason, outcome.message);
+      }
+
+      return {
+        commandId: command.commandId,
+        status: 'applied',
+        tick: clock.tick,
+        events: [event('character.created', { logEventId: outcome.logEventId }, clock, command)],
+        focus: { x: outcome.x, y: outcome.y },
+      };
+    }
+
+    case 'rite.begin': {
+      world.tick = clock.tick;
+      world.elapsedSeconds = clock.elapsedSeconds;
+      const outcome = beginRite(world, command.commandId, command.issuer);
+
+      if (outcome.status === 'rejected') {
+        return rejected(command, outcome.reason, outcome.message);
+      }
+
+      return {
+        commandId: command.commandId,
+        status: 'applied',
+        tick: clock.tick,
+        events: [event('character.created', { logEventId: outcome.logEventId }, clock, command)],
+        focus: { x: outcome.x, y: outcome.y, characterId: outcome.hostId },
       };
     }
 

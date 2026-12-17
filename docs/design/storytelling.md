@@ -164,7 +164,9 @@ for their kindness") without inventing a motive.
 
 Death is the first dramatic event the simulation produces on its own.
 The lifecycle system writes `character.died` with the cause, and the
-summary names only that cause ("…died of old age").
+summary names only that cause ("…died of old age"). A completed
+burning rite (`character.burned`) is also dramatic so the camera turns
+to the pyre; decay of an uncleared body stays notable.
 
 Journeys are lifecycle facts too. Setting out and abandoning a journey
 are minor and stay out of the feed. Arriving is notable, and the
@@ -179,14 +181,15 @@ ordinary AI from Twitch chat text.
 
 Speech bubbles and short greet gestures are a third, ephemeral view of
 the same chronicle facts. The client picks a deterministic template line
-from `expressionLineFor` (`eventId` hashes the choice). Social and give
-lines follow the speaker→listener **age band** pair (youth / adult /
-elder on an ordered lifespan fraction scale — cuts leave room for finer
-bands later). Trade and labour (work / gather / craft / dine) lines are
-**profession-first**. Labour stays on `action.ended` as chronicle
-**minor** — bubble-only, sampled and cooldown-throttled so the map is
-not spammed. Personality traits and sprite looks do not colour speech;
-sprite `keeper` is a silhouette name only.
+from `expressionLineFor` (`eventId` hashes the choice). Social, give,
+and burning-rite (`character.burned`) lines follow the speaker→listener
+**age band** pair (youth / adult / elder on an ordered lifespan fraction
+scale — cuts leave room for finer bands later). Trade and labour (work /
+gather / craft / dine) lines are **profession-first**. Labour stays on
+`action.ended` as chronicle **minor** — bubble-only, sampled and
+cooldown-throttled so the map is not spammed. Personality traits and
+sprite looks do not colour speech; sprite `keeper` is a silhouette name
+only.
 
 Bubbles are not written to the ECS world, the durable log, or the save.
 Voice: light fantasy, six words or fewer. Client chrome uses a 12px

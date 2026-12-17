@@ -1,7 +1,10 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
+**Updated:** 2026-12-17, Milestone 14 closed — now active  
 **Use when:** adding shared sleep areas and later sleep-quality rules
+
+Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
 
 ## Intent
 

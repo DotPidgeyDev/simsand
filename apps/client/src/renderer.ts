@@ -433,9 +433,16 @@ export async function createRenderer(container: HTMLElement) {
     applyCamera();
   }
 
-  function focus(location: { x: number; y: number }, durationMs = 4000): void {
-    // Operator pan/zoom wins until they reset (0 / Home).
-    if (operatorManual) return;
+  function focus(
+    location: { x: number; y: number },
+    durationMs = 4000,
+    options?: { force?: boolean },
+  ): void {
+    // Operator pan/zoom wins until they reset (0 / Home), unless a
+    // streamer demo command asks to take the camera back.
+    if (operatorManual && !options?.force) return;
+
+    if (options?.force) operatorManual = false;
 
     focusAt = { x: location.x * TILE_SIZE, y: location.y * TILE_SIZE };
     focusUntil = performance.now() + durationMs;

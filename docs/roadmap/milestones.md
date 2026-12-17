@@ -1,8 +1,8 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 14  
-**Version:** 1.26  
-**Last updated:** 2026-12-15
+**Status:** Active — Milestone 15  
+**Version:** 1.27  
+**Last updated:** 2026-12-17
 
 ## Guiding approach
 
@@ -1026,45 +1026,49 @@ When characters greet, comfort, keep, confide, bluff, give, trade, or finish lab
 
 ## Milestone 14 — Corpse rites
 
-**Status: Active**
+**Status: Complete**
 
 Give the living ways to deal with the dead beyond waiting for time decay. Bodies can be buried or burned, hauled to a burial area, and they should press on nearby characters' mood so clearing them is worthwhile. Forced disappearance after a timeout remains the Feedback backstop when nobody acts.
 
-Start from `docs/roadmap/notes/14-corpses.md`. Depends on Feedback's corpse time decay (or an equivalent `diedAt` / removal path) so rites and decay share one body lifecycle.
+Start from `docs/roadmap/notes/14-corpses.md`. Notes for shelter are in `docs/roadmap/notes/15-from-14.md`. Depends on Feedback's corpse time decay so rites and decay share one body lifecycle.
 
 ### Goal
 
 Death leaves a body that matters for a while: it occupies space, holds or drops belongings by the rules already chosen, and makes the living uncomfortable until someone rites it or time takes it.
 
-### Initial scope (when started)
+### Delivered
 
-- Actions (or jobs) to **bury** or **burn** a corpse, each a recorded world fact the chronicle can score.
-- Ability to **move** a corpse toward a burial area (needs a place type and likely a route-to-stack / haul pattern).
-- Corpses apply a **local mood / discomfort** pressure so characters are incentivised to clear them (may introduce or reuse a belonging-adjacent social pressure — keep it small and explicit).
-- Time decay from Feedback still removes uncleared bodies; rites are the preferred path, not the only one.
+- **`burn` only** clears a body in place beside it. Empathy scores the rite. Completing writes `character.burned` (dramatic) with living `attendees`, bumps `meetings` among those pairs, removes the body (stacks vanish like decay).
+- Starting burn opens a thin **`pyre` gathering**. Quiet villagers soft-seek the focus; need care and journeys still win. Solo host is enough.
+- An adjacent corpse applies `CORPSE_DISCOMFORT` (0.5) via ambient comfort; it is not a fourth need.
+- `character.burned` earns a mournful speech bubble via the M13 expression catalog (age-pair lines; presentation only).
+- Streamer demo: `character.spawnCorpse` / `rite.begin` with immediate camera focus.
+- Save format **33** stores `gatherings` and a burn cooldown. Feedback decay still clears uncleared bodies (`character.decayed`).
 
-### Out of scope for the first pass
+### Out of scope (trimmed or later)
 
 - Full afterlife, religion, or faction funeral politics.
 - Inheritance / family claims on the body's stacks (wait for families).
 - Combat death variants before combat exists (old-age bodies are enough to start).
+- Haul / burial sites → **Milestone 18**. Deeper GroupEvent → **Milestone 17**.
+- Bury as a second rite verb (burn-only first pass).
 
 ### Definition of done
 
-- [ ] Scope above is implemented or explicitly trimmed.
-- [ ] Uncleared bodies still disappear via the Feedback decay rule.
-- [ ] Rites are log facts, not presentation-only.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [x] Scope above is implemented or explicitly trimmed.
+- [x] Uncleared bodies still disappear via the Feedback decay rule.
+- [x] Rites are log facts, not presentation-only.
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---
 
 ## Milestone 15 — Shelter
 
-**Status: Planned**
+**Status: Active**
 
 Add a shared place to sleep so rest concentrates characters and creates regular proximity for social behaviour. Start simple: a demarked shelter area with free spots. Later deepen outdoor penalties, sleep quality, and sleeping-arrangement preferences.
 
-Start from `docs/roadmap/notes/15-shelter.md`.
+Start from `docs/roadmap/notes/15-shelter.md`. Carry-forward from rites is in `docs/roadmap/notes/15-from-14.md`.
 
 ### Goal
 

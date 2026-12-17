@@ -18,6 +18,8 @@ export const EXPRESSION_LOG_TYPES = [
   'character.bluffed',
   'item.transferred',
   'item.traded',
+  // Burning rite — host speaks; listener is another living attendee when present.
+  'character.burned',
 ] as const satisfies readonly SimulationLogType[];
 
 export type ExpressionLogType = (typeof EXPRESSION_LOG_TYPES)[number];
@@ -183,6 +185,17 @@ const SOCIAL: Record<
     'youth:elder': ['For you, wise one.', 'Honour — take this.', 'A gift, good elder.'],
     'elder:adult': ['For you.', 'Take this.', 'A share for you.'],
     'elder:youth': ['For you, child.', 'Steady — take this.', 'A gift, young spark.'],
+  },
+  'character.burned': {
+    'adult:adult': ['Rest now.', 'Go to ash.', 'We send you on.'],
+    'youth:youth': ['Farewell.', 'Go gently.', 'Ash take you.'],
+    'elder:elder': ['Rest now, friend.', 'Go to ash.', 'We send you on.'],
+    'adult:elder': ['Rest, good elder.', 'Honour — go to ash.', 'We send you on.'],
+    'adult:youth': ['Rest, young one.', 'Go gently to ash.', 'Peace — we send you.'],
+    'youth:adult': ['Farewell, good folk.', 'Go gently to ash.', 'We send you on.'],
+    'youth:elder': ['Honour, wise one.', 'Go gently to ash.', 'We send you on.'],
+    'elder:adult': ['Rest now.', 'Go to ash.', 'We send you on.'],
+    'elder:youth': ['Rest, child.', 'Go gently to ash.', 'Peace — we send you.'],
   },
 };
 

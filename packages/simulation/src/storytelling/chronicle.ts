@@ -36,6 +36,8 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'character.bluffed': { score: 0.5, tier: 'notable' },
   'item.transferred': { score: 0.5, tier: 'notable' },
   'item.traded': { score: 0.55, tier: 'significant' },
+  // Burning rite: camera zooms. Decay stays notable without a pulse.
+  'character.burned': { score: 0.85, tier: 'dramatic' },
   'intervention.blessed': { score: 0.85, tier: 'dramatic' },
   'intervention.cursed': { score: 0.85, tier: 'dramatic' },
   'intervention.bounty': { score: 0.6, tier: 'significant' },
@@ -231,6 +233,15 @@ function actionSummary(event: ActionLogEvent): string | undefined {
       }
 
       return `${initiator} bought ${quantity} ${item} from ${other} for ${price} goods`;
+    }
+    case 'character.burned': {
+      const attendees = event.payload.attendees ?? [initiator];
+      const corpse = event.participants.find((id) => !attendees.includes(id)) ?? other;
+      const guests = attendees.filter((id) => id !== initiator);
+
+      if (guests.length === 0) return `${initiator} burned ${corpse}`;
+
+      return `${initiator} burned ${corpse} with ${guests.length === 1 ? guests[0] : `${guests.length} others`} attending`;
     }
     default:
       return undefined;

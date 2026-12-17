@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -1029,6 +1029,44 @@ function assertDirectorConfigPayload(
   }
 }
 
+function assertGatherings(world: Record<string, unknown>): void {
+  if (!Array.isArray(world.gatherings)) {
+    throw new Error('World gatherings are missing');
+  }
+
+  const map = world.map as WorldMapData;
+  const ids = new Set((world.entities as { id: string }[]).map((entity) => entity.id));
+  const foci = new Set<string>();
+
+  for (const gathering of world.gatherings as Record<string, unknown>[]) {
+    const focusId = gathering?.focusId;
+    const hostId = gathering?.hostId;
+
+    if (
+      typeof gathering?.gatheringId !== 'string'
+      || gathering.gatheringId.length === 0
+      || !(GATHERING_KINDS as readonly unknown[]).includes(gathering.kind)
+      || typeof focusId !== 'string'
+      || !ids.has(focusId)
+      || foci.has(focusId)
+      || typeof hostId !== 'string'
+      || !ids.has(hostId)
+      || !Number.isInteger(gathering.x)
+      || !Number.isInteger(gathering.y)
+      || (gathering.x as number) < 0
+      || (gathering.y as number) < 0
+      || (gathering.x as number) >= map.width
+      || (gathering.y as number) >= map.height
+      || !isFiniteNumber(gathering.startedAt)
+      || gathering.startedAt < 0
+    ) {
+      throw new Error('World gatherings have an invalid entry');
+    }
+
+    foci.add(focusId);
+  }
+}
+
 function assertQuests(world: Record<string, unknown>): void {
   if (!Array.isArray(world.quests) || !Array.isArray(world.questCooldowns)) {
     throw new Error('World quests are missing');
@@ -1263,6 +1301,7 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
         if (id === 'dine' && Number(world.version) < 21) continue;
         if (id === 'buy' && Number(world.version) < 22) continue;
         if (id === 'bring' && Number(world.version) < 27) continue;
+        if (id === 'burn' && Number(world.version) < 32) continue;
 
         if (!isFiniteNumber(cooldowns[id]) || (cooldowns[id] as number) < 0) {
           throw new Error(`Character cooldown for ${id} is missing or invalid`);
@@ -1470,6 +1509,10 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
     }
 
     assertQuests(world);
+  }
+
+  if (Number(world.version) >= 33) {
+    assertGatherings(world);
   }
 
   if (Number(world.version) >= 28) {

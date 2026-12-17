@@ -10,6 +10,7 @@ import { Attributes } from '../components/attributes.js';
 import { Condition } from '../components/condition.js';
 import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
+import { closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { recordDeath, recordDecay } from '../log/events.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
@@ -60,6 +61,7 @@ export function updateLifecycle(world: SimulationWorld, deltaSeconds: number): v
     if (eid === undefined) continue;
 
     recordDecay(world, eid, id, Lifecycle.ageSeconds[eid], Lifecycle.diedAt[eid]);
+    closeGatheringForCorpse(world, id);
     removeCharacter(world, id);
   }
 }

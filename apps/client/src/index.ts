@@ -60,7 +60,13 @@ const renderer = await createRenderer(container);
 createFullscreenToggle(container);
 const feed = createChronicleFeed(feedList);
 const panel = streamerMode
-  ? createStreamerPanel(streamerForm, { onSelect: (id) => renderer.select(id) })
+  ? createStreamerPanel(streamerForm, {
+      onSelect: (id) => renderer.select(id),
+      onFocus: (location, characterId) => {
+        renderer.focus(location, 4000, { force: true });
+        if (characterId) renderer.select(characterId);
+      },
+    })
   : undefined;
 
 if (operatorMode) {
@@ -126,7 +132,11 @@ connectToSimulation((message) => {
         const speaker = speakerFrom(entry.speakerId);
         if (!speaker) continue;
 
-        const listenerId = entry.participants.find((id) => id !== entry.speakerId);
+        // Prefer a living neighbour; rite participants also name the body,
+        // which is already gone when the chronicle arrives.
+        const listenerId = entry.participants.find(
+          (id) => id !== entry.speakerId && speakerFrom(id),
+        );
         const line = expressionLineFor(entry, speaker, speakerFrom(listenerId));
         if (line) renderer.express(entry.speakerId, line);
       }

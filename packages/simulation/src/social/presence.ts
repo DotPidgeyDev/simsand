@@ -31,6 +31,25 @@ export function buildOccupancy(world: SimulationWorld): Map<number, number[]> {
   return occupancy;
 }
 
+// Dead bodies only. Built once per actions tick so rites do not rescan the
+// whole world for every living character.
+export function buildCorpseOccupancy(world: SimulationWorld): Map<number, number[]> {
+  const occupancy = new Map<number, number[]>();
+  const width = world.map.width;
+
+  for (const eid of query(world.ecs, [Identity, Position, Lifecycle])) {
+    if (Lifecycle.state[eid] !== DEAD) continue;
+
+    const key = tileKey(width, Position.x[eid], Position.y[eid]);
+    const bucket = occupancy.get(key);
+
+    if (bucket) bucket.push(eid);
+    else occupancy.set(key, [eid]);
+  }
+
+  return occupancy;
+}
+
 export interface NearbyLiving {
   id: string;
   distress: number;
@@ -101,6 +120,43 @@ export function isAdjacentLiving(world: SimulationWorld, eid: number, targetId: 
   if (other === undefined) return false;
   if (Lifecycle.state[other] === DEAD) return false;
 
+  return isAdjacentTile(world, eid, other);
+}
+
+// Dead bodies on the same or neighbouring tile. Lowest stable ID first.
+export function adjacentCorpseId(
+  world: SimulationWorld,
+  eid: number,
+  occupancy: Map<number, number[]>,
+): string | undefined {
+  const width = world.map.width;
+  const originX = Math.floor(Position.x[eid]);
+  const originY = Math.floor(Position.y[eid]);
+  let best: string | undefined;
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (const other of occupancy.get(tileKey(width, originX + dx, originY + dy)) ?? []) {
+        const id = Identity.id[other];
+
+        if (best === undefined || id < best) best = id;
+      }
+    }
+  }
+
+  return best;
+}
+
+export function isAdjacentDead(world: SimulationWorld, eid: number, targetId: string): boolean {
+  const other = world.entityIds.get(targetId);
+
+  if (other === undefined) return false;
+  if (Lifecycle.state[other] !== DEAD) return false;
+
+  return isAdjacentTile(world, eid, other);
+}
+
+function isAdjacentTile(world: SimulationWorld, eid: number, other: number): boolean {
   const dx = Math.floor(Position.x[eid]) - Math.floor(Position.x[other]);
   const dy = Math.floor(Position.y[eid]) - Math.floor(Position.y[other]);
 

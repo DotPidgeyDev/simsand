@@ -157,7 +157,7 @@ describe('repopulation', () => {
 
     const clock = createSimulationClock();
     const saved = capturePersistedWorld(world, clock, 7);
-    expect(saved.version).toBe(31);
+    expect(saved.version).toBe(33);
     expect(saved.joinQueue).toEqual([
       { viewerId: 'viewer-1', displayName: 'Ada', lifeIndex: 1, enqueuedAt: 0 },
       { viewerId: 'viewer-2', displayName: 'Bea', lifeIndex: 1, enqueuedAt: 0 },

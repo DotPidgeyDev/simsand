@@ -107,6 +107,7 @@ describe('saved character regression', () => {
         craft: -0.04739880277775228,
         dine: -0.03395909960381687,
         bring: -0.04536152319051326,
+        burn: -0.0001910445047542453,
       },
     });
 
@@ -148,6 +149,7 @@ describe('saved character regression', () => {
         craft: -0.012971484987065197,
         dine: 0.001837380067445338,
         bring: -0.04987590110395104,
+        burn: -0.0005632677813991905,
       },
     });
   });
@@ -1286,7 +1288,7 @@ describe('milestone 09 behaviour', () => {
   });
 
   it('appends bring, its memory, and the quest facts to the catalogs', () => {
-    expect(ACTION_IDS.slice(16)).toEqual(['bring']);
+    expect(ACTION_IDS.slice(16, 17)).toEqual(['bring']);
     expect(MEMORY_KINDS.slice(7)).toEqual(['bringing']);
     expect(SIMULATION_LOG_TYPES.slice(14, 18)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
     expect(QUEST_KINDS).toEqual(['journey']);
@@ -1548,7 +1550,7 @@ describe('milestone 10 behaviour', () => {
   });
 
   it('appends the arrival to the catalogs and upgrades a version 27 save with no arrival yet', () => {
-    expect(SIMULATION_LOG_TYPES.slice(18)).toEqual([
+    expect(SIMULATION_LOG_TYPES.slice(18, 22)).toEqual([
       'character.arrived',
       'character.created',
       'character.removed',
@@ -1587,5 +1589,30 @@ describe('milestone 12 feedback behaviour', () => {
     const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
     expect(upgraded).toEqual(current);
     expect(upgraded.entities[0]?.diedAt).toBeNull();
+  });
+});
+
+// Milestone 14 Corpse rites. Burn in place with a thin pyre gathering.
+describe('milestone 14 corpse rites', () => {
+  it('appends burn and gatherings, and upgrades a version 31 save', () => {
+    expect(ACTION_IDS.slice(17)).toEqual(['burn']);
+    expect(SIMULATION_LOG_TYPES.slice(-1)).toEqual(['character.burned']);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(33);
+
+    const world = createSimulationWorld(generateWorldMap(7), 7);
+    createPopulation(world, 1, 7);
+    const current = capturePersistedWorld(world, createSimulationClock(), 7);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 31;
+    delete older.gatherings;
+    for (const entity of older.entities as Record<string, unknown>[]) {
+      const cooldowns = entity.cooldowns as Record<string, unknown>;
+      delete cooldowns.burn;
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded).toEqual(current);
+    expect(upgraded.entities[0]?.cooldowns.burn).toBe(0);
+    expect(upgraded.gatherings).toEqual([]);
   });
 });

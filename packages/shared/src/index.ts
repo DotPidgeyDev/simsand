@@ -80,7 +80,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 31;
+export const PERSISTED_WORLD_VERSION = 33;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -191,7 +191,7 @@ export type BasicNeed = (typeof BASIC_NEEDS)[number];
 export type CharacterNeeds = Record<BasicNeed, number>;
 
 // Append only. Saved worlds store the name.
-export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy', 'bring'] as const;
+export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy', 'bring', 'burn'] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
 
@@ -220,6 +220,7 @@ export const SIMULATION_LOG_TYPES = [
   'character.created',
   'character.removed',
   'director.configured',
+  'character.burned',
 ] as const;
 
 export type SimulationLogType = (typeof SIMULATION_LOG_TYPES)[number];
@@ -275,6 +276,24 @@ export const ENCOUNTER_KINDS = ['cache', 'traveller'] as const;
 
 export type EncounterKind = (typeof ENCOUNTER_KINDS)[number];
 
+// Append only. Thin group gatherings (Milestone 14 pyre). Deeper kinds wait
+// for Milestone 17.
+export const GATHERING_KINDS = ['pyre'] as const;
+
+export type GatheringKind = (typeof GATHERING_KINDS)[number];
+
+// A world-scoped gathering under way. One pyre per corpse.
+export interface GatheringRecord {
+  gatheringId: string;
+  kind: GatheringKind;
+  // Body the pyre is for. Missing after the body is gone (closed on complete).
+  focusId: string;
+  x: number;
+  y: number;
+  hostId: string;
+  startedAt: number;
+}
+
 // A quest under way. Its id is the id of the `quest.started` event. Times are
 // elapsed simulation seconds.
 export interface QuestRecord {
@@ -301,6 +320,8 @@ export interface ActionLogPayload {
   quantity?: number;
   // Goods paid for the item. Present on a trade.
   price?: number;
+  // Living characters adjacent at a completed burn, including the host.
+  attendees?: string[];
 }
 
 // Why the world director stepped in. Each is one director rule.
@@ -579,6 +600,8 @@ export interface PersistedWorld {
   quests: QuestRecord[];
   // When each character may set out again after their last quest ended.
   questCooldowns: Array<{ characterId: string; until: number }>;
+  // Open gatherings (pyres). Empty when none are under way.
+  gatherings: GatheringRecord[];
   population: PersistedPopulation;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];
@@ -653,6 +676,16 @@ export type CommandRequest =
   | {
       type: 'character.remove';
       params: { characterId: string };
+    }
+  | {
+      // Admin/streamer demo: place a dead body on land (optional tile).
+      type: 'character.spawnCorpse';
+      params: { x?: number; y?: number };
+    }
+  | {
+      // Admin/streamer demo: corpse beside a living host, force burn / pyre.
+      type: 'rite.begin';
+      params: Record<string, never>;
     }
   | {
       type: 'intervention.bless';
@@ -743,7 +776,14 @@ export type CommandRejectionReason =
   | 'on_cooldown';
 
 export type CommandResult =
-  | { commandId: string; status: 'applied'; tick: number; events: DomainEvent[] }
+  | {
+      commandId: string;
+      status: 'applied';
+      tick: number;
+      events: DomainEvent[];
+      // Optional camera target for operator demos (rite / spawn corpse).
+      focus?: { x: number; y: number; characterId?: string };
+    }
   | { commandId: string; status: 'rejected'; reason: CommandRejectionReason; message: string };
 
 export interface SimulationStatus {

@@ -33,7 +33,8 @@ drop the invariant checker.
 | Item | Disposition |
 | --- | --- |
 | Route to a stack | **Phase 2** |
-| Taking from a body (loot) | **Phase 2** — align with Feedback decay + M14 rites |
+| Taking from a body (loot) | **Phase 2** — align with Feedback decay + M14 burn-in-place |
+| Haul corpse / burial sites | **Phase 2** — M14 only burns adjacent; haul is logistics here |
 | Changing profession | **Phase 3** |
 | Advanced trade | **Phase 3** |
 | Settlements / long-term civ economy | **Out** — later society milestone |
@@ -50,7 +51,8 @@ drop the invariant checker.
 
 - **Feedback:** needs quiet-time and labour share; corpse time decay and
   stack-on-decay default.
-- **Corpse rites (14):** bury/burn/haul should not fight loot rules.
+- **Corpse rites (14):** burn-in-place + thin pyre gatherings only; haul/burial
+  sites and loot must share one corpse-inventory story here.
 - **Social depth (17):** give/bring may gain relationship meaning; item
   movement stays this milestone’s job.
 - **Quest tiers (16):** Tier 2 resource returns should use the same

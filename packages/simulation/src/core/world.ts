@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -70,6 +70,8 @@ export interface SimulationWorld {
   quests: Map<string, QuestRecord>;
   // Character to the elapsed time when they may set out again.
   questCooldowns: Map<string, number>;
+  // Open gatherings by id. One pyre per corpse.
+  gatherings: Map<string, GatheringRecord>;
   population: PopulationState;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];
@@ -120,6 +122,7 @@ export function createSimulationWorld(
     director: { lastActAt: null, targeted: new Map(), hungrySince: new Map(), cursedHoldings: new Map() },
     quests: new Map(),
     questCooldowns: new Map(),
+    gatherings: new Map(),
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: new Map(),

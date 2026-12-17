@@ -68,6 +68,28 @@ piling on verbs.
 - **Quest tiers (16):** small “first greet” quests reuse the graph;
   prefer phase 2 state if quests should care who likes whom.
 
+## Carry-in from Milestone 14 — GroupEvent (thin pyre → deep system)
+
+M14 shipped a **thin gathering** used only by the burning rite:
+
+- `GatheringRecord` / `world.gatherings` (`kind: 'pyre'`, focus corpse + tile, host, startedAt).
+- Quiet villagers (needs below resume lines; not mid eat/drink/rest) **soft-seek** the focus; no distance/time RSVP gate.
+- Solo host is enough; adjacent living attendees at completion bump `meetings` for every pair (may create stranger edges).
+- One log fact `character.burned` (dramatic); decay closes the gathering with no burn fact.
+
+**Build the real GroupEvent layer here (phase 2–3), not a second ad-hoc system:**
+
+| Concern | M14 stand-in | M17 direction |
+| --- | --- | --- |
+| Invite rules | Need-quiet only | Need-gated vs relationship-gated vs faction; optional caps |
+| Commitment | Soft seek only | RSVP / committed attend vs soft seek; failure if min unmet |
+| Concurrent events | Many pyres OK; seek nearest | Priority / stacking; director- or calendar-triggered festivals |
+| Relationship effect | `meetings++` for all adjacent pairs | Valence / trust; decide stranger edges vs deepen-only |
+| Presentation | Dramatic burn summary | Memories, chronicle templates, expression lines keyed on gathering facts |
+| Kinds | `pyre` only | Append-only catalog (festivals, dedications, later quest payoffs) |
+
+Do not replace the log spine. Gatherings stay world-scoped records; quests stay personal journeys.
+
 ## Not Feedback
 
 This is a systems milestone, not a small loop tweak.
