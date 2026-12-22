@@ -131,3 +131,11 @@ export function inventoryFor(world: SimulationWorld, holderId: string): Inventor
 
   return record ? record.stacks.map((stack) => ({ ...stack })) : [];
 }
+
+// Everything the holder carries is gone. Returns what was lost.
+export function clearInventory(world: SimulationWorld, holderId: string): InventoryStack[] {
+  const held = world.inventories.get(holderId)?.stacks.map((stack) => ({ ...stack })) ?? [];
+
+  world.inventories.delete(holderId);
+  return held;
+}

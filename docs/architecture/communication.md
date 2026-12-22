@@ -271,6 +271,7 @@ The command types are:
 | `intervention.bounty` | `x`, `y` (integer tile), optional `quantity` 1–5 (default 3) | admin, streamer, system |
 | `intervention.gift` | `characterId`, `item`, `quantity` 1–5 | admin, streamer, system |
 | `director.configure` | Optional `enabled`, `rules`, and threshold numbers | admin, streamer, system |
+| `quest.assign` | `characterId`, optional `kind` (`greet`, `explore`, `visit`, `expedition`) | admin, streamer, system |
 
 The world director issues interventions as `{ source: 'system', id: 'world-director' }` from inside the simulation, through `executeCommand` rather than the gateway. Only it sets the command's `reason`; the gateway schema has no such field. `director.configure` changes the running settings only; process restart reloads `SIMSAND_DIRECTOR*`.
 
@@ -350,7 +351,7 @@ Only selected events need durable storage. Transient movement updates should not
 
 ### Current implementation
 
-`DomainEvent` in `packages/shared` defines thin command receipts: `character.created`, `character.removed`, `intervention.applied`, and `director.configured` each carry a `logEventId` pointing at the simulation log fact (create/remove also write `character.created` / `character.removed` log types). Queue receipts (`viewer.queued`, `viewer.left_queue`) stay receipt-only. Each event has an `eventId`, `type`, `version` (`DOMAIN_EVENT_VERSION`, currently 1), `tick`, `elapsedSeconds`, `causedByCommandId` when a command caused it, and a typed `payload`.
+`DomainEvent` in `packages/shared` defines thin command receipts: `character.created`, `character.removed`, `intervention.applied`, `director.configured`, and `quest.assigned` each carry a `logEventId` pointing at the simulation log fact (create/remove also write `character.created` / `character.removed` log types). Queue receipts (`viewer.queued`, `viewer.left_queue`) stay receipt-only. Each event has an `eventId`, `type`, `version` (`DOMAIN_EVENT_VERSION`, currently 1), `tick`, `elapsedSeconds`, `causedByCommandId` when a command caused it, and a typed `payload`.
 
 The simulation attaches these receipts only when a command is applied, and returns them in the applied `CommandResult`. They are not the durable character log.
 

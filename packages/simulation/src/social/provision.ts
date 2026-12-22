@@ -10,6 +10,7 @@ import type { SimulationWorld } from '../core/world.js';
 import { MEAL_ITEM, heldQuantity } from '../economy/inventory.js';
 import { relationshipsFor } from '../history/records.js';
 import { HUNGER_RESUME_AT } from '../systems/needs.js';
+import { isAway, isShunned } from '../effects/effects.js';
 import type { CompanionRoute } from './companion.js';
 import { pairKey } from './relationships.js';
 
@@ -22,6 +23,7 @@ export function wantsFood(world: SimulationWorld, id: string): boolean {
   const eid = world.entityIds.get(id);
 
   if (eid === undefined || Lifecycle.state[eid] === DEAD) return false;
+  if (isAway(world, id) || isShunned(world, id)) return false;
   if (heldQuantity(world, id, MEAL_ITEM) >= 1) return false;
 
   return Needs.hunger[eid] > HUNGER_RESUME_AT || (Action.kind[eid] === EAT && Condition.eating[eid] === 1);
@@ -50,6 +52,8 @@ export function knownRecipientId(
 // next step toward where they stand now. Most meetings first; a tie keeps
 // the lowest stable ID.
 export function recipientRoute(world: SimulationWorld, eid: number, selfId: string): CompanionRoute | undefined {
+  if (isShunned(world, selfId)) return undefined;
+
   const known = relationshipsFor(world, selfId)
     .map((record) => ({ id: record.a === selfId ? record.b : record.a, meetings: record.meetings }))
     .filter((other) => other.meetings >= 1)

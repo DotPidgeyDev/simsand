@@ -103,6 +103,24 @@ describe('CommandGateway', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it('lets an admin assign a quest and refuses a viewer, an unknown kind and a stray field', async () => {
+    const { gateway, sent } = setup();
+    const assign = { protocolVersion: 1, command: { type: 'quest.assign', params: { characterId: 'ada', kind: 'visit' } } };
+
+    await gateway.submit(assign, admin);
+
+    expect(sent).toMatchObject([{ type: 'quest.assign', params: { characterId: 'ada', kind: 'visit' }, issuer: admin }]);
+    expect(await gateway.submit(assign, { source: 'viewer', id: 'viewer-1' })).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    expect(await gateway.submit({ ...assign, command: { type: 'quest.assign', params: { characterId: 'ada', kind: 'expedition' } } }, admin))
+      .toMatchObject({ status: 'applied' });
+    expect(await gateway.submit({ ...assign, command: { type: 'quest.assign', params: { characterId: 'ada', kind: 'journey' } } }, admin))
+      .toMatchObject({ status: 'rejected', reason: 'invalid_command' });
+    expect(sent).toHaveLength(2);
+    expect(await gateway.submit({ ...assign, command: { type: 'quest.assign', params: { characterId: 'ada', targetId: 'bob' } } }, admin))
+      .toMatchObject({ status: 'rejected', reason: 'invalid_command' });
+    expect(sent).toHaveLength(2);
+  });
+
   it('lets a viewer join the queue and refuses removal', async () => {
     const { gateway, sent } = setup();
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };

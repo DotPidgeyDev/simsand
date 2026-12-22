@@ -6,6 +6,7 @@ import type { CommandIssuer, CommandRequest, DirectorReason, SimulationLogType }
 import { executeCommand } from '../commands/execute-command.js';
 import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
+import { isAway } from '../effects/effects.js';
 import { Needs } from '../components/needs.js';
 import { Position } from '../components/position.js';
 import type { SimulationClock } from '../core/clock.js';
@@ -87,7 +88,7 @@ function livingCharacters(world: SimulationWorld): Living[] {
   const living: Living[] = [];
 
   for (const eid of query(world.ecs, [Identity, Lifecycle, Position])) {
-    if (Lifecycle.state[eid] !== DEAD) living.push({ eid, id: Identity.id[eid] });
+    if (Lifecycle.state[eid] !== DEAD && !isAway(world, Identity.id[eid])) living.push({ eid, id: Identity.id[eid] });
   }
 
   return living.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

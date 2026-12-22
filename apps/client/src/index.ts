@@ -73,6 +73,14 @@ if (operatorMode) {
   renderer.enableOperatorCamera();
   const cameraHint = document.querySelector<HTMLElement>('#camera-hint');
   if (cameraHint) cameraHint.hidden = false;
+
+  const pathsToggle = document.querySelector<HTMLLabelElement>('#paths-toggle');
+  const pathsInput = pathsToggle?.querySelector('input');
+
+  if (pathsToggle && pathsInput) {
+    pathsToggle.hidden = false;
+    pathsInput.addEventListener('change', () => renderer.setPathsVisible(pathsInput.checked));
+  }
 }
 
 if (panel) {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
+import { INTERVENTION_COMMAND_TYPES, QUEST_COMMAND_TYPES } from '@simsand/shared';
 
 import { writeBackup } from './backups.js';
 import { isLabourExpressionEntry } from '@simsand/shared';
@@ -39,6 +39,7 @@ const COMMAND_RATE_LIMIT = Number(process.env.SIMSAND_COMMAND_RATE_LIMIT ?? 10);
 const COMMAND_RATE_WINDOW_MS = Number(process.env.SIMSAND_COMMAND_RATE_WINDOW_MS ?? 60_000);
 const COMMAND_RECEIPT_MS = Number(process.env.SIMSAND_COMMAND_RECEIPT_MS ?? 24 * 60 * 60 * 1000);
 const INTERVENTION_COOLDOWN_MS = Number(process.env.SIMSAND_INTERVENTION_COOLDOWN_MS ?? 30_000);
+const QUEST_ASSIGN_COOLDOWN_MS = Number(process.env.SIMSAND_QUEST_ASSIGN_COOLDOWN_MS ?? 30_000);
 
 for (const [name, value] of [
   ['SIMSAND_LOG_RETENTION', LOG_RETENTION],
@@ -46,6 +47,7 @@ for (const [name, value] of [
   ['SIMSAND_COMMAND_RATE_WINDOW_MS', COMMAND_RATE_WINDOW_MS],
   ['SIMSAND_COMMAND_RECEIPT_MS', COMMAND_RECEIPT_MS],
   ['SIMSAND_INTERVENTION_COOLDOWN_MS', INTERVENTION_COOLDOWN_MS],
+  ['SIMSAND_QUEST_ASSIGN_COOLDOWN_MS', QUEST_ASSIGN_COOLDOWN_MS],
 ] as const) {
   if (!Number.isInteger(value) || value < 1) {
     throw new Error(`${name} must be a positive integer`);
@@ -212,7 +214,10 @@ const inspectionServer = createInspectionServer({
 const commandGateway = new CommandGateway(simulation, {
   rateLimit: { limit: COMMAND_RATE_LIMIT, windowMs: COMMAND_RATE_WINDOW_MS },
   receipts: store,
-  cooldowns: Object.fromEntries(INTERVENTION_COMMAND_TYPES.map((type) => [type, INTERVENTION_COOLDOWN_MS])),
+  cooldowns: {
+    ...Object.fromEntries(INTERVENTION_COMMAND_TYPES.map((type) => [type, INTERVENTION_COOLDOWN_MS])),
+    ...Object.fromEntries(QUEST_COMMAND_TYPES.map((type) => [type, QUEST_ASSIGN_COOLDOWN_MS])),
+  },
 });
 const commandServer = createCommandServer({
   viewers: store,

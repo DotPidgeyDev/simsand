@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { BASIC_NEEDS, COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES, ITEM_IDS } from '@simsand/shared';
+import { BASIC_NEEDS, COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES, ITEM_IDS, QUEST_COMMAND_TYPES, ASSIGNABLE_QUEST_KINDS } from '@simsand/shared';
 import type {
   CommandIssuer,
   CommandRejectionReason,
@@ -83,6 +83,10 @@ const commandRequestSchema = z.strictObject({
       params: z.strictObject({ characterId, item, quantity: interventionQuantity }),
     }),
     z.strictObject({
+      type: z.literal('quest.assign'),
+      params: z.strictObject({ characterId, kind: z.enum(ASSIGNABLE_QUEST_KINDS).optional() }),
+    }),
+    z.strictObject({
       type: z.literal('director.configure'),
       params: z.strictObject({
         enabled: z.boolean().optional(),
@@ -116,15 +120,15 @@ const commandRequestSchema = z.strictObject({
 const PERMISSIONS: Record<CommandSource, readonly CommandType[]> = {
   admin: [
     'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
-    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, ...QUEST_COMMAND_TYPES, 'director.configure',
   ],
   streamer: [
     'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
-    ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+    ...INTERVENTION_COMMAND_TYPES, ...QUEST_COMMAND_TYPES, 'director.configure',
   ],
   system: [
     'character.create', 'character.remove', 'character.spawnCorpse', 'rite.begin',
-    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, 'director.configure',
+    'viewer.leaveQueue', ...INTERVENTION_COMMAND_TYPES, ...QUEST_COMMAND_TYPES, 'director.configure',
   ],
   viewer: ['viewer.join'],
 };
@@ -283,7 +287,7 @@ export class CommandGateway {
   // Milliseconds until each cooled command type is free again for this issuer.
   remainingCooldowns(
     issuer: CommandIssuer,
-    types: readonly CommandType[] = INTERVENTION_COMMAND_TYPES,
+    types: readonly CommandType[] = [...INTERVENTION_COMMAND_TYPES, ...QUEST_COMMAND_TYPES],
     at = this.now(),
   ): Record<string, number> {
     const remaining: Record<string, number> = {};

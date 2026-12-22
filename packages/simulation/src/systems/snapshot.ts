@@ -13,6 +13,7 @@ import { toWorldMapData } from '../core/map.js';
 import type { WorldMap } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
 import { inventoryFor } from '../economy/inventory.js';
+import { isAway } from '../effects/effects.js';
 import { snapshotShelters } from '../shelter/shelter.js';
 
 import { Action } from '../components/action.js';
@@ -68,13 +69,13 @@ function snapshotReturning(world: SimulationWorld): Array<{ x: number; y: number
     .sort((left, right) => left.y - right.y || left.x - right.x);
 }
 
-function questDestination(
+function walkTarget(
   world: SimulationWorld,
   id: string,
 ): { x: number; y: number } | null {
-  const quest = world.quests.get(id);
+  const target = world.walkTargets.get(id);
 
-  return quest ? { x: quest.x, y: quest.y } : null;
+  return target ? { ...target } : null;
 }
 
 export function createWorldSnapshot(
@@ -93,6 +94,9 @@ export function createWorldSnapshot(
   for (const eid of entities) {
     const id = Identity.id[eid];
 
+    // Away on an expedition: not in the village, so not on the map.
+    if (isAway(world, id)) continue;
+
     entitySnapshots.push({
       id,
       x: Position.x[eid],
@@ -108,7 +112,7 @@ export function createWorldSnapshot(
       working: Condition.working[eid] === 1,
       lifecycle: LIFECYCLE_STATES[Lifecycle.state[eid]],
       inventory: inventoryFor(world, id),
-      destination: questDestination(world, id),
+      destination: walkTarget(world, id),
       viewerId: world.viewerByCharacter.get(id) ?? null,
       personality: snapshotPersonality(eid),
       ageBand: ageBandFor(Lifecycle.ageSeconds[eid], lifespanSeconds(Attributes.constitution[eid])),

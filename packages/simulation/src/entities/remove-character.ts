@@ -21,6 +21,10 @@ export function removeCharacter(
   world.inventories.delete(id);
   world.quests.delete(id);
   world.questCooldowns.delete(id);
+  world.renown.delete(id);
+  world.usedSites.delete(id);
+  world.effects.delete(id);
+  world.walkTargets.delete(id);
 
   const viewerId = world.viewerByCharacter.get(id);
 

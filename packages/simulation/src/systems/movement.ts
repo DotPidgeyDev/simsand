@@ -11,6 +11,8 @@ import { Condition } from '../components/condition.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Position } from '../components/position.js';
 import { Velocity } from '../components/velocity.js';
+import { Identity } from '../components/identity.js';
+import { isAway } from '../effects/effects.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 const MOVE = ACTION_IDS.indexOf('move');
@@ -46,9 +48,11 @@ export function updateMovement(
   deltaSeconds: number,
 ): void {
   const { width: worldWidth, height: worldHeight } = world.map;
-  const entities = query(world.ecs, [Position, Velocity]);
+  const entities = query(world.ecs, [Position, Velocity, Identity]);
 
   for (const eid of entities) {
+    if (isAway(world, Identity.id[eid])) continue;
+
     // Idle, rest, eat and drink all hold the character still. The recovery
     // flags are checked as well so a saved rest stops them on the first tick.
     if (

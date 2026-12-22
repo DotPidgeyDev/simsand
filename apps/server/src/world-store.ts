@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import { EFFECT_KINDS, EXPEDITION_OUTCOMES, EXPEDITION_TALES, ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -987,6 +987,52 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
 
   if (event.type === 'quest.started' && (!isFiniteNumber(payload.expiresAt) || payload.expiresAt < 0)) fail('expiry is invalid');
 
+  if (payload.target !== undefined && (typeof payload.target !== 'string' || payload.target.length === 0)) fail('target is invalid');
+
+  if (payload.assignedBy !== undefined) {
+    const issuer = payload.assignedBy as { source?: unknown; id?: unknown } | null;
+
+    if (
+      typeof issuer !== 'object'
+      || issuer === null
+      || !(COMMAND_SOURCES as readonly unknown[]).includes(issuer.source)
+      || typeof issuer.id !== 'string'
+      || issuer.id.length === 0
+    ) {
+      fail('assigner is invalid');
+    }
+  }
+
+  if (payload.outcome !== undefined && !(EXPEDITION_OUTCOMES as readonly unknown[]).includes(payload.outcome)) fail('names an unknown outcome');
+
+  if (event.type === 'quest.completed') {
+    if (payload.renown !== undefined && (!Number.isInteger(payload.renown) || (payload.renown as number) < 0)) fail('renown is invalid');
+
+    if (payload.kind === 'expedition' && payload.outcome === undefined) fail('has no outcome');
+
+    if (payload.tale !== undefined) {
+      const tales = payload.outcome === 'success' || payload.outcome === 'failure'
+        ? EXPEDITION_TALES[payload.outcome]
+        : [];
+
+      if (!(tales as readonly unknown[]).includes(payload.tale)) fail('names an unknown tale');
+    }
+
+    if (payload.reward !== undefined) {
+      const reward = payload.reward as { item?: unknown; quantity?: unknown } | null;
+
+      if (
+        typeof reward !== 'object'
+        || reward === null
+        || !(ITEM_IDS as readonly unknown[]).includes(reward.item)
+        || !Number.isInteger(reward.quantity)
+        || (reward.quantity as number) < 1
+      ) {
+        fail('reward is invalid');
+      }
+    }
+  }
+
   if (event.type === 'quest.abandoned' && !(QUEST_ABANDON_REASONS as readonly unknown[]).includes(payload.reason)) {
     fail('names an unknown reason');
   }
@@ -1121,6 +1167,8 @@ function assertQuests(world: Record<string, unknown>): void {
       || !ids.has(characterId)
       || travellers.has(characterId)
       || !(QUEST_KINDS as readonly unknown[]).includes(quest.kind)
+      || (quest.targetId !== undefined && (typeof quest.targetId !== 'string' || quest.targetId.length === 0))
+      || ((quest.kind === 'greet' || quest.kind === 'visit') && quest.targetId === undefined)
       || !Number.isInteger(quest.x)
       || !Number.isInteger(quest.y)
       || (quest.x as number) < 0
@@ -1148,6 +1196,74 @@ function assertQuests(world: Record<string, unknown>): void {
     }
 
     resting.add(id);
+  }
+}
+
+// Renown and used sites belong to characters in the world, once each.
+function assertQuestMemory(world: Record<string, unknown>): void {
+  if (!Array.isArray(world.renown) || !Array.isArray(world.usedSites)) {
+    throw new Error('World quest memory is missing');
+  }
+
+  const map = world.map as WorldMapData;
+  const ids = new Set((world.entities as { id: string }[]).map((entity) => entity.id));
+  const known = new Set<string>();
+
+  for (const entry of world.renown as Record<string, unknown>[]) {
+    const id = entry?.characterId;
+
+    if (typeof id !== 'string' || !ids.has(id) || known.has(id) || !Number.isInteger(entry.renown) || (entry.renown as number) < 1) {
+      throw new Error('World renown has an invalid entry');
+    }
+
+    known.add(id);
+  }
+
+  const used = new Set<string>();
+
+  for (const entry of world.usedSites as Record<string, unknown>[]) {
+    const id = entry?.characterId;
+
+    if (
+      typeof id !== 'string'
+      || !ids.has(id)
+      || used.has(id)
+      || !Array.isArray(entry.tiles)
+      || entry.tiles.length === 0
+      || !(entry.tiles as unknown[]).every((tile) => Number.isInteger(tile) && (tile as number) >= 0 && (tile as number) < map.width * map.height)
+    ) {
+      throw new Error('World used sites have an invalid entry');
+    }
+
+    used.add(id);
+  }
+}
+
+// Effects belong to characters in the world, name a known kind, and end at a
+// real time. One of each kind per character.
+function assertEffects(world: Record<string, unknown>): void {
+  if (!Array.isArray(world.effects)) {
+    throw new Error('World effects are missing');
+  }
+
+  const ids = new Set((world.entities as { id: string }[]).map((entity) => entity.id));
+  const seen = new Set<string>();
+
+  for (const effect of world.effects as Record<string, unknown>[]) {
+    const key = `${effect?.characterId}\u0000${effect?.kind}`;
+
+    if (
+      typeof effect?.characterId !== 'string'
+      || !ids.has(effect.characterId)
+      || !(EFFECT_KINDS as readonly unknown[]).includes(effect.kind)
+      || !isFiniteNumber(effect.until)
+      || effect.until < 0
+      || seen.has(key)
+    ) {
+      throw new Error('World effects have an invalid entry');
+    }
+
+    seen.add(key);
   }
 }
 
@@ -1552,6 +1668,14 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
   if (Number(world.version) >= 34) {
     assertShelterOccupancy(world);
+  }
+
+  if (Number(world.version) >= 36) {
+    assertQuestMemory(world);
+  }
+
+  if (Number(world.version) >= 37) {
+    assertEffects(world);
   }
 
   if (Number(world.version) >= 35) {

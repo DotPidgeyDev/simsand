@@ -45,7 +45,8 @@ import { pairKey } from '../social/relationships.js';
 // Version 22 predates a depleted pile's return.
 // Version 23 predates viewer ownership. Version 24 predates the world director.
 // Version 25 predates professions. Version 26 predates bring, practice and quests.
-// Version 27 predates repopulation.
+// Version 27 predates repopulation. Version 35 predates quest renown and the
+// sites each character has used. Version 36 predates timed effects.
 type PersistedEntityV2 = Omit<
   PersistedEntity,
   keyof CharacterProfile | 'resting' | 'eating' | 'drinking' | 'ageSeconds' | 'action' | 'actionSeconds' | 'cooldowns' | 'outcome'
@@ -55,7 +56,15 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV34 = Omit<PersistedWorld, 'version'> & {
+export type PersistedWorldV36 = Omit<PersistedWorld, 'version' | 'effects'> & {
+  version: 36;
+};
+
+export type PersistedWorldV35 = Omit<PersistedWorldV36, 'version' | 'renown' | 'usedSites'> & {
+  version: 35;
+};
+
+export type PersistedWorldV34 = Omit<PersistedWorldV35, 'version'> & {
   version: 34;
 };
 
@@ -257,6 +266,8 @@ export type UpgradeableWorld =
   | PersistedWorldV32
   | PersistedWorldV33
   | PersistedWorldV34
+  | PersistedWorldV35
+  | PersistedWorldV36
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -323,6 +334,14 @@ export function capturePersistedWorld(
     },
     quests: [...world.quests.values()].map((quest) => ({ ...quest })),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
+    renown: [...world.renown]
+      .map(([characterId, renown]) => ({ characterId, renown }))
+      .sort((left, right) => left.characterId.localeCompare(right.characterId)),
+    usedSites: [...world.usedSites]
+      .map(([characterId, tiles]) => ({ characterId, tiles: [...tiles].sort((left, right) => left - right) }))
+      .sort((left, right) => left.characterId.localeCompare(right.characterId)),
+    effects: [...world.effects.values()].flat().map((effect) => ({ ...effect }))
+      .sort((left, right) => left.characterId.localeCompare(right.characterId) || left.kind.localeCompare(right.kind)),
     gatherings: [...world.gatherings.values()].map((gathering) => ({ ...gathering })),
     shelterOccupancy: [...world.shelterOccupancy.entries()]
       .map(([key, characterId]) => ({
@@ -766,12 +785,29 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
 
     stampShelters(map, persisted.seed, occupied);
 
-    return {
+    return upgradePersistedWorld({
       ...persisted,
-      version: PERSISTED_WORLD_VERSION,
+      version: 35 as const,
       map: toWorldMapData(map),
       // Old grass-pad occupancy does not match the new building tiles.
       shelterOccupancy: [],
+    });
+  }
+
+  if (persisted.version === 35) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 36 as const,
+      renown: [],
+      usedSites: [],
+    });
+  }
+
+  if (persisted.version === 36) {
+    return {
+      ...persisted,
+      version: PERSISTED_WORLD_VERSION,
+      effects: [],
     };
   }
 
@@ -852,6 +888,12 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   };
   world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
+  world.renown = new Map(persisted.renown.map((entry) => [entry.characterId, entry.renown]));
+  world.usedSites = new Map(persisted.usedSites.map((entry) => [entry.characterId, new Set(entry.tiles)]));
+  world.effects = new Map();
+  for (const effect of persisted.effects) {
+    world.effects.set(effect.characterId, [...(world.effects.get(effect.characterId) ?? []), { ...effect }]);
+  }
   world.gatherings = new Map(persisted.gatherings.map((gathering) => [gathering.gatheringId, { ...gathering }]));
   placeGeneratedShelters(world);
   world.shelterOccupancy = new ShelterOccupancy(

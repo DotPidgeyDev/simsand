@@ -6,6 +6,8 @@ import type { ActionId, DerivedStats } from '@simsand/shared';
 import type { SimulationWorld } from '../core/world.js';
 import { tuning, tuningDefaults } from '../tuning.js';
 import { lifespanSeconds } from './lifecycle.js';
+import { isAway } from '../effects/effects.js';
+import { Identity } from '../components/identity.js';
 
 import { Action } from '../components/action.js';
 import { Attributes } from '../components/attributes.js';
@@ -71,10 +73,12 @@ function applyNeed(
 // Runs after the action choice. The flags say which need is recovering.
 // This system does not start or stop an action.
 export function updateNeeds(world: SimulationWorld, deltaSeconds: number): void {
-  const entities = query(world.ecs, [Needs, Attributes, Lifecycle, Condition]);
+  const entities = query(world.ecs, [Needs, Attributes, Lifecycle, Condition, Identity]);
 
   for (const eid of entities) {
     if (Lifecycle.state[eid] === DEAD) continue;
+    // Away on an expedition: needs hold where they were until the return.
+    if (isAway(world, Identity.id[eid])) continue;
 
     Needs.fatigue[eid] = applyNeed(
       Needs.fatigue[eid],

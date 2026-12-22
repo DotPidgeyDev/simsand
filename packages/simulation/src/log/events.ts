@@ -26,6 +26,7 @@ import { labourYield, practise } from '../economy/skill.js';
 import { removeCharacter } from '../entities/remove-character.js';
 import { adjacentAttendees, closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { eventsFor, eventsForPair, indexLogEvent, unindexLogEvent } from '../history/records.js';
+import { noteLabour, noteMeeting } from '../quests/quests.js';
 import { rememberEvent } from '../social/memories.js';
 import { pairKey, rememberMeeting, sortedPair } from '../social/relationships.js';
 
@@ -313,7 +314,35 @@ export function recordBluff(
   );
 }
 
+// The actions that are a meeting: each one is a fact between two people and
+// counts toward their relationship.
+const MEETING_ACTIONS: readonly ActionId[] = ['greet', 'comfort', 'keep', 'confide', 'bluff'];
+
+// Labour that happens at a camp or a pile, and so makes the site theirs.
+const SITE_LABOUR: readonly ActionId[] = ['work', 'gather', 'craft'];
+
 export function recordActionEnding(
+  world: SimulationWorld,
+  eid: number,
+  actorId: string,
+  action: ActionId,
+  result: ActionResult,
+  otherId?: string,
+): SimulationLogEvent | undefined {
+  // A site is read before the labour changes it: the last unit of a pile
+  // removes the pile.
+  if (result === 'completed' && SITE_LABOUR.includes(action)) noteLabour(world, eid, actorId);
+
+  const event = endAction(world, eid, actorId, action, result, otherId);
+
+  if (event && result === 'completed' && otherId && MEETING_ACTIONS.includes(action)) {
+    noteMeeting(world, actorId, otherId);
+  }
+
+  return event;
+}
+
+function endAction(
   world: SimulationWorld,
   eid: number,
   actorId: string,

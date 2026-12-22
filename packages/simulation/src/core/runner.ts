@@ -11,6 +11,7 @@ import { updateMovement } from '../systems/movement.js';
 import { renewPiles } from '../economy/nodes.js';
 import { updateNeeds } from '../systems/needs.js';
 import { updateQuests } from '../quests/quests.js';
+import { expireEffects } from '../effects/effects.js';
 import { populationDefaults, updatePopulation } from '../population/population.js';
 import type { PopulationSettings } from '../population/population.js';
 
@@ -60,6 +61,7 @@ export function tickSimulation(runner: SimulationRunner): void {
   updateNeeds(runner.world, deltaSeconds);
   updateMovement(runner.world, deltaSeconds);
   updateQuests(runner.world, deltaSeconds);
+  expireEffects(runner.world);
   if (runner.director) updateDirector(runner.world, runner.clock, runner.director);
   advanceClock(runner.clock);
 }

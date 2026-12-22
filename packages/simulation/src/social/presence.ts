@@ -7,6 +7,7 @@ import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
 import { Position } from '../components/position.js';
 import type { SimulationWorld } from '../core/world.js';
+import { isAway, isShunned } from '../effects/effects.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
@@ -20,6 +21,8 @@ export function buildOccupancy(world: SimulationWorld): Map<number, number[]> {
 
   for (const eid of query(world.ecs, [Identity, Position, Lifecycle])) {
     if (Lifecycle.state[eid] === DEAD) continue;
+    // Away on an expedition: not in the village, so nobody is beside them.
+    if (isAway(world, Identity.id[eid])) continue;
 
     const key = tileKey(width, Position.x[eid], Position.y[eid]);
     const bucket = occupancy.get(key);
@@ -119,6 +122,7 @@ export function isAdjacentLiving(world: SimulationWorld, eid: number, targetId: 
 
   if (other === undefined) return false;
   if (Lifecycle.state[other] === DEAD) return false;
+  if (isAway(world, targetId)) return false;
 
   return isAdjacentTile(world, eid, other);
 }
@@ -161,4 +165,16 @@ function isAdjacentTile(world: SimulationWorld, eid: number, other: number): boo
   const dy = Math.floor(Position.y[eid]) - Math.floor(Position.y[other]);
 
   return Math.max(Math.abs(dx), Math.abs(dy)) <= 1;
+}
+
+// Neighbours a character can be friendly with. A shunned character has none,
+// and nobody shunned is among anyone else's.
+export function sociableNeighbors(
+  world: SimulationWorld,
+  selfId: string,
+  nearby: readonly NearbyLiving[],
+): NearbyLiving[] {
+  if (isShunned(world, selfId)) return [];
+
+  return nearby.filter((neighbor) => !isShunned(world, neighbor.id));
 }

@@ -106,6 +106,20 @@ describe('interventions', () => {
 
     expect(executeCommand(world, clock, command({ type: 'intervention.gift', params: { characterId: 'hero', item: 'goods', quantity: 1 } })))
       .toMatchObject({ status: 'rejected', reason: 'character_dead' });
+
+    Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('alive');
+    world.quests.set('hero', {
+      questId: 'log-away',
+      characterId: 'hero',
+      kind: 'expedition',
+      x: 3,
+      y: 2,
+      startedAt: 0,
+      expiresAt: 400,
+    });
+
+    expect(executeCommand(world, clock, command({ type: 'intervention.bless', params: { characterId: 'hero' } }, 'cmd-away')))
+      .toMatchObject({ status: 'rejected', reason: 'character_away' });
     expect(heldQuantity(world, 'hero', 'goods')).toBe(0);
     expect(world.log).toEqual([]);
   });

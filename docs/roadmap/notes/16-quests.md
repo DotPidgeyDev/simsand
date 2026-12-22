@@ -69,3 +69,40 @@ Still to design when starting Tier 2:
 - Shelter (15) and corpse/population rules may affect “who is present”
   when Tier 2 absences exist.
 - Expression (13) can later flavour quest lines; do not block Tier 1 on it.
+
+
+## First pass shipped (2026-12-22)
+
+Tier 1 is live; see the Milestone 16 section of `milestones.md`. Decisions
+taken while building it:
+
+- Novelty for greet and visit is read from relationships. Explore uses a
+  saved set of sites each character has laboured at, because the log is
+  capped and would forget old sites. A camp is one site, however many tiles.
+- Explore finishes on any completed labour at the site. While it is under
+  way the job done there is the one the site allows, whatever the profession.
+- Visit targets the acquaintance seen longest ago, so it differs from keep,
+  which walks to whoever was met most.
+- The quest target wins the social pick when adjacent, and the quest action
+  gets a score boost so it happens once the character arrives.
+- Reward: +1 renown and one seeded item. Renown has no behaviour reader
+  until Milestone 17 (standing).
+- Limit 360s, rest 300s, retry 60s, 2 starts per 5s, cap a quarter of the
+  living. Journeys keep their own rules and look first.
+
+Still rough: about half of explores expire, mostly when needs interrupt the
+walk. Worth a look under Feedback.
+
+## Tier 2 — shipped (2026-12-22)
+
+The journey stays in `QUEST_KINDS` so an old save can finish one. New departures are expeditions.
+
+- An ambitious character with quiet needs leaves for 300–600 seconds. At most three are away, and never more than 15% of the living. The same rest as a journey follows the return.
+- While away they are hidden: omitted from the snapshot, not a neighbour, not a social or quest target. Needs freeze, movement stops, and any bed is released. They still count as living, so the population floor does not replace them.
+- The outcome is drawn from the world seed and the quest. Success brings one of each item, +1 renown, and `blessed` for 300 seconds. Failure clears their inventory, −1 renown (not below 0), and `burdened` plus `shunned` for 300 seconds.
+- The return also names a tale, chosen from the seed and the quest: fifteen success lines and fifteen failure lines. The tale is saved on the `quest.completed` fact. Rewards do not yet depend on which tale it was.
+- Effects are saved timed records. They do not rewrite stats, meetings or renown. Blessed raises the urgent-need line to 0.95, burdened lowers it to 0.6. Shunned means no friendly interactions in either direction. Effects expire on their own.
+- `quest.assign` can send someone on an expedition. Bless, curse and gift refuse a character who is away.
+- Path tracing is a debug toggle, off by default, including on the stream. On, every walk with a destination is traced. The toggle is on the operator page (`?streamer` or `?admin`).
+- Save format 37 adds `effects`. A version 36 save gains an empty list.
+- Death while away still abandons the expedition. There is no injury outcome.

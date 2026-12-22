@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { PERSISTED_WORLD_VERSION } from '@simsand/shared';
+import { PERSISTED_WORLD_VERSION, TERRAIN_TYPES } from '@simsand/shared';
 import type { PersistedWorld, SimulationLogEvent } from '@simsand/shared';
 import { generateCharacterProfile, generateResourceNodes, generateWorldMap, professionFor, spriteIdFor, startingAgeSeconds, toWorldMapData } from '@simsand/simulation';
 
@@ -20,7 +20,8 @@ function world(tick: number): PersistedWorld {
     tick,
     elapsedSeconds: tick / 10,
     fixedDeltaSeconds: 0.1,
-    map: { width: 2, height: 2, tiles: [0, 1, 2, 0] },
+    // Format 35 and later need a shelter tile somewhere on the map.
+    map: { width: 2, height: 2, tiles: [0, 1, 2, TERRAIN_TYPES.indexOf('shelter')] },
     entities: [
       {
         id: 'character-0001',
@@ -56,6 +57,9 @@ function world(tick: number): PersistedWorld {
     director: { lastActAt: null, targeted: [], hungrySince: [], cursedHoldings: [] },
     quests: [],
     questCooldowns: [],
+    renown: [],
+    usedSites: [],
+    effects: [],
     gatherings: [],
     shelterOccupancy: [],
     population: { lastArrivalAt: null },
@@ -426,6 +430,18 @@ describe('WorldStore', () => {
     expect(broken('log-6', 'quest.abandoned', { ...quest, reason: 'bored' })).toThrow('unknown reason');
     expect(broken('log-7', 'character.encountered', { questId: 'log-1', encounter: 'cache', item: 'gold', quantity: 2 })).toThrow('unknown item');
     expect(broken('log-8', 'quest.completed', { kind: 'journey', destination: { x: 1, y: 1 } })).toThrow('no quest id');
+    expect(broken('log-9', 'quest.completed', { questId: 'log-1', kind: 'expedition', destination: { x: 1, y: 1 }, renown: 0 })).toThrow('no outcome');
+    expect(broken('log-11', 'quest.completed', { questId: 'log-1', kind: 'expedition', destination: { x: 1, y: 1 }, outcome: 'failure', tale: 'dragon_slain', renown: 0 })).toThrow('unknown tale');
+
+    store.save({
+      ...world(3),
+      log: [{
+        ...base,
+        eventId: 'log-10',
+        type: 'quest.completed',
+        payload: { questId: 'log-1', kind: 'expedition', destination: { x: 1, y: 1 }, outcome: 'failure', tale: 'witch_cat_lost', renown: 0 },
+      }],
+    });
   });
 
   it('stores an arrival and the time of the last one, and refuses either when malformed', () => {
@@ -465,6 +481,45 @@ describe('WorldStore', () => {
       .toThrow('quests have an invalid entry');
     expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), quests: [{ ...quest, x: 2 }] })))
       .toThrow('quests have an invalid entry');
+  });
+
+  it('restores renown and used sites, and refuses malformed ones or a greet with nobody named', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const greet = { questId: 'log-1', characterId: 'character-0001', kind: 'greet' as const, x: 1, y: 1, targetId: 'character-0009', startedAt: 0, expiresAt: 360 };
+    const memory = {
+      quests: [greet],
+      renown: [{ characterId: 'character-0001', renown: 2 }],
+      usedSites: [{ characterId: 'character-0001', tiles: [0, 3] }],
+    };
+
+    store.save({ ...world(1), ...memory });
+
+    expect(store.loadLatest()).toMatchObject(memory);
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), quests: [{ ...greet, targetId: undefined }] })))
+      .toThrow('quests have an invalid entry');
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), renown: [{ characterId: 'nobody', renown: 1 }] })))
+      .toThrow('renown has an invalid entry');
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), usedSites: [{ characterId: 'character-0001', tiles: [4] }] })))
+      .toThrow('used sites have an invalid entry');
+  });
+
+  it('restores timed effects and an expedition under way, and refuses a broken effect', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const quest = { questId: 'log-1', characterId: 'character-0001', kind: 'expedition' as const, x: 1, y: 1, startedAt: 0, expiresAt: 400 };
+    const effects = [{ characterId: 'character-0001', kind: 'blessed' as const, until: 300 }];
+
+    store.save({ ...world(1), quests: [quest], effects });
+
+    expect(store.loadLatest()).toMatchObject({ quests: [quest], effects });
+    expect(() => parsePersistedWorld(JSON.stringify({ ...world(2), effects: [{ characterId: 'character-0001', kind: 'cursed', until: 10 }] })))
+      .toThrow('effects have an invalid entry');
+    expect(() => parsePersistedWorld(JSON.stringify({
+      ...world(2),
+      effects: [
+        { characterId: 'character-0001', kind: 'blessed', until: 10 },
+        { characterId: 'character-0001', kind: 'blessed', until: 20 },
+      ],
+    }))).toThrow('effects have an invalid entry');
   });
 
   it('refuses a saved world whose director memory is malformed', () => {

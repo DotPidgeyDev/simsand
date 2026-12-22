@@ -36,7 +36,9 @@ export interface EntitySnapshot {
   lifecycle: LifecycleState;
   // Sparse stacks this character holds. Empty when they hold nothing.
   inventory: InventoryStack[];
-  // Destination tile while on a journey. Null when they are not.
+  // Where their current walk is headed: a need, a person, a worksite or a
+  // quest. Null when they are not walking anywhere in particular. A debug
+  // view; the stream leaves it hidden.
   destination: { x: number; y: number } | null;
   // Server-issued viewer id when a viewer owns this character.
   viewerId: string | null;
@@ -82,7 +84,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 35;
+export const PERSISTED_WORLD_VERSION = 37;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -263,13 +265,124 @@ export const DECAY_CAUSES = ['decay'] as const;
 export type DecayCause = (typeof DECAY_CAUSES)[number];
 
 // Append only. Saved quests and events keep the name. A journey is a walk to
-// a distant camp.
-export const QUEST_KINDS = ['journey'] as const;
+// a distant camp, kept so an older save can finish one. The small kinds are
+// short local errands: greet someone not yet met, explore a camp or pile not
+// yet used, visit someone not seen in a while. An expedition leaves the
+// village for a stretch and comes back better or worse off.
+export const QUEST_KINDS = ['journey', 'greet', 'explore', 'visit', 'expedition'] as const;
 
 export type QuestKind = (typeof QUEST_KINDS)[number];
 
-// Append only. Why a quest ended without arriving.
-export const QUEST_ABANDON_REASONS = ['expired', 'died'] as const;
+// The kinds a character can run as a small errand. An admin assigns one of
+// these, and the world starts them under its own rules.
+export const SMALL_QUEST_KINDS = ['greet', 'explore', 'visit'] as const satisfies readonly QuestKind[];
+
+export type SmallQuestKind = (typeof SMALL_QUEST_KINDS)[number];
+
+// The kinds an admin can assign: the small errands and the expedition.
+export const ASSIGNABLE_QUEST_KINDS = [...SMALL_QUEST_KINDS, 'expedition'] as const satisfies readonly QuestKind[];
+
+export type AssignableQuestKind = (typeof ASSIGNABLE_QUEST_KINDS)[number];
+
+// Append only. A timed change to how a character meets the world. `blessed`
+// raises the line where a need interrupts them and `burdened` lowers it.
+// `shunned` cuts them off from friendly company. Saved with the world.
+export const EFFECT_KINDS = ['blessed', 'burdened', 'shunned'] as const;
+
+export type EffectKind = (typeof EFFECT_KINDS)[number];
+
+export interface EffectRecord {
+  characterId: string;
+  kind: EffectKind;
+  // Elapsed simulation seconds when it ends.
+  until: number;
+}
+
+// Append only. How an expedition ended.
+export const EXPEDITION_OUTCOMES = ['success', 'failure'] as const;
+
+export type ExpeditionOutcome = (typeof EXPEDITION_OUTCOMES)[number];
+
+// Append only. What the chronicle says happened while a villager was away.
+// The id is saved on the return; the line is the clause after "returned after".
+// Later, a tale can choose its own reward and difficulty.
+export const EXPEDITION_TALES = {
+  success: [
+    'dragon_slain',
+    'wolves_driven',
+    'relic_returned',
+    'ford_opened',
+    'pilgrims_guided',
+    'witch_cat_found',
+    'granary_saved',
+    'mine_mapped',
+    'tax_cart_escorted',
+    'signet_recovered',
+    'blight_lifted',
+    'pass_opened',
+    'tourney_won',
+    'toll_lowered',
+    'child_pulled',
+  ],
+  failure: [
+    'witch_cat_lost',
+    'dragon_trail_lost',
+    'shrine_emptied',
+    'gate_refused',
+    'false_map',
+    'blight_held',
+    'cart_lost',
+    'relic_outbid',
+    'mine_collapsed',
+    'grain_missed',
+    'wrong_chapel',
+    'ferry_refused',
+    'watch_late',
+    'feud_unsettled',
+    'tourney_lost',
+  ],
+} as const;
+
+export type ExpeditionTale =
+  | (typeof EXPEDITION_TALES.success)[number]
+  | (typeof EXPEDITION_TALES.failure)[number];
+
+export const EXPEDITION_TALE_LINES: Record<ExpeditionTale, string> = {
+  dragon_slain: 'slaying the dragon that was harassing the local lord',
+  wolves_driven: 'driving the wolves from the mill road',
+  relic_returned: "bringing the abbey's stolen relic home",
+  ford_opened: 'breaking the watch on the river ford',
+  pilgrims_guided: 'guiding the lost pilgrims to the hill shrine',
+  witch_cat_found: "finding the witch's black cat and carrying it home",
+  granary_saved: 'putting out the fire in the abbey granary',
+  mine_mapped: 'mapping the old mine the surveyors had lost',
+  tax_cart_escorted: 'escorting the tax cart through the bandit wood',
+  signet_recovered: "recovering the lord's signet from the drowned chapel",
+  blight_lifted: 'lifting the blight from the south fields',
+  pass_opened: 'bringing word that the mountain pass stands open',
+  tourney_won: 'winning the tourney purse for the village',
+  toll_lowered: 'bargaining the marsh toll down for the village',
+  child_pulled: "pulling the miller's child from the weir",
+  witch_cat_lost: "failing to find the local witch's black cat",
+  dragon_trail_lost: "losing the dragon's trail in the high passes",
+  shrine_emptied: 'arriving after the bandits had emptied the shrine',
+  gate_refused: "being turned back at the lord's gate",
+  false_map: 'following a false map into the salt marsh',
+  blight_held: 'failing to lift the blight from the south fields',
+  cart_lost: 'losing the escort cart in the flooded ford',
+  relic_outbid: 'being outbid for the relic in the market town',
+  mine_collapsed: 'finding the old mine collapsed and empty',
+  grain_missed: 'coming home without the promised winter grain',
+  wrong_chapel: 'mistaking the wrong chapel for the drowned one',
+  ferry_refused: 'being refused passage by the ferry keeper',
+  watch_late: 'arriving too late to warn the border watch',
+  feud_unsettled: "failing to settle the millers' feud",
+  tourney_lost: 'losing the tourney bout on the first morning',
+};
+
+// Append only. Why a quest ended without arriving. `target_lost` is a person
+// who died or left, or a pile that is gone.
+export const QUEST_ABANDON_REASONS = ['expired', 'died', 'target_lost'] as const;
 
 export type QuestAbandonReason = (typeof QUEST_ABANDON_REASONS)[number];
 
@@ -302,9 +415,12 @@ export interface QuestRecord {
   questId: string;
   characterId: string;
   kind: QuestKind;
-  // The destination tile.
+  // The destination tile. For a quest about a person, where they stood when
+  // it began.
   x: number;
   y: number;
+  // The person a greet or visit is about.
+  targetId?: string;
   startedAt: number;
   expiresAt: number;
 }
@@ -382,6 +498,20 @@ interface QuestCause {
   questId: string;
   kind: QuestKind;
   destination: { x: number; y: number };
+  // The person a greet or visit is about.
+  target?: string;
+  // Who assigned it. Missing when the world started it.
+  assignedBy?: CommandIssuer;
+  // Present on the end of an expedition.
+  outcome?: ExpeditionOutcome;
+  // The tale chosen for that return. Missing on returns written before tales.
+  tale?: ExpeditionTale;
+}
+
+// What a small quest paid out on completion. Renown is their new total.
+interface QuestReward {
+  reward?: { item: ItemId; quantity: number };
+  renown?: number;
 }
 
 export interface LifecycleLogPayloads {
@@ -389,7 +519,7 @@ export interface LifecycleLogPayloads {
   // Body removed after corpseSeconds. Stacks vanish with it until looting exists.
   'character.decayed': { cause: DecayCause; ageSeconds: number; diedAt: number };
   'quest.started': QuestCause & { expiresAt: number };
-  'quest.completed': QuestCause;
+  'quest.completed': QuestCause & QuestReward;
   'quest.abandoned': QuestCause & { reason: QuestAbandonReason };
   // A cache names what was found. A traveller shares a meal and water.
   'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
@@ -598,10 +728,16 @@ export interface PersistedWorld {
   nodes: ResourceNode[];
   returning: PileReturn[];
   director: PersistedDirector;
-  // Journeys under way, at most one per character.
+  // Quests under way, at most one per character.
   quests: QuestRecord[];
   // When each character may set out again after their last quest ended.
   questCooldowns: Array<{ characterId: string; until: number }>;
+  // Quests completed, by character. Only those with at least one appear.
+  renown: Array<{ characterId: string; renown: number }>;
+  // Camps and piles each character has done labour at, as tile indexes.
+  usedSites: Array<{ characterId: string; tiles: number[] }>;
+  // Timed effects still running.
+  effects: EffectRecord[];
   // Open gatherings (pyres). Empty when none are under way.
   gatherings: GatheringRecord[];
   // Who sleeps on which shelter tile. Sites themselves regenerate from the map.
@@ -710,6 +846,12 @@ export type CommandRequest =
       params: { characterId: string; item: ItemId; quantity: number };
     }
   | {
+      // Send a character on a small errand. Without a kind the world picks one
+      // that can work for them.
+      type: 'quest.assign';
+      params: { characterId: string; kind?: AssignableQuestKind };
+    }
+  | {
       // Patch the running director. Omitted fields stay as they are. Startup
       // env is unchanged and becomes the default again on the next process.
       type: 'director.configure';
@@ -723,6 +865,9 @@ export const INTERVENTION_COMMAND_TYPES = [
 ] as const satisfies readonly CommandType[];
 
 export type InterventionCommandType = (typeof INTERVENTION_COMMAND_TYPES)[number];
+
+// Commands that steer a story beat without changing anyone's needs.
+export const QUEST_COMMAND_TYPES = ['quest.assign'] as const satisfies readonly CommandType[];
 
 export type SimulationCommand = CommandRequest & {
   commandId: string;
@@ -758,6 +903,7 @@ export type DomainEvent =
     }>
   | DomainEventBase<'viewer.left_queue', { viewerId: string }>
   | DomainEventBase<'intervention.applied', { logEventId: string; logType: InterventionLogType }>
+  | DomainEventBase<'quest.assigned', { logEventId: string; questId: string; kind: QuestKind }>
   | DomainEventBase<'director.configured', { logEventId: string; config: DirectorConfig }>;
 
 export type CommandRejectionReason =
@@ -776,8 +922,11 @@ export type CommandRejectionReason =
   | 'idempotency_conflict'
   | 'banned'
   | 'character_dead'
+  | 'character_away'
   | 'tile_unavailable'
-  | 'on_cooldown';
+  | 'on_cooldown'
+  | 'quest_active'
+  | 'no_quest_target';
 
 export type CommandResult =
   | {
@@ -822,6 +971,12 @@ export interface EntityInspection extends CharacterProfile {
   // Practice has reached the point where their own job yields twice.
   skilled: boolean;
   quest: QuestRecord | null;
+  // Small quests completed.
+  renown: number;
+  // Away on an expedition, and so not in the village.
+  away: boolean;
+  // Effects running now.
+  effects: EffectRecord[];
   resting: boolean;
   eating: boolean;
   drinking: boolean;

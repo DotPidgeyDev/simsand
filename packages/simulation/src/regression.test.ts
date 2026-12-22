@@ -28,7 +28,8 @@ import { removeCharacter } from './entities/remove-character.js';
 import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
 import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
-import { CACHE_QUANTITY, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_MIN_STEPS, QUEST_REST_SECONDS, encounterFor, updateQuests } from './quests/quests.js';
+import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, expeditionOutcome, startQuest, updateQuests } from './quests/quests.js';
+import { isAway } from './effects/effects.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
 import { populationDefaults, updatePopulation } from './population/population.js';
@@ -171,6 +172,8 @@ describe('saved character regression', () => {
     Needs.thirst[eid] = 0.2;
     Needs.fatigue[eid] = 0.2;
     Personality.curiosity[eid] = 1;
+    // Ambition would send them out of the village on the first quest check.
+    Personality.ambition[eid] = 0;
     Lifecycle.ageSeconds[eid] = 0;
 
     const runner = createSimulationRunner(world, createSimulationClock());
@@ -1292,8 +1295,8 @@ describe('milestone 09 behaviour', () => {
     expect(ACTION_IDS.slice(16, 17)).toEqual(['bring']);
     expect(MEMORY_KINDS.slice(7)).toEqual(['bringing']);
     expect(SIMULATION_LOG_TYPES.slice(14, 18)).toEqual(['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered']);
-    expect(QUEST_KINDS).toEqual(['journey']);
-    expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died']);
+    expect(QUEST_KINDS.slice(0, 1)).toEqual(['journey']);
+    expect(QUEST_ABANDON_REASONS.slice(0, 2)).toEqual(['expired', 'died']);
     expect(ENCOUNTER_KINDS).toEqual(['cache', 'traveller']);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(27);
   });
@@ -1393,7 +1396,7 @@ describe('milestone 09 behaviour', () => {
     Needs.thirst[eid] = 0.1;
     Needs.fatigue[eid] = 0;
     for (const trait of PERSONALITY_TRAITS) Personality[trait][eid] = 0;
-    // Lazy and incurious, so only the journey sets them walking.
+    // Lazy and incurious, so only ambition sends them out of the village.
     Personality.ambition[eid] = 1;
     Attributes.constitution[eid] = 10;
     Lifecycle.ageSeconds[eid] = 0;
@@ -1401,10 +1404,10 @@ describe('milestone 09 behaviour', () => {
     return { world, eid, runner: createSimulationRunner(world, createSimulationClock()) };
   }
 
-  it('sends an ambitious character on a journey to a distant camp, then brings an encounter there', () => {
+  it('sends an ambitious character out of the village, hidden, and brings them back', () => {
     expect(QUEST_AMBITION).toBe(0.6);
-    expect(QUEST_MIN_STEPS).toBe(16);
-    expect(QUEST_LIMIT_SECONDS).toBe(600);
+    expect(EXPEDITION_MIN_SECONDS).toBe(300);
+    expect(EXPEDITION_MAX_SECONDS).toBe(600);
     expect(QUEST_REST_SECONDS).toBe(900);
 
     const { world, eid, runner } = traveller();
@@ -1413,53 +1416,91 @@ describe('milestone 09 behaviour', () => {
     tickSimulation(runner);
 
     const quest = world.quests.get('ada')!;
-    expect(quest).toMatchObject({ characterId: 'ada', kind: 'journey', x: 25, y: 1 });
-    expect(inspectCharacter(world, 'ada')?.quest).toEqual(quest);
+    const hunger = Needs.hunger[eid];
+    expect(quest).toMatchObject({ characterId: 'ada', kind: 'expedition' });
+    expect(quest.expiresAt - quest.startedAt).toBeGreaterThanOrEqual(EXPEDITION_MIN_SECONDS);
+    expect(quest.expiresAt - quest.startedAt).toBeLessThanOrEqual(EXPEDITION_MAX_SECONDS);
+    expect(isAway(world, 'ada')).toBe(true);
+    expect(inspectCharacter(world, 'ada')).toMatchObject({ away: true, quest });
+    expect(createWorldSnapshot(world, runner.clock.tick, runner.clock.elapsedSeconds).entities).toEqual([]);
 
-    for (let i = 0; i < 6000 && world.quests.has('ada'); i++) tickSimulation(runner);
+    const stood = { x: Position.x[eid], y: Position.y[eid] };
+    for (let i = 0; i < 20; i++) tickSimulation(runner);
 
-    const found = encounterFor(world.seed, quest.questId);
-    const facts = world.log.filter((event) => event.type.startsWith('quest.') || event.type === 'character.encountered');
+    expect(Position.x[eid]).toBe(stood.x);
+    expect(Position.y[eid]).toBe(stood.y);
+    expect(Needs.hunger[eid]).toBe(hunger);
 
-    expect(facts.map((event) => event.type)).toEqual(['quest.started', 'quest.completed', 'character.encountered']);
-    expect(facts[2]!.payload).toEqual({ questId: quest.questId, ...found });
-    expect(Math.floor(Position.x[eid])).toBe(25);
+    world.elapsedSeconds = quest.expiresAt;
+    updateQuests(world, 0.1);
+
+    const outcome = expeditionOutcome(world.seed, quest.questId);
+    const facts = world.log.filter((event) => event.type.startsWith('quest.'));
+
+    expect(facts.map((event) => event.type)).toEqual(['quest.started', 'quest.completed']);
+    expect(facts[1]!.payload).toMatchObject({ kind: 'expedition', outcome });
+    expect(isAway(world, 'ada')).toBe(false);
     expect(world.questCooldowns.get('ada')).toBe(world.elapsedSeconds + QUEST_REST_SECONDS);
-    if (found.encounter === 'cache') expect(heldQuantity(world, 'ada', found.item!)).toBeGreaterThanOrEqual(CACHE_QUANTITY);
-    expect(chronicleSince(world, cursor).entries.map((entry) => entry.tier)).toEqual(['notable', 'significant', 'dramatic']);
+    if (outcome === 'success') {
+      expect(ITEM_IDS.every((item) => heldQuantity(world, 'ada', item) >= 1)).toBe(true);
+      expect(world.renown.get('ada')).toBe(1);
+      expect(inspectCharacter(world, 'ada')?.effects).toMatchObject([{ kind: 'blessed' }]);
+    } else {
+      expect(heldQuantity(world, 'ada', 'food') + heldQuantity(world, 'ada', 'goods') + heldQuantity(world, 'ada', 'material')).toBe(0);
+      expect(inspectCharacter(world, 'ada')?.effects.map((effect) => effect.kind).sort()).toEqual(['burdened', 'shunned']);
+    }
+    expect(chronicleSince(world, cursor).entries.map((entry) => entry.tier)).toEqual(['notable', 'significant']);
     expect(economyViolations(world)).toEqual([]);
   });
 
-  it('does not work at a camp it passes while the journey is under way', () => {
+  it('does not work or walk while the expedition is under way', () => {
     const { world, eid, runner } = traveller();
     Personality.industriousness[eid] = 1;
     world.map.tiles[nodeKey(30, 3, 1)] = TERRAIN_TYPES.indexOf('camp');
 
     tickSimulation(runner);
-    expect(world.quests.get('ada')).toMatchObject({ x: 25 });
+    expect(world.quests.get('ada')).toMatchObject({ kind: 'expedition' });
 
+    const stood = Position.x[eid];
     for (let i = 0; i < 100; i++) tickSimulation(runner);
 
-    expect(Position.x[eid]).toBeGreaterThan(4);
+    expect(Position.x[eid]).toBe(stood);
     expect(world.log.some((event) => event.type === 'action.ended' && event.payload.action === 'work')).toBe(false);
   });
 
-  it('keeps a journey under way through a save, and abandons it on the time limit or death', () => {
-    for (const reason of ['expired', 'died'] as const) {
-      const { world, eid, runner } = traveller();
-      tickSimulation(runner);
+  it('keeps an expedition under way through a save, and ends it on the time limit or death', () => {
+    const { world, eid, runner } = traveller();
+    tickSimulation(runner);
 
-      const { world: restored } = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed)));
-      expect(restored.quests.get('ada')).toEqual(world.quests.get('ada'));
+    const { world: restored } = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed)));
+    expect(restored.quests.get('ada')).toEqual(world.quests.get('ada'));
+    expect(isAway(restored, 'ada')).toBe(true);
 
-      if (reason === 'expired') world.elapsedSeconds = world.quests.get('ada')!.expiresAt;
-      else Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
+    world.elapsedSeconds = world.quests.get('ada')!.expiresAt;
+    updateQuests(world, 0.1);
+    expect(world.quests.has('ada')).toBe(false);
+    expect(world.log.some((event) => event.type === 'quest.completed' && event.payload.kind === 'expedition')).toBe(true);
 
-      updateQuests(world, 0.1);
+    const dying = traveller();
+    tickSimulation(dying.runner);
+    Lifecycle.state[dying.eid] = LIFECYCLE_STATES.indexOf('dead');
+    updateQuests(dying.world, 0.1);
+    expect(dying.world.quests.has('ada')).toBe(false);
+    expect(dying.world.log.filter((event) => event.type === 'quest.abandoned')).toMatchObject([{ payload: { reason: 'died', kind: 'expedition' } }]);
+    expect(eid).toBeGreaterThan(0);
+  });
 
-      expect(world.quests.has('ada')).toBe(false);
-      expect(world.log.filter((event) => event.type === 'quest.abandoned')).toMatchObject([{ payload: { reason } }]);
-    }
+  it('still finishes a journey that a save left under way', () => {
+    const { world, eid, runner } = traveller();
+    startQuest(world, eid, 'ada', { x: 25, y: 1 });
+
+    for (let i = 0; i < 6000 && world.quests.has('ada'); i++) tickSimulation(runner);
+
+    expect(world.log.filter((event) => event.type === 'quest.completed' || event.type === 'character.encountered').map((event) => event.type))
+      .toEqual(['quest.completed', 'character.encountered']);
+    expect(Math.floor(Position.x[eid])).toBe(25);
+    expect(CACHE_QUANTITY).toBe(3);
+    expect(QUEST_LIMIT_SECONDS).toBe(600);
   });
 
   it('upgrades a version 26 save with no practice, no bring cooldown and no quests', () => {
@@ -1664,5 +1705,45 @@ describe('milestone 15 shelter', () => {
     const restored = restorePersistedWorld(withOccupancy).world;
     expect([...restored.shelterOccupancy.values()]).toEqual(['resting-one']);
     expect(createWorldSnapshot(restored, 0, 0).shelters.length).toBe(36);
+  });
+});
+
+// Milestone 16 close-out. Small quests are local errands that finish on the
+// real action, pay renown and one item, stay quiet in the feed, and survive a
+// save. The detailed cases are in `quests/quests.test.ts`.
+describe('milestone 16 quest tiers', () => {
+  it('adds the small quest kinds and the new abandon reason after the journey', () => {
+    expect(QUEST_KINDS).toEqual(['journey', 'greet', 'explore', 'visit', 'expedition']);
+    expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died', 'target_lost']);
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(37);
+  });
+
+  it('sends a sociable character to greet a stranger and records the reward', () => {
+    const world = createSimulationWorld(createWorldMap(30, 4, 'grass'), 12345);
+    const place = (id: string, x: number, sociability: number) => {
+      const eid = createCharacter(world, {
+        id, x: x + 0.5, y: 1.5, velocityX: sociability > 0 ? 1 : 0, velocityY: 0,
+        color: 0xffffff, sprite: 'wanderer', profession: 'worker',
+      });
+      Needs.hunger[eid] = 0.1;
+      Needs.thirst[eid] = 0.1;
+      Needs.fatigue[eid] = 0;
+      for (const trait of PERSONALITY_TRAITS) Personality[trait][eid] = 0;
+      Personality.sociability[eid] = sociability;
+    };
+    place('ada', 1, 0.9);
+    place('bob', 9, 0);
+    const runner = createSimulationRunner(world, createSimulationClock());
+
+    for (let i = 0; i < 3000 && !world.log.some((event) => event.type === 'quest.completed'); i++) {
+      tickSimulation(runner);
+    }
+
+    expect(world.log.filter((event) => event.type === 'quest.started')).toMatchObject([{ payload: { kind: 'greet', target: 'bob' } }]);
+    expect(world.log.filter((event) => event.type === 'quest.completed')).toMatchObject([{ payload: { kind: 'greet', renown: 1 } }]);
+    expect(world.renown.get('ada')).toBe(1);
+
+    const restored = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed))).world;
+    expect(restored.renown.get('ada')).toBe(1);
   });
 });

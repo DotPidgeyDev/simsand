@@ -54,9 +54,11 @@ describe(`${ENTITY_COUNT}-entity simulation`, () => {
     expect(averageTickMs).toBeLessThan(TICK_BUDGET_MS);
 
     const entities = createWorldSnapshot(world, clock.tick, clock.elapsedSeconds).entities;
+    const away = [...world.quests.values()].filter((quest) => quest.kind === 'expedition').length;
 
-    expect(entities).toHaveLength(ENTITY_COUNT);
-    expect(new Set(entities.map((entity) => entity.id)).size).toBe(ENTITY_COUNT);
+    expect(world.entityIds.size).toBe(ENTITY_COUNT);
+    expect(entities).toHaveLength(ENTITY_COUNT - away);
+    expect(new Set(entities.map((entity) => entity.id)).size).toBe(ENTITY_COUNT - away);
     expect(entities.every((e) => e.x >= 0 && e.x <= 64 && e.y >= 0 && e.y <= 64)).toBe(true);
   }, 20_000);
 

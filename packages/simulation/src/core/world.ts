@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { EffectRecord, GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -67,10 +67,19 @@ export interface SimulationWorld {
   characterByViewer: Map<string, string>;
   viewerByCharacter: Map<string, string>;
   director: DirectorState;
-  // Journeys under way, by character. At most one each.
+  // Quests under way, by character. At most one each.
   quests: Map<string, QuestRecord>;
   // Character to the elapsed time when they may set out again.
   questCooldowns: Map<string, number>;
+  // Small quests each character has completed. Sparse: only above zero.
+  renown: Map<string, number>;
+  // Camps and piles each character has done labour at, by tile index. A
+  // character appears once they have used a site.
+  usedSites: Map<string, Set<number>>;
+  // Timed effects still running, by character. Sparse.
+  effects: Map<string, EffectRecord[]>;
+  // Where each walking character is headed this tick. Derived, not saved.
+  walkTargets: Map<string, { x: number; y: number }>;
   // Open gatherings by id. One pyre per corpse.
   gatherings: Map<string, GatheringRecord>;
   // Sleep-building tile keys (shelter terrain).
@@ -131,6 +140,10 @@ export function createSimulationWorld(
     director: { lastActAt: null, targeted: new Map(), hungrySince: new Map(), cursedHoldings: new Map() },
     quests: new Map(),
     questCooldowns: new Map(),
+    renown: new Map(),
+    usedSites: new Map(),
+    effects: new Map(),
+    walkTargets: new Map(),
     gatherings: new Map(),
     shelters: new Set(),
     shelterOccupancy: new ShelterOccupancy(),

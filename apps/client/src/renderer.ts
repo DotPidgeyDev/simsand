@@ -70,9 +70,10 @@ export async function createRenderer(container: HTMLElement) {
   const shelterSites = new Graphics();
   world.addChild(shelterSites);
 
-  // Journey paths sit under characters and above piles.
+  // Walk paths sit under characters and above piles. Hidden unless a debug toggle asks for them.
   const journeys = new Graphics();
   world.addChild(journeys);
+  let pathsVisible = false;
 
   // Store graphics objects so we can update existing entities.
   const entities = new Map<string, Graphics>();
@@ -188,6 +189,8 @@ export async function createRenderer(container: HTMLElement) {
 
   function redrawJourneys(): void {
     journeys.clear();
+
+    if (!pathsVisible) return;
 
     for (const entity of entityState.values()) {
       if (!entity.destination || entity.lifecycle === 'dead') continue;
@@ -659,6 +662,10 @@ export async function createRenderer(container: HTMLElement) {
     select,
     onMapClick,
     enableOperatorCamera,
+    setPathsVisible: (visible: boolean) => {
+      pathsVisible = visible;
+      redrawJourneys();
+    },
     resetCamera,
     destroy: () => app.destroy(true),
   };

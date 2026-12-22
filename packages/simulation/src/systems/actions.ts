@@ -17,7 +17,8 @@ import { getTile, nearestTerrainTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity } from '../economy/inventory.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { recordActionEnding } from '../log/events.js';
-import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, distressOf, isAdjacentDead, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor } from '../social/presence.js';
+import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, distressOf, isAdjacentDead, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { isAway, urgentLineFor } from '../effects/effects.js';
 import { companionRoute } from '../social/companion.js';
 import { corpseRoute } from '../social/corpses.js';
 import { gatheringRoute, hasOpenGathering, openPyre } from '../gatherings/gatherings.js';
@@ -30,18 +31,15 @@ import {
 } from '../shelter/shelter.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { knownNeighborId } from '../social/relationships.js';
-import { questRoute } from '../quests/quests.js';
+import { questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
 import type { TerrainRoute } from '../core/map.js';
 import { steerAlong, steerToward } from './movement.js';
 import { createRandom } from '../core/random.js';
 import {
   FATIGUE_RECOVERED_AT,
-  FATIGUE_REST_AT,
   FATIGUE_RESUME_AT,
-  HUNGER_EAT_AT,
   HUNGER_RECOVERED_AT,
   HUNGER_RESUME_AT,
-  THIRST_DRINK_AT,
   THIRST_RECOVERED_AT,
   THIRST_RESUME_AT,
 } from './needs.js';
@@ -97,6 +95,13 @@ export const PROFESSION_LABOUR: Readonly<Record<ProfessionId, readonly ActionId[
 
 // Everyone has some drive to labour, and industriousness adds the rest.
 export const LABOUR_BASE = 0.5;
+
+// Added to the one action a small quest is waiting on, so that action beats
+// every other at its score once the character is where it can happen: a greet
+// beside the person they set out to meet, or labour at the site they came to
+// explore. Needs still win, because a quest action is not ready until they
+// are quiet.
+export const QUEST_FOCUS_BOOST = 1;
 
 // Idle and move fill time nothing else wants. Weighted down so a job or
 // company scores above them unless the character is lazy, or unsociable,
@@ -156,8 +161,12 @@ interface NeedState {
   // Someone they have met who wants food, beside them or elsewhere with a route.
   hasRecipientNeighbor: boolean;
   canReachRecipient: boolean;
-  // A journey under way, with a route to its camp.
+  // A quest under way, with a route to where it leads.
   canReachQuest: boolean;
+  // A greet or visit's person is beside them.
+  questMeeting: boolean;
+  // They stand at the site an exploration is about, and which labour it wants.
+  questSite: 'camp' | 'node' | undefined;
   hasNeighbor: boolean;
   hasKnownNeighbor: boolean;
   // A dead body on the same or neighbouring tile.
@@ -187,6 +196,8 @@ interface NeedState {
   bias: Record<ActionId, number>;
   // Their profession's order for work, gather and craft.
   labour: readonly ActionId[];
+  // The need level at which a need interrupts them. An effect moves it.
+  urgentAt: number;
 }
 
 function labourPreference(state: NeedState): number {
@@ -269,6 +280,10 @@ interface LabourPlan {
 // stand, or at a camp or pile they can reach. Distance does not decide it.
 // Craft needs material in hand. Missing when no job can happen anywhere.
 function labourPlan(state: NeedState): LabourPlan | undefined {
+  // An exploration is about this site, so the job done here is the one the
+  // site allows, whatever the profession would rather do.
+  if (state.questSite) return { job: state.questSite === 'node' ? 'gather' : 'work', here: true };
+
   for (const job of state.labour) {
     if (job === 'gather') {
       if (state.nodeStock > 0) return { job, here: true };
@@ -417,7 +432,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     holds: (state) => !state.onWater,
     sustain: (state) => state.hunger > HUNGER_RECOVERED_AT,
     // A held meal is the urgent one while food is in hand.
-    urgent: (state) => !state.onWater && state.hunger >= HUNGER_EAT_AT && state.heldFood < 1,
+    urgent: (state) => !state.onWater && state.hunger >= state.urgentAt && state.heldFood < 1,
     resting: false,
     eating: true,
     drinking: false,
@@ -432,7 +447,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     ready: (state) => !state.onWater && state.hunger > HUNGER_RESUME_AT && state.heldFood >= 1,
     holds: (state) => !state.onWater && state.heldFood >= 1,
     sustain: () => false,
-    urgent: (state) => !state.onWater && state.hunger >= HUNGER_EAT_AT && state.heldFood >= 1,
+    urgent: (state) => !state.onWater && state.hunger >= state.urgentAt && state.heldFood >= 1,
     resting: false,
     eating: true,
     drinking: false,
@@ -447,7 +462,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     ready: (state) => state.onWater && state.thirst > THIRST_RESUME_AT,
     holds: (state) => state.onWater,
     sustain: (state) => state.thirst > THIRST_RECOVERED_AT,
-    urgent: (state) => state.onWater && state.thirst >= THIRST_DRINK_AT,
+    urgent: (state) => state.onWater && state.thirst >= state.urgentAt,
     resting: false,
     eating: false,
     drinking: true,
@@ -467,7 +482,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
     sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT,
     // Only urgent where rest can start. Otherwise an exhausted walk to shelter
     // is interrupted forever and move cools down without arriving.
-    urgent: (state) => !state.onWater && state.fatigue >= FATIGUE_REST_AT
+    urgent: (state) => !state.onWater && state.fatigue >= state.urgentAt
       && (state.onShelter || !state.canReachShelter),
     resting: true,
     eating: false,
@@ -477,12 +492,13 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'work',
-    score: (state) => labourPreference(state) * ambient(state),
+    score: (state) => labourPreference(state) * ambient(state) + (state.questSite ? QUEST_FOCUS_BOOST : 0),
     requiresLife: true,
     // A camp is the only workplace. The visit happens while every need is quiet.
     ready: (state) => state.onCamp && comfortable(state) && plannedHere(state, 'work'),
     holds: (state) => state.onCamp && comfortable(state),
-    sustain: (state) => state.onCamp && comfortable(state),
+    // An exploration needs one finished visit, not a long shift.
+    sustain: (state) => state.onCamp && comfortable(state) && !state.questSite,
     urgent: () => false,
     resting: false,
     eating: false,
@@ -493,11 +509,11 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'gather',
     // Same preference as work. The pile has to be underfoot.
-    score: (state) => labourPreference(state) * ambient(state),
+    score: (state) => labourPreference(state) * ambient(state) + (state.questSite ? QUEST_FOCUS_BOOST : 0),
     requiresLife: true,
     ready: (state) => state.nodeStock > 0 && comfortable(state) && plannedHere(state, 'gather'),
     holds: (state) => state.nodeStock > 0 && comfortable(state),
-    sustain: (state) => state.nodeStock > 0 && comfortable(state),
+    sustain: (state) => state.nodeStock > 0 && comfortable(state) && !state.questSite,
     urgent: () => false,
     resting: false,
     eating: false,
@@ -611,7 +627,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'greet',
-    score: (state) => state.sociability * ambient(state),
+    score: (state) => state.sociability * ambient(state) + (state.questMeeting ? QUEST_FOCUS_BOOST : 0),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasNeighbor,
     holds: (state) => state.targetAdjacent,
@@ -722,6 +738,8 @@ function needState(input: {
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
   canReachQuest?: boolean;
+  questMeeting?: boolean;
+  questSite?: 'camp' | 'node';
   hasNeighbor?: boolean;
   hasKnownNeighbor?: boolean;
   hasCorpseNeighbor?: boolean;
@@ -740,6 +758,7 @@ function needState(input: {
   corpseDiscomfort?: number;
   bias?: Record<ActionId, number>;
   profession?: ProfessionId;
+  urgentAt?: number;
 }): NeedState {
   const hasCorpseNeighbor = input.hasCorpseNeighbor ?? false;
 
@@ -773,6 +792,8 @@ function needState(input: {
     hasRecipientNeighbor: input.hasRecipientNeighbor ?? false,
     canReachRecipient: input.canReachRecipient ?? false,
     canReachQuest: input.canReachQuest ?? false,
+    questMeeting: input.questMeeting ?? false,
+    questSite: input.questSite,
     hasNeighbor: input.hasNeighbor ?? false,
     hasKnownNeighbor: input.hasKnownNeighbor ?? false,
     hasCorpseNeighbor,
@@ -791,6 +812,7 @@ function needState(input: {
     corpseDiscomfort: Math.min(1, Math.max(0, input.corpseDiscomfort ?? (hasCorpseNeighbor ? CORPSE_DISCOMFORT : 0))),
     bias: input.bias ?? emptyCooldowns(),
     labour: PROFESSION_LABOUR[input.profession ?? 'crafter'],
+    urgentAt: input.urgentAt ?? 0.8,
   };
 }
 
@@ -819,6 +841,8 @@ export function actionUtilities(input: {
   loyalty?: number;
   honesty?: number;
   greed?: number;
+  questMeeting?: boolean;
+  questSite?: 'camp' | 'node';
 }): Record<ActionId, number> {
   const state = needState(input);
   const utilities = emptyCooldowns();
@@ -912,6 +936,8 @@ export function actionAvailability(input: {
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
   canReachQuest?: boolean;
+  questMeeting?: boolean;
+  questSite?: 'camp' | 'node';
   hasNeighbor?: boolean;
   hasKnownNeighbor?: boolean;
   hasCorpseNeighbor?: boolean;
@@ -930,6 +956,7 @@ export function actionAvailability(input: {
   corpseDiscomfort?: number;
   bias?: Record<ActionId, number>;
   profession?: ProfessionId;
+  urgentAt?: number;
   cooldowns?: ActionCooldowns;
 }): Record<ActionId, boolean> {
   const cooldowns = input.cooldowns ?? emptyCooldowns();
@@ -1133,6 +1160,13 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       writeCooldowns(eid, emptyCooldowns());
       clearActionOutcome(eid);
       applyAction(eid, 'idle');
+      world.walkTargets.delete(Identity.id[eid]);
+      continue;
+    }
+
+    // Away on an expedition: nothing to decide until they return.
+    if (isAway(world, Identity.id[eid])) {
+      world.walkTargets.delete(Identity.id[eid]);
       continue;
     }
 
@@ -1145,7 +1179,9 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       continue;
     }
 
-    const nearby = livingNeighbors(world, eid, occupancy);
+    // Company is only with those who are not shunned, and a shunned character
+    // has none. A body is still a body whoever lies there.
+    const nearby = sociableNeighbors(world, Identity.id[eid], livingNeighbors(world, eid, occupancy));
     const neighborId = adjacentLivingId(nearby);
     const knownId = knownNeighborId(world, Identity.id[eid], nearby);
     const recipientId = knownRecipientId(world, Identity.id[eid], nearby);
@@ -1167,6 +1203,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const landRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'land');
     const campRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'camp');
     const nodeRoute = nearestNodeTile(world, Position.x[eid], Position.y[eid]);
+    const questTargetId = questMeetingTarget(world, characterId);
     const shelterRoute = nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]);
     const bias = cachedBias(world, characterId);
     const state = needState({
@@ -1195,6 +1232,8 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       hasRecipientNeighbor: recipientId !== undefined,
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
+      questMeeting: questTargetId !== undefined && nearby.some((neighbor) => neighbor.id === questTargetId),
+      questSite: questSiteAt(world, eid, characterId),
       hasCorpseNeighbor: corpseId !== undefined,
       canGive: heldQuantity(world, Identity.id[eid], CAMP_YIELD) >= 1,
       canPay: heldQuantity(world, Identity.id[eid], CAMP_YIELD) >= FOOD_PRICE,
@@ -1208,6 +1247,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       targetDistress: targetId ? distressOf(world, targetId) : 0,
       bias,
       profession: Profession.id[eid],
+      urgentAt: urgentLineFor(world, characterId),
     });
     // Searched only when it could set the walk, so a crowd of the restless
     // or the busy builds no routes. The journey comes first because it
@@ -1296,7 +1336,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const next = chooseAction(utilities, available);
     Action.kind[eid] = ACTION_IDS.indexOf(next);
     Action.elapsed[eid] = deltaSeconds;
-    Action.target[eid] = socialTarget(next, neighborId, distressed?.id, knownId, recipientId, corpseId);
+    Action.target[eid] = socialTarget(next, state.questMeeting ? questTargetId : neighborId, distressed?.id, knownId, recipientId, corpseId);
     applyAction(eid, next);
 
     if (next === 'rest' && onShelter) {
@@ -1340,6 +1380,7 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
       && (world.shelterLingerUntil.get(id) ?? 0) > world.elapsedSeconds,
     canReachShelter: nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]) !== undefined,
     canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
+    urgentAt: urgentLineFor(world, id),
     heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
     heldFood: heldQuantity(world, id, MEAL_ITEM),
     nodeStock: nodeAt(world, Position.x[eid], Position.y[eid])?.quantity ?? 0,
@@ -1347,6 +1388,7 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
     corpseAdjacent,
     hasCorpseNeighbor: corpseAdjacent,
     targetDistress: targetId ? distressOf(world, targetId) : 0,
+    questSite: questSiteAt(world, eid, id),
   });
 }
 
@@ -1417,7 +1459,15 @@ function directMove(
   state: NeedState,
   walks: Walks,
 ): void {
+  world.walkTargets.delete(Identity.id[eid]);
+
   if (action !== 'move') return;
+
+  const id = Identity.id[eid];
+  const aim = (route: TerrainRoute | undefined) => {
+    if (route && route.distance > 0) world.walkTargets.set(id, { x: route.x, y: route.y });
+  };
+  const aimKind = (kind: 'water' | 'land' | 'camp') => aim(nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], kind));
 
   // Thirst aims at water. Fatigue aims at a free shelter spot. A quiet need
   // aims at someone who wants the food in hand, then the journey's camp,
@@ -1429,23 +1479,34 @@ function directMove(
     if (!state.canReachWater) return;
 
     steerToward(world, eid, 'water');
+    aimKind('water');
   } else if (seeksShelter(state)) {
     steerAlong(world, eid, walks.shelter);
+    aim(walks.shelter);
   } else if (seeksRecipient(state)) {
     steerAlong(world, eid, walks.recipient);
+    aim(walks.recipient);
   } else if (journeying(state)) {
     steerAlong(world, eid, walks.quest);
+    aim(walks.quest);
   } else if (seeksGathering(state)) {
     steerAlong(world, eid, walks.gathering);
+    aim(walks.gathering);
   } else if (seeksCorpse(state)) {
     steerAlong(world, eid, walks.corpse);
+    aim(walks.corpse);
   } else if (seeksCompanion(state)) {
     steerAlong(world, eid, walks.companion);
+    aim(walks.companion);
   } else if (labourTarget(state) === 'camp') {
     steerToward(world, eid, 'camp');
+    aimKind('camp');
   } else if (labourTarget(state) === 'node') {
-    steerAlong(world, eid, nearestNodeTile(world, Position.x[eid], Position.y[eid]));
+    const route = nearestNodeTile(world, Position.x[eid], Position.y[eid]);
+    steerAlong(world, eid, route);
+    aim(route);
   } else if (state.onWater && state.canReachLand) {
     steerToward(world, eid, 'land');
+    aimKind('land');
   }
 }

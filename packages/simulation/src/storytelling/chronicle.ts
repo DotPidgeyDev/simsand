@@ -1,4 +1,4 @@
-import { isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
+import { EXPEDITION_TALE_LINES, isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
 import type {
   ActionId,
   ActionLogEvent,
@@ -74,6 +74,19 @@ function arrivalSignificance(
   return { score: 0.4, tier: 'notable' };
 }
 
+// A journey keeps its tiers. A small errand is a quiet moment: setting out and
+// giving up stay out of the feed, finishing is feed-worthy, and none of them
+// move the camera.
+function questSignificance(
+  event: Extract<LifecycleLogEvent, { type: 'quest.started' | 'quest.completed' | 'quest.abandoned' }>,
+): { score: number; tier: ChronicleTier } | undefined {
+  if (event.payload.kind === 'journey' || event.payload.kind === 'expedition') return undefined;
+
+  if (event.type === 'quest.completed') return { score: 0.5, tier: 'notable' };
+
+  return { score: 0.2, tier: 'minor' };
+}
+
 function pairIds(event: ActionLogEvent): { initiator: string; other: string } | undefined {
   const initiator = event.payload.initiator ?? event.participants[0];
   const other = event.participants.find((id) => id !== initiator) ?? event.participants[1];
@@ -97,7 +110,71 @@ const DIED_OF: Record<DeathCause, string> = {
 const ABANDONED_BECAUSE: Record<QuestAbandonReason, string> = {
   expired: 'ran out of time',
   died: 'died on the way',
+  target_lost: 'lost track of where they were going',
 };
+
+// Small quests name who they are about, and who sent them when an admin did.
+function sentBy(event: Extract<LifecycleLogEvent, { type: 'quest.started' }>): string {
+  const issuer = event.payload.assignedBy;
+
+  return issuer ? `, sent by ${issuer.source} ${issuer.id}` : '';
+}
+
+function questStarted(event: Extract<LifecycleLogEvent, { type: 'quest.started' }>): string {
+  const who = event.participants[0];
+  const { kind, target, destination } = event.payload;
+
+  if (kind === 'greet') return `${who} set out to meet ${target}${sentBy(event)}`;
+  if (kind === 'visit') return `${who} set out to visit ${target}${sentBy(event)}`;
+  if (kind === 'explore') return `${who} set out to explore (${destination.x}, ${destination.y})${sentBy(event)}`;
+  if (kind === 'expedition') return `${who} left the village on an expedition${sentBy(event)}`;
+
+  return `${who} set out on a journey to (${destination.x}, ${destination.y})`;
+}
+
+// What the quest paid, so the feed shows why it mattered.
+function questPayout(event: Extract<LifecycleLogEvent, { type: 'quest.completed' }>): string {
+  const parts: string[] = [];
+
+  if (event.payload.renown !== undefined) parts.push(`renown ${event.payload.renown}`);
+  if (event.payload.reward) parts.push(`received ${event.payload.reward.quantity} ${event.payload.reward.item}`);
+
+  return parts.length > 0 ? ` (${parts.join(', ')})` : '';
+}
+
+function questCompleted(event: Extract<LifecycleLogEvent, { type: 'quest.completed' }>): string {
+  const who = event.participants[0];
+  const { kind, target, destination } = event.payload;
+
+  if (kind === 'greet') return `${who} greeted ${target} for the first time${questPayout(event)}`;
+  if (kind === 'visit') return `${who} paid ${target} a visit${questPayout(event)}`;
+  if (kind === 'explore') return `${who} explored (${destination.x}, ${destination.y}) for the first time${questPayout(event)}`;
+  if (kind === 'expedition') {
+    const ending = event.payload.outcome === 'success'
+      ? 'with a haul, and is blessed'
+      : 'empty-handed, burdened and shunned';
+    const tale = event.payload.tale === undefined ? undefined : EXPEDITION_TALE_LINES[event.payload.tale];
+
+    if (tale) return `${who} returned after ${tale}, ${ending} (renown ${event.payload.renown})`;
+
+    return `${who} returned from the expedition ${ending} (renown ${event.payload.renown})`;
+  }
+
+  return `${who} reached the end of their journey`;
+}
+
+function questAbandoned(event: Extract<LifecycleLogEvent, { type: 'quest.abandoned' }>): string {
+  const who = event.participants[0];
+  const { kind, target, destination, reason } = event.payload;
+  const because = ABANDONED_BECAUSE[reason];
+
+  if (kind === 'greet') return `${who} gave up on meeting ${target}: ${because}`;
+  if (kind === 'visit') return `${who} gave up on visiting ${target}: ${because}`;
+  if (kind === 'explore') return `${who} gave up on exploring (${destination.x}, ${destination.y}): ${because}`;
+  if (kind === 'expedition') return `${who} did not return from the expedition: ${because}`;
+
+  return `${who} gave up their journey: ${because}`;
+}
 
 function lifecycleSummary(event: LifecycleLogEvent): string {
   const who = event.participants[0];
@@ -108,11 +185,11 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
     case 'character.decayed':
       return `${who}'s body faded away`;
     case 'quest.started':
-      return `${who} set out on a journey to (${event.payload.destination.x}, ${event.payload.destination.y})`;
+      return questStarted(event);
     case 'quest.completed':
-      return `${who} reached the end of their journey`;
+      return questCompleted(event);
     case 'quest.abandoned':
-      return `${who} gave up their journey: ${ABANDONED_BECAUSE[event.payload.reason]}`;
+      return questAbandoned(event);
     case 'character.encountered':
       if (event.payload.encounter === 'traveller') return `${who} met a traveller who shared a meal`;
 
@@ -282,9 +359,11 @@ export function chronicleEntryFromEvent(
 ): ChronicleEntry | undefined {
   const significance = event.type === 'character.arrived'
     ? arrivalSignificance(event, context.priorArrivals ?? 0)
-    : isActionLogEvent(event)
-      ? (SIGNIFICANCE[event.type] ?? labourSignificance(event))
-      : SIGNIFICANCE[event.type];
+    : event.type === 'quest.started' || event.type === 'quest.completed' || event.type === 'quest.abandoned'
+      ? (questSignificance(event) ?? SIGNIFICANCE[event.type])
+      : isActionLogEvent(event)
+        ? (SIGNIFICANCE[event.type] ?? labourSignificance(event))
+        : SIGNIFICANCE[event.type];
   const summary = summaryFor(event);
 
   if (!significance || !summary) return undefined;

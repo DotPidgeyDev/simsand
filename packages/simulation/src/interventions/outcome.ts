@@ -3,6 +3,7 @@ import type { CommandIssuer, CommandRejectionReason, DirectorReason, Interventio
 
 import { Lifecycle } from '../components/lifecycle.js';
 import type { SimulationWorld } from '../core/world.js';
+import { isAway } from '../effects/effects.js';
 
 export type InterventionOutcome =
   | { status: 'applied'; event: InterventionLogEvent }
@@ -33,6 +34,10 @@ export function livingTarget(
 
   if (Lifecycle.state[eid] === DEAD) {
     return refuse('character_dead', `Character ${characterId} is dead`);
+  }
+
+  if (isAway(world, characterId)) {
+    return refuse('character_away', `Character ${characterId} is away on an expedition`);
   }
 
   return { eid };

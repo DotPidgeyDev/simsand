@@ -171,7 +171,9 @@ to the pyre; decay of an uncleared body stays notable.
 Journeys are lifecycle facts too. Setting out and abandoning a journey
 are minor and stay out of the feed. Arriving is notable, and the
 encounter at the end is significant ("…found a cache of 2 food",
-"…met a traveller who shared a meal"). Bringing food is a transfer, and
+"…met a traveller who shared a meal"). An expedition return names the
+tale saved on the fact ("…returned after slaying the dragon that was
+harassing the local lord…"). Bringing food is a transfer, and
 its summary says "brought" rather than "gave".
 
 Do not invent a second event model for stream stories. Do not drive

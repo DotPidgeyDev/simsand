@@ -5,6 +5,17 @@
 **Use when:** assessing and extending the social system after Circadian sleep
 (hard gate after Milestone 16 — see `15-circadian.md`)
 
+## Carry-forward from Quest tiers (Milestone 16)
+
+- Each character now has `renown`, the count of small quests completed. It
+  is saved and shown in inspection and in the chronicle line, and **nothing
+  in behaviour reads it yet**. Standing — a small social-score pull toward
+  high-renown characters — was deliberately left for this milestone, which
+  owns social scoring. Use the balance harness before adding it.
+- `visit` walks to the acquaintance seen longest ago (oldest `lastTick`).
+  Relationship state grown here may give it a better target than age alone.
+- A greet or visit finishes on any meeting between the pair, whoever acted.
+
 ## Intent
 
 Flesh out social interaction in three passes: assess what works today,

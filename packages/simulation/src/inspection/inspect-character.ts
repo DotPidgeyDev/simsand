@@ -10,14 +10,15 @@ import { Needs } from '../components/needs.js';
 import { Attributes } from '../components/attributes.js';
 import { actionAvailability, actionBias, actionUtilities, biasedUtilities, readActionOutcome, readCooldowns, standingOnCamp, standingOnWater } from '../systems/actions.js';
 import { isSkilled } from '../economy/skill.js';
-import { questFor, questRoute } from '../quests/quests.js';
+import { questFor, questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { derivedStats } from '../systems/needs.js';
 import { getTile, nearestTerrainTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity, inventoryFor } from '../economy/inventory.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { historyFor } from '../log/events.js';
-import { adjacentLivingId, buildOccupancy, livingNeighbors, mostDistressedNeighbor } from '../social/presence.js';
+import { adjacentLivingId, buildOccupancy, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { effectsFor, isAway, urgentLineFor } from '../effects/effects.js';
 import { companionRoute } from '../social/companion.js';
 import { memoriesFor } from '../social/memories.js';
 import { knownNeighborId, relationshipsFor } from '../social/relationships.js';
@@ -48,12 +49,13 @@ export function inspectCharacter(
   const campRoute = nearestTerrainTile(world.map, x, y, 'camp');
   const nodeRoute = nearestNodeTile(world, x, y);
   const pile = nodeAt(world, x, y);
-  const nearby = livingNeighbors(world, eid, buildOccupancy(world));
+  const nearby = sociableNeighbors(world, id, livingNeighbors(world, eid, buildOccupancy(world)));
   const neighborId = adjacentLivingId(nearby);
   const knownId = knownNeighborId(world, id, nearby);
   const distressed = mostDistressedNeighbor(nearby);
   const cooldowns = readCooldowns(eid);
   const quest = questFor(world, id);
+  const questTargetId = questMeetingTarget(world, id);
 
   return {
     id,
@@ -67,6 +69,9 @@ export function inspectCharacter(
     practice: Profession.practice[eid],
     skilled: isSkilled(eid),
     quest: quest ? { ...quest } : null,
+    renown: world.renown.get(id) ?? 0,
+    away: isAway(world, id),
+    effects: effectsFor(world, id),
     ...readCharacterProfile(eid),
     resting: Condition.resting[eid] === 1,
     eating: Condition.eating[eid] === 1,
@@ -86,6 +91,8 @@ export function inspectCharacter(
         loyalty: Personality.loyalty[eid],
         honesty: Personality.honesty[eid],
         greed: Personality.greed[eid],
+        questMeeting: questTargetId !== undefined && nearby.some((neighbor) => neighbor.id === questTargetId),
+        questSite: questSiteAt(world, eid, id),
       }),
       actionBias(world.seed, id),
     ),
@@ -113,6 +120,9 @@ export function inspectCharacter(
       hasRecipientNeighbor: knownRecipientId(world, id, nearby) !== undefined,
       canReachRecipient: recipientRoute(world, eid, id) !== undefined,
       canReachQuest: questRoute(world, eid, id) !== undefined,
+      questMeeting: questTargetId !== undefined && nearby.some((neighbor) => neighbor.id === questTargetId),
+      questSite: questSiteAt(world, eid, id),
+      urgentAt: urgentLineFor(world, id),
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
       canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,

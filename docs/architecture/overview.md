@@ -239,7 +239,7 @@ The browser client currently:
 - Receives an initial world snapshot.
 - Receives subsequent incremental updates.
 - Renders the world using PixiJS.
-- Displays terrain, resource piles, returning sites, journey hints, hoard cues, and sprite placeholders.
+- Displays terrain, resource piles, returning sites, hoard cues, and sprite placeholders. Walk paths stay hidden unless an operator turns on the debug toggle.
 - Updates entity positions as simulation data changes.
 - Shows a chronicle feed (notable+ tiers) with pulse and camera focus on higher tiers.
 - Optional `?streamer` panel for interventions, cooldowns, and director configuration (commands via the local command API).

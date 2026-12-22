@@ -18,6 +18,7 @@ import { curseCharacter } from '../interventions/curse.js';
 import { giftCharacter } from '../interventions/gift.js';
 import type { InterventionCause, InterventionOutcome } from '../interventions/outcome.js';
 import { recordLifecycleEvent } from '../log/events.js';
+import { assignQuest } from '../quests/quests.js';
 import { enqueueViewer, isQueued, leaveQueue } from '../population/join-queue.js';
 import { beginRite, spawnCorpse } from '../rites/demo.js';
 import { Position } from '../components/position.js';
@@ -273,6 +274,31 @@ export function executeCommand(
         tick: clock.tick,
         events: [event('character.created', { logEventId: outcome.logEventId }, clock, command)],
         focus: { x: outcome.x, y: outcome.y, characterId: outcome.hostId },
+      };
+    }
+
+    case 'quest.assign': {
+      world.tick = clock.tick;
+      world.elapsedSeconds = clock.elapsedSeconds;
+      const { characterId, kind } = command.params;
+      const outcome = assignQuest(world, characterId, kind, command.issuer);
+
+      if (outcome.status === 'rejected') return rejected(command, outcome.reason, outcome.message);
+
+      const eid = world.entityIds.get(characterId)!;
+
+      return {
+        commandId: command.commandId,
+        status: 'applied',
+        tick: clock.tick,
+        events: [
+          event('quest.assigned', {
+            logEventId: outcome.event.eventId,
+            questId: outcome.quest.questId,
+            kind: outcome.quest.kind,
+          }, clock, command),
+        ],
+        focus: { x: Position.x[eid], y: Position.y[eid], characterId },
       };
     }
 

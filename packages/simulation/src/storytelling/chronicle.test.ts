@@ -202,6 +202,29 @@ describe('chronicle', () => {
     expect(chronicleEntryFromEvent(events[2]!)?.location).toEqual({ x: 6.5, y: 3.5 });
   });
 
+  it('names the expedition tale on a return', () => {
+    const returned: LifecycleLogEvent = {
+      eventId: 'log-1',
+      type: 'quest.completed',
+      tick: 4,
+      elapsedSeconds: 0.4,
+      participants: ['ada'],
+      location: { x: 2.5, y: 2.5 },
+      payload: {
+        questId: 'log-0',
+        kind: 'expedition',
+        destination: { x: 2, y: 2 },
+        outcome: 'success',
+        tale: 'dragon_slain',
+        renown: 1,
+      },
+    };
+
+    expect(chronicleEntryFromEvent(returned)?.summary).toBe(
+      'ada returned after slaying the dragon that was harassing the local lord, with a haul, and is blessed (renown 1)',
+    );
+  });
+
   it('makes a death dramatic and names the cause', () => {
     const died: LifecycleLogEvent = {
       eventId: 'log-1',

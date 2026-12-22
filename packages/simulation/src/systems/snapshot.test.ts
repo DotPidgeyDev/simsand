@@ -16,7 +16,7 @@ import { createWorldDelta } from './delta.js';
 import { createWorldSnapshot } from './snapshot.js';
 
 describe('createWorldSnapshot', () => {
-  it('puts inventories, piles and journey destinations on the render snapshot', () => {
+  it('puts inventories, piles and walk destinations on the render snapshot', () => {
     const map = createWorldMap(8, 8, 'grass');
     const world = createSimulationWorld(map, 1);
     world.nodes.set(nodeKey(map.width, 3, 2), { x: 3, y: 2, item: 'material', quantity: 3 });
@@ -32,15 +32,7 @@ describe('createWorldSnapshot', () => {
       sprite: 'wanderer',
     });
     grantItem(world, 'carrier', 'goods', 2);
-    world.quests.set('carrier', {
-      questId: 'log-1',
-      characterId: 'carrier',
-      kind: 'journey',
-      x: 6,
-      y: 1,
-      startedAt: 0,
-      expiresAt: 600,
-    });
+    world.walkTargets.set('carrier', { x: 6, y: 1 });
 
     const snapshot = createWorldSnapshot(world, 7, 0.7);
 

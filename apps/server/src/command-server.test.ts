@@ -165,6 +165,7 @@ describe('command server', () => {
         'intervention.curse': 0,
         'intervention.bounty': 0,
         'intervention.gift': 0,
+        'quest.assign': 0,
       },
     });
   });

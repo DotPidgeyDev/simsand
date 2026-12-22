@@ -1138,10 +1138,37 @@ Short, local, purposeful interactions that push novelty:
 
 ### Definition of done
 
-- [ ] Tier 1 small quests exist, can auto-start and be admin-assigned, and are rate-limited.
-- [ ] Tier 2 is implemented or explicitly deferred with updated notes.
-- [ ] Spotlight and anti-spam rules are documented and tested.
+- [x] Tier 1 small quests exist, can auto-start and be admin-assigned, and are rate-limited.
+- [x] Tier 2 expeditions leave the village, return with a haul or a burden, and can be admin-assigned; see `docs/roadmap/notes/16-quests.md`.
+- [x] Spotlight and anti-spam rules are documented and tested.
 - [ ] Notes for whatever follows are written under `docs/roadmap/notes/` (must point at Circadian sleep as the next hard gate).
+
+### What shipped (first pass, 2026-12-22)
+
+Three small kinds in `QUEST_KINDS`: `greet` (someone never met), `explore`
+(a camp or pile never laboured at), `visit` (the acquaintance seen longest
+ago). Each finishes on the real action: a meeting for greet and visit, a
+completed labour visit for explore. One quest slot per character, shared
+with the journey. Auto-start needs quiet needs, sociability or curiosity of
+at least 0.4, and respects a per-character rest, 2 starts per 5 seconds and
+a cap of a quarter of the living. `quest.assign` lets admin, streamer or
+system send one character, audited on the `quest.started` fact, and refuses
+with a reason when it cannot work. Completion pays one renown and one
+seeded item. Small quests score minor to start and abandon, notable to
+finish, and never move the camera. Save format 36 adds `renown` and
+`usedSites`. Tests: `packages/simulation/src/quests/quests.test.ts` and the
+Milestone 16 group in `regression.test.ts`.
+
+### What shipped (Tier 2, 2026-12-22)
+
+New departures are expeditions. The journey kind remains so a save that
+still holds one can finish it. An expedition hides the character for
+300–600 seconds, capped at three away and 15% of the living. Success
+returns one of each item, +1 renown and a timed blessing. Failure clears
+inventory, drops renown by one, and applies a timed burden and shunning.
+Each return names one of thirty saved tales. Effects are saved and expire on their own. Path lines are a debug toggle,
+off unless an operator turns them on. Save format 37 adds `effects`.
+Tests: `packages/simulation/src/quests/quests.test.ts`.
 
 ---
 

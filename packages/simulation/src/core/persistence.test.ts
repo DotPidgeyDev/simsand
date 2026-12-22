@@ -33,6 +33,12 @@ describe('world persistence', () => {
     runTicks(original, 50);
 
     const persisted = capturePersistedWorld(world, original.clock, 12345);
+
+    // Component storage is shared by entity id across worlds, so the original
+    // runs to the end and is snapshotted before the restored world reuses its ids.
+    runTicks(original, 30);
+    const expected = createWorldSnapshot(world, original.clock.tick, original.clock.elapsedSeconds);
+
     const { world: restoredWorld, clock: restoredClock } = restorePersistedWorld(
       structuredClone(persisted),
     );
@@ -40,11 +46,10 @@ describe('world persistence', () => {
 
     expect(restoredClock.tick).toBe(50);
 
-    runTicks(original, 30);
     runTicks(restored, 30);
 
     expect(createWorldSnapshot(restoredWorld, restoredClock.tick, restoredClock.elapsedSeconds))
-      .toEqual(createWorldSnapshot(world, original.clock.tick, original.clock.elapsedSeconds));
+      .toEqual(expected);
   });
 
   it('records the seed and clock settings', () => {
@@ -472,6 +477,19 @@ describe('world persistence', () => {
     expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
     expect(upgraded.shelterOccupancy).toEqual([]);
     expect(upgraded.map.tiles.some((tile) => tile === TERRAIN_TYPES.indexOf('shelter'))).toBe(true);
+  });
+
+  it('adds no effects to a version 36 save', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 36;
+    delete older.effects;
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.effects).toEqual([]);
   });
 
   it('stamps shelter terrain on a version 34 save', () => {
