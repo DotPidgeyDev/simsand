@@ -1,13 +1,13 @@
 # Milestone 17 notes — Social depth
 
 **Written:** 2026-12-14, during Milestone 11 deep dive  
-**Updated:** 2026-12-17, blocked until Circadian sleep  
+**Updated:** 2026-12-23, still blocked until Circadian sleep is Done  
 **Use when:** assessing and extending the social system after Circadian sleep
 (hard gate after Milestone 16 — see `15-circadian.md`)
 
 ## Carry-forward from Quest tiers (Milestone 16)
 
-- Each character now has `renown`, the count of small quests completed. It
+- Each character now has `renown`. Small quests raise it, a successful expedition raises it, and a failed expedition lowers it, not below zero. It
   is saved and shown in inspection and in the chronicle line, and **nothing
   in behaviour reads it yet**. Standing — a small social-score pull toward
   high-renown characters — was deliberately left for this milestone, which
@@ -15,6 +15,8 @@
 - `visit` walks to the acquaintance seen longest ago (oldest `lastTick`).
   Relationship state grown here may give it a better target than age alone.
 - A greet or visit finishes on any meeting between the pair, whoever acted.
+- A failed expedition shuns that villager for 300 seconds: no friendly
+  interaction in either direction. Social scoring here has to honour that.
 
 ## Intent
 
@@ -79,8 +81,8 @@ piling on verbs.
 - **Shelter (15):** increases proximity; makes richer social more visible.
 - **Circadian sleep (hard gate):** **Required before this milestone.**
   Day/night sync + rest-time need rates + stream cue
-  (`15-circadian.md`). Opens the day Milestone 16 is Done; do not start
-  Social depth until that pass’s DoD is checked.
+  (`15-circadian.md`). That pass is open as of 2026-12-23; do not start
+  Social depth until its DoD is checked.
 - **Measured (2026-12-17):** shelter + post-wake linger raise social
   completions clearly (`15-shelter.md`). Softening vital drain rates does
   **not** — quieter maps wander apart; need hubs are the meetup engine

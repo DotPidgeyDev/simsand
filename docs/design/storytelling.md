@@ -170,7 +170,7 @@ to the pyre; decay of an uncleared body stays notable.
 
 Journeys are lifecycle facts too. Setting out and abandoning a journey
 are minor and stay out of the feed. Arriving is notable, and the
-encounter at the end is significant ("…found a cache of 2 food",
+encounter at the end is significant ("…found a cache of 3 food",
 "…met a traveller who shared a meal"). An expedition return names the
 tale saved on the fact ("…returned after slaying the dragon that was
 harassing the local lord…"). Bringing food is a transfer, and

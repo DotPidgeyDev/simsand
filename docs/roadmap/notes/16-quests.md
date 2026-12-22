@@ -1,7 +1,12 @@
 # Milestone 16 notes — Quest tiers
 
 **Written:** 2026-12-14, during Milestone 11  
+**Updated:** 2026-12-23, milestone closed  
 **Use when:** expanding quests into small local errands and higher leave-the-village quests
+
+Milestone 16 is Complete. Circadian sleep is the open hard gate; see
+`circadian-from-16.md`. Explore tuning waits for Milestone 20. Tale
+rewards wait for Milestone 19.
 
 ## Split with Feedback
 

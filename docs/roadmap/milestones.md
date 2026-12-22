@@ -1,9 +1,9 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 16  
-**Version:** 1.29  
-**Last updated:** 2026-12-17  
-**Hard gate after 16:** Circadian sleep (`docs/roadmap/notes/15-circadian.md`) opens the day Milestone 16 is Done and **blocks** Milestone 17.
+**Status:** Active — Circadian sleep  
+**Version:** 1.30  
+**Last updated:** 2026-12-23  
+**Hard gate:** Circadian sleep (`docs/roadmap/notes/15-circadian.md`) is open and **blocks** Milestone 17. Hand-off: `docs/roadmap/notes/circadian-from-16.md`.
 
 ## Guiding approach
 
@@ -1085,14 +1085,14 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 ### Later addendums
 
-- **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Scheduled hard gate after Milestone 16**, before Social depth. Notes: `docs/roadmap/notes/15-circadian.md`.
+- **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Active hard gate**, before Social depth. Notes: `docs/roadmap/notes/15-circadian.md`.
 - **Downsides to sleeping outside** — deferred (`15-shelter.md`); may thin-ship under circadian if sync demands it.
 - **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
 
 ### Out of scope for the first pass
 
 - Full housing, private homes, or settlement growth trees.
-- Day/night clock and rest-time hunger/thirst multipliers — first pass used fatigue only; **now scheduled** in `15-circadian.md` (not Feedback, not Milestone 16).
+- Day/night clock and rest-time hunger/thirst multipliers — first pass used fatigue only; **now the Active circadian pass** in `15-circadian.md`.
 - Belonging as a fourth need (still separate unless shelter work proves it is required).
 
 ### Definition of done
@@ -1106,7 +1106,7 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 ## Milestone 16 — Quest tiers
 
-**Status: Active**
+**Status: Complete**
 
 Expand quests beyond the single distant-camp journey into two tiers. Tier 1 creates purposeful new local interactions (and can be started by admin for a chosen character). Tier 2 is a later addition: leaving the village for a randomized stretch with resource rewards or serious failure costs.
 
@@ -1141,7 +1141,7 @@ Short, local, purposeful interactions that push novelty:
 - [x] Tier 1 small quests exist, can auto-start and be admin-assigned, and are rate-limited.
 - [x] Tier 2 expeditions leave the village, return with a haul or a burden, and can be admin-assigned; see `docs/roadmap/notes/16-quests.md`.
 - [x] Spotlight and anti-spam rules are documented and tested.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/` (must point at Circadian sleep as the next hard gate).
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/` (must point at Circadian sleep as the next hard gate).
 
 ### What shipped (first pass, 2026-12-22)
 
@@ -1168,19 +1168,22 @@ returns one of each item, +1 renown and a timed blessing. Failure clears
 inventory, drops renown by one, and applies a timed burden and shunning.
 Each return names one of thirty saved tales. Tying rewards, difficulty, and which expedition a villager takes to that tale is Milestone 19. Effects are saved and expire on their own. Path lines are a debug toggle,
 off unless an operator turns them on. Save format 37 adds `effects`.
-Tests: `packages/simulation/src/quests/quests.test.ts`.
+Tests: `packages/simulation/src/quests/quests.test.ts`. Close-out locks
+are the Milestone 16 group in `regression.test.ts`. Hand-off to Circadian
+sleep: `docs/roadmap/notes/circadian-from-16.md`. Explore expiry stays an
+arm for Milestone 20. Tale rewards and expedition choice stay Milestone 19.
 
 ---
 
 ## Circadian sleep (hard gate after 16)
 
-**Status: Scheduled — opens the calendar day Milestone 16 is Done; blocks Milestone 17**
+**Status: Active — blocks Milestone 17**
 
 Shelter deepen: synchronized rest rhythm, rest-time hunger/thirst gain, and stream day/night visuals so meetup density has a readable night/dawn shape instead of all-day pad occupancy.
 
-**Do not start during Milestone 16.** **Do not open Milestone 17 until this pass is Done.**
+**Do not open Milestone 17 until this pass is Done.**
 
-Start from `docs/roadmap/notes/15-circadian.md`. Background: shelter hub A/B and vitals-vs-hubs recommendation in `15-shelter.md` / `12-from-11.md`.
+Start from `docs/roadmap/notes/15-circadian.md` and the hand-off in `docs/roadmap/notes/circadian-from-16.md`. Background: shelter hub A/B and vitals-vs-hubs recommendation in `15-shelter.md` / `12-from-11.md`.
 
 ### Goal
 

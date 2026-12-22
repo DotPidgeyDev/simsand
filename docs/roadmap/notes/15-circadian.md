@@ -1,7 +1,7 @@
 # Shelter deepen — Circadian sleep
 
 **Written:** 2026-12-17  
-**Status:** Scheduled (not started)  
+**Status:** Active  
 **Use when:** opening this pass after Quest tiers; also when touching
 rest rates, day/night presentation, or synchronized shelter social
 
@@ -12,14 +12,14 @@ and `docs/roadmap/notes/12-from-11.md` (need-drain A/B).
 
 | Gate | Rule |
 | --- | --- |
-| **Opens** | The same calendar day Milestone 16 (Quest tiers) is marked **Done**. |
+| **Opens** | Opened 2026-12-23, the day Milestone 16 (Quest tiers) was marked **Complete**. Hand-off: `circadian-from-16.md`. |
 | **Blocks** | Milestone 17 (Social depth) must **not** start until this pass’s
   definition of done is checked. No skipping ahead. |
 | **Why here** | Shelter already concentrates bodies; Social depth needs a
-  readable meetup rhythm. Quests (16) stay unblocked. |
+  readable meetup rhythm. Quest tiers are closed. |
 
-Do not nibble rest-rate or day/night tweaks during Milestone 16. Park
-ideas here.
+An away villager has already released their shelter spot. Honour that
+when the night clock gathers sleepers. Explore tuning stays on Milestone 20.
 
 ## Intent
 

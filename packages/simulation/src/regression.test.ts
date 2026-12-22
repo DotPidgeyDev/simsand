@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, ENCOUNTER_KINDS, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -28,7 +28,7 @@ import { removeCharacter } from './entities/remove-character.js';
 import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
 import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
-import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, expeditionOutcome, startQuest, updateQuests } from './quests/quests.js';
+import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, assignQuest, expeditionOutcome, expeditionTale, startQuest, updateQuests } from './quests/quests.js';
 import { isAway } from './effects/effects.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
@@ -1710,12 +1710,45 @@ describe('milestone 15 shelter', () => {
 
 // Milestone 16 close-out. Small quests are local errands that finish on the
 // real action, pay renown and one item, stay quiet in the feed, and survive a
-// save. The detailed cases are in `quests/quests.test.ts`.
+// save. An expedition hides the villager and returns with a saved tale.
+// The detailed cases are in `quests/quests.test.ts`.
 describe('milestone 16 quest tiers', () => {
-  it('adds the small quest kinds and the new abandon reason after the journey', () => {
+  it('adds the small quest kinds, the expedition, and the effect kinds', () => {
     expect(QUEST_KINDS).toEqual(['journey', 'greet', 'explore', 'visit', 'expedition']);
     expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died', 'target_lost']);
+    expect(EFFECT_KINDS).toEqual(['blessed', 'burdened', 'shunned']);
+    expect(EXPEDITION_TALES.success).toHaveLength(15);
+    expect(EXPEDITION_TALES.failure).toHaveLength(15);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(37);
+  });
+
+  it('hides an expedition and brings the villager back with a saved tale', () => {
+    const world = createSimulationWorld(createWorldMap(12, 4, 'grass'), 12345);
+    const eid = createCharacter(world, {
+      id: 'ada', x: 1.5, y: 1.5, velocityX: 0, velocityY: 0,
+      color: 0xffffff, sprite: 'wanderer', profession: 'worker',
+    });
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0;
+    for (const trait of PERSONALITY_TRAITS) Personality[trait][eid] = 0;
+
+    expect(assignQuest(world, 'ada', 'expedition', { source: 'admin', id: 'ops' }).status).toBe('applied');
+    expect(createWorldSnapshot(world, 0, 0).entities).toEqual([]);
+    expect(inspectCharacter(world, 'ada')).toMatchObject({ away: true });
+
+    const quest = world.quests.get('ada')!;
+    world.elapsedSeconds = quest.expiresAt;
+    updateQuests(world, 0.1);
+
+    const outcome = expeditionOutcome(world.seed, quest.questId);
+    const tale = expeditionTale(world.seed, quest.questId, outcome);
+    expect(world.log.at(-1)).toMatchObject({ type: 'quest.completed', payload: { kind: 'expedition', outcome, tale } });
+    expect(inspectCharacter(world, 'ada')?.away).toBe(false);
+    expect(inspectCharacter(world, 'ada')?.effects.length).toBeGreaterThan(0);
+
+    const restored = restorePersistedWorld(structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed))).world;
+    expect(inspectCharacter(restored, 'ada')?.effects).toEqual(inspectCharacter(world, 'ada')?.effects);
   });
 
   it('sends a sociable character to greet a stranger and records the reward', () => {

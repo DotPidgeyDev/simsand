@@ -234,8 +234,9 @@ bluff, which state or understate the speaker's own needs to someone
 already met. Aggression and courage wait for conflict.
 Greed is read by give. Empathy is also read by bring: a character
 holding food carries one to someone they have met who is hungry and has
-none, walking across the map if they must. Ambition sends a character
-on a journey to a distant camp, where they meet a cache or a traveller.
+none, walking across the map if they must. Ambition sends a character on a small quest, or on an expedition they
+return from with a tale. A journey left in an older save still walks
+to a distant camp.
 Ten completed visits at their own job make a character skilled, and
 that job then yields twice.
 Relationships exist as sparse records written when a greet or a comfort

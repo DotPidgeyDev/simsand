@@ -189,7 +189,7 @@ The current simulation includes:
 
 - Runs after movement. A journey still under way ends when they step onto its camp.
 - Every 5 simulated seconds an ambitious character with quiet needs may leave on an expedition, if fewer than three and fewer than 15% of the living are already away. They are hidden until a stretch of 300–600 seconds ends. Small errands use the same check.
-- Returning writes `quest.completed` with the outcome. Success grants one of each item, renown and a blessing. Failure clears inventory, lowers renown, and applies a burden and shunning. Death while away writes `quest.abandoned`. Any ending starts the quest rest.
+- Returning writes `quest.completed` with the outcome and a saved tale. Success grants one of each item, renown and a blessing. Failure clears inventory, lowers renown, and applies a burden and shunning. Death while away writes `quest.abandoned`. Any ending starts the quest rest.
 - Expeditions, effects and the rests are saved. A journey left in an older save still finishes or expires.
 
 Positions were originally clamped at the edge with velocity unchanged. In a long-running world that pinned every moving character in a corner. A movement test now runs 20 characters for 30,000 ticks to check that none end up in a corner.
