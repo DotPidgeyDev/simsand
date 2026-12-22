@@ -90,8 +90,14 @@ taken while building it:
 - Limit 360s, rest 300s, retry 60s, 2 starts per 5s, cap a quarter of the
   living. Journeys keep their own rules and look first.
 
-Still rough: about half of explores expire, mostly when needs interrupt the
-walk. Worth a look under Feedback.
+Still rough: explores still expire, but less often than the first measure.
+In four seeded 20-character worlds over 30 minutes, 9 of 43 explores
+expired. Every one of those had already left the quiet band (a need above
+0.3). Only 2 ever reached the urgent line at 0.8. The walk stops at 0.3,
+so raising the urgent line would not keep them walking. Halving hunger,
+thirst, and fatigue gain raised finishes from 32 to 39 and left 6 expired.
+A start check, a needs pause, and the needs pace are arms for
+**Milestone 20**, not a retune during this milestone.
 
 ## Tier 2 — shipped (2026-12-22)
 
@@ -100,7 +106,7 @@ The journey stays in `QUEST_KINDS` so an old save can finish one. New departures
 - An ambitious character with quiet needs leaves for 300–600 seconds. At most three are away, and never more than 15% of the living. The same rest as a journey follows the return.
 - While away they are hidden: omitted from the snapshot, not a neighbour, not a social or quest target. Needs freeze, movement stops, and any bed is released. They still count as living, so the population floor does not replace them.
 - The outcome is drawn from the world seed and the quest. Success brings one of each item, +1 renown, and `blessed` for 300 seconds. Failure clears their inventory, −1 renown (not below 0), and `burdened` plus `shunned` for 300 seconds.
-- The return also names a tale, chosen from the seed and the quest: fifteen success lines and fifteen failure lines. The tale is saved on the `quest.completed` fact. Rewards do not yet depend on which tale it was.
+- The return also names a tale, chosen from the seed and the quest: fifteen success lines and fifteen failure lines. The tale is saved on the `quest.completed` fact. Rewards do not yet depend on which tale it was. Tying the haul, the difficulty, and which expedition a villager takes to the tale is **Milestone 19**.
 - Effects are saved timed records. They do not rewrite stats, meetings or renown. Blessed raises the urgent-need line to 0.95, burdened lowers it to 0.6. Shunned means no friendly interactions in either direction. Effects expire on their own.
 - `quest.assign` can send someone on an expedition. Bless, curse and gift refuse a character who is away.
 - Path tracing is a debug toggle, off by default, including on the stream. On, every walk with a destination is traced. The toggle is on the operator page (`?streamer` or `?admin`).

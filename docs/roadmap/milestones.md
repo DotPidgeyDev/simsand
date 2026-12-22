@@ -925,7 +925,7 @@ List anything in this version that does not fit: behaviour that contradicts the 
 
 ### 5. Plan the next milestones
 
-Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
+Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. **Milestone 19 — Quest depth** ties expedition tales to rewards, difficulty, and which errand a villager takes. **Milestone 20 — Emergence trials** iterates the values that gate ordinary behaviour and records what tuning cannot produce. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
 
 ### Current implementation
 
@@ -1166,7 +1166,7 @@ still holds one can finish it. An expedition hides the character for
 300–600 seconds, capped at three away and 15% of the living. Success
 returns one of each item, +1 renown and a timed blessing. Failure clears
 inventory, drops renown by one, and applies a timed burden and shunning.
-Each return names one of thirty saved tales. Effects are saved and expire on their own. Path lines are a debug toggle,
+Each return names one of thirty saved tales. Tying rewards, difficulty, and which expedition a villager takes to that tale is Milestone 19. Effects are saved and expire on their own. Path lines are a debug toggle,
 off unless an operator turns them on. Save format 37 adds `effects`.
 Tests: `packages/simulation/src/quests/quests.test.ts`.
 
@@ -1283,7 +1283,7 @@ Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing f
 ### Out of scope
 
 - Full settlements, factions, wages, or territory (later society milestones).
-- Merging needs retunes (Feedback), corpse *rites* UX (14), or quest reward tables (16) into this delivery — integrate at the boundaries only.
+- Merging needs retunes (Feedback), corpse *rites* UX (14), or quest reward tables (**Milestone 19**) into this delivery — integrate at the boundaries only.
 - Non-depleting infinite piles as the default (director bounty / scarcity stay intentional).
 
 ### Definition of done
@@ -1292,6 +1292,65 @@ Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing f
 - [ ] Route-to-stack (or agreed substitute) and body loot policy are implemented and saved.
 - [ ] Profession change and/or advanced trade landed, or explicitly deferred with a named follow-on.
 - [ ] Economy invariants and regression cover the new paths.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 19 — Quest depth
+
+**Status: Planned — after Milestone 18**
+
+Elaborate expeditions and their tales. Milestone 16 gave each return one of thirty saved lines, chosen apart from the outcome. This pass makes the tale matter.
+
+Start from `docs/roadmap/notes/19-quests.md`. Economy logistics from Milestone 18 should be in place first, so a tale can pay in goods the village can actually move.
+
+### In scope
+
+- Tie the expedition reward to the tale and to a difficulty, instead of the flat haul of one of each item.
+- Choose which expedition a villager takes by more than the current ambition, quiet-needs, and cap rules.
+- Keep the saved tale on the return fact, so the chronicle and any later reward still agree.
+
+### Out of scope
+
+- Quest chains, faction contracts, and LLM-authored text.
+- Reopening Circadian sleep, Social depth, or Economy depth to do this.
+
+### Definition of done
+
+- [ ] A return's reward and difficulty follow its tale.
+- [ ] Expedition choice uses more than the Milestone 16 gates.
+- [ ] Saves, inspection, and the chronicle still agree on the tale.
+- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 20 — Emergence trials
+
+**Status: Planned — after Milestone 19**
+
+A long tuning pass. Change one set of values at a time, run the same seeded worlds, and keep what moves the village toward emergent behaviour. The goal is characters whose needs, traits, work, company, and quests produce different stories without a script. The pass also writes down what tuning cannot fix, and which missing system that gap belongs to.
+
+Start from `docs/roadmap/notes/20-emergence.md`. Use the balance harness in `packages/simulation/src/balance/`. Circadian sleep, Social depth, Economy depth, and Quest depth should already be in the loop, or the numbers will be measuring a village those milestones are about to change.
+
+### In scope
+
+- Iterate needs pace, quiet and urgent lines, recovery, quest caps, explore rules, expedition rates, and the other values that gate ordinary behaviour.
+- Compare each arm on fixed seeds and a long soak: need-care, labour, social actions, wander, quest starts and finishes, expeditions, and whether traits still change what a character does.
+- Keep a change only when the soak and the chronicle both show a better village, not when one counter rises.
+- Record the values that shipped, the arms that failed, and the behaviours that stayed flat because a system is missing.
+
+### Out of scope
+
+- New verbs, factions, combat, or settlements, except as a named gap for a later milestone.
+- Retuning during Milestones 16 through 19, beyond a fix those milestones already own.
+- Treating a shorter soak, or a single seed, as the result.
+
+### Definition of done
+
+- [ ] The trial arms, seeds, and measures are written down before the values change.
+- [ ] The kept values are live, and the rejected arms are recorded with why.
+- [ ] The notes say which emergent behaviours now appear, and which gaps remain.
+- [ ] Each remaining gap names the later milestone or the accepted limit.
 - [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---

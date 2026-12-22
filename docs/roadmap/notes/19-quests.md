@@ -1,0 +1,26 @@
+# Milestone 19 notes — Quest depth
+
+**Written:** 2026-12-23, during Milestone 16  
+**Use when:** elaborating expeditions after Economy depth
+
+## Why this waits
+
+Milestone 16 saves a tale on each expedition return and picks it apart from
+success or failure. The haul is still flat: one of each item, or nothing.
+Milestone 18 owns logistics, so a tale that pays in goods should wait until
+those goods can move.
+
+## Carry-forward from Quest tiers
+
+- Thirty tales live in `EXPEDITION_TALES`. The id is on `quest.completed`.
+- Success still grants one of each item, +1 renown, and a timed blessing.
+  Failure still clears inventory, drops renown, and applies burden and shun.
+- Auto-start is ambition, quiet needs, one slot, a rest, and the away cap.
+- Explore walks still stop when a need rises above 0.3. That interrupt is
+  Milestone 16's to fix or leave; it is not this milestone.
+
+## Do when this opens
+
+- Let the tale choose the reward and a difficulty.
+- Choose the expedition with more than the Milestone 16 gates.
+- Keep the chronicle line, the saved tale, and the payout in agreement.
