@@ -70,7 +70,7 @@ The browser is currently a visual representation of the simulation. It does not 
 | Testing | Vitest |
 | Runtime validation | Zod (command input) |
 | Persistence | SQLite with WAL (`node:sqlite`) |
-| Admin / ops UI | Inspect `GET /admin` (localhost); browser `?streamer` |
+| Admin / ops UI | Inspect `GET /dashboard` and `GET /admin` (localhost); browser `?streamer` |
 
 ---
 
@@ -88,7 +88,7 @@ simsand/
 │   │       ├── websocket-server.ts
 │   │       ├── command-gateway.ts / command-server.ts
 │   │       ├── world-store.ts / backups.ts / restore.ts
-│   │       ├── inspection-server.ts / admin-log.html
+│   │       ├── inspection-server.ts / admin-dashboard.html / admin-log.html
 │   │       ├── chronicle-feed.ts / snapshot-cache.ts
 │   │       └── twitch/
 │   │
@@ -233,7 +233,7 @@ If the simulation worker crashes, the server restarts it from the latest save, w
 
 The server logs a status line every minute with the tick, population, connected browsers, tick timing and last save. It warns if the simulation falls behind and drops ticks.
 
-A read-only inspection API listens on `http://127.0.0.1:8767` (local connections only):
+A read-only inspection API listens on `http://127.0.0.1:8767` (local connections only). The dashboard at `/dashboard` is the overview for the running iteration:
 
 ```bash
 curl 127.0.0.1:8767/status                       # server and simulation status, tick timing
@@ -244,6 +244,7 @@ curl 127.0.0.1:8767/entities/character-0001      # one entity, including velocit
 curl 127.0.0.1:8767/entities/character-0001/history  # events that involved that character
 curl '127.0.0.1:8767/events?limit=50'            # world-wide log, newest first; pass next as before for the next page
 curl '127.0.0.1:8767/events?type=character.died&participant=character-0001'
+open http://127.0.0.1:8767/dashboard             # inspection overview: timer, save version, characters, graphs
 open http://127.0.0.1:8767/admin                 # page over that log (type and participant filters)
 ```
 

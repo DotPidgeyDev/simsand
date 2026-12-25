@@ -11,17 +11,22 @@ import type {
   EntitySnapshot,
   InventoryStack,
   ItemId,
+  IterationCheckpoint,
   LogQuery,
+  OverviewSample,
   SimulationLogEvent,
   SimulationStatus,
+  WorldInspection,
   WorldSnapshot,
 } from '@simsand/shared';
 import { chronicleEntryFromEvent, chronicleFromEvents } from '@simsand/simulation';
 
 import { assessHealth, renderMetrics } from './health.js';
 import type { ServerInfo } from './health.js';
+import { addEventCounts, checkpointFromOverview, fuzzyScore } from './overview.js';
 
 const adminLogPage = readFileSync(new URL('./admin-log.html', import.meta.url), 'utf8');
+const dashboardPage = readFileSync(new URL('./admin-dashboard.html', import.meta.url), 'utf8');
 
 export type { ServerInfo } from './health.js';
 
@@ -36,6 +41,13 @@ export interface InspectionSource {
   // The world-wide feed since the server started, oldest first.
   getRecentChronicle(): ChronicleEntry[];
   getServerInfo(): ServerInfo;
+  inspectWorld(): Promise<WorldInspection>;
+  inspectLogAfter(after: number): Promise<SimulationLogEvent[]>;
+  eventCounts(participant?: string): Record<string, number>;
+  maxEventSequence(): number;
+  getOverviewHistory(): OverviewSample[];
+  getIterations(): IterationCheckpoint[];
+  getSaveVersion(): number;
 }
 
 export const LOG_PAGE_DEFAULT = 50;
@@ -78,6 +90,7 @@ const entitiesQuerySchema = z.strictObject({
     }),
   radius: z.coerce.number().min(0).default(1),
   lifecycle: z.enum(['alive', 'dead']).optional(),
+  q: z.string().max(64).optional(),
 });
 
 function unavailable(error: unknown) {
@@ -227,6 +240,15 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
       entities = entities.filter((entity) => tileDistance(entity.x, entity.y, x, y) <= radius);
     }
 
+    if (parsed.data.q) {
+      const query = parsed.data.q;
+      entities = entities
+        .map((entity) => ({ entity, score: fuzzyScore(query, entity.name, entity.id) }))
+        .filter((row) => row.score !== null)
+        .sort((left, right) => (right.score ?? 0) - (left.score ?? 0) || left.entity.name.localeCompare(right.entity.name))
+        .map((row) => row.entity);
+    }
+
     return {
       tick: snapshot.tick,
       count: entities.length,
@@ -251,9 +273,120 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
     return { count: entries.length, entries };
   });
 
+  app.get('/', async (_request, reply) => {
+    return reply.redirect('/dashboard');
+  });
+
+  // Localhost inspection dashboard. Same origin, no auth yet.
+  app.get('/dashboard', async (_request, reply) => {
+    return reply.type('text/html; charset=utf-8').send(dashboardPage);
+  });
+
   // Localhost admin view over GET /events. Same origin, no auth yet.
   app.get('/admin', async (_request, reply) => {
     return reply.type('text/html; charset=utf-8').send(adminLogPage);
+  });
+
+  app.get('/overview', async (_request, reply) => {
+    const info = source.getServerInfo();
+    let simulation: SimulationStatus;
+    let world: WorldInspection;
+
+    try {
+      simulation = await source.getStatus();
+      world = await source.inspectWorld();
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    let unsaved: SimulationLogEvent[] = [];
+
+    try {
+      unsaved = await source.inspectLogAfter(source.maxEventSequence());
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    const eventCounts = addEventCounts(source.eventCounts(), unsaved);
+    const health = assessHealth(info, simulation);
+    const snapshot = source.getSnapshot();
+
+    return {
+      saveVersion: source.getSaveVersion(),
+      server: {
+        uptimeSeconds: Math.round((Date.now() - info.startedAt.getTime()) / 1000),
+        browserClients: info.browserClients,
+        lastSave: info.lastSave ?? null,
+        lastBackup: info.lastBackup ?? null,
+        worker: info.worker,
+      },
+      health,
+      simulation,
+      world,
+      eventCounts,
+      snapshotTick: snapshot?.tick ?? null,
+      village: snapshot
+        ? {
+            tick: snapshot.tick,
+            map: snapshot.map,
+            entities: snapshot.entities.map((entity) => ({
+              id: entity.id,
+              name: entity.name,
+              x: entity.x,
+              y: entity.y,
+              color: entity.color,
+              sprite: entity.sprite,
+              lifecycle: entity.lifecycle,
+              action: entity.action,
+              resting: entity.resting,
+              eating: entity.eating,
+              drinking: entity.drinking,
+              working: entity.working,
+              inventory: entity.inventory,
+            })),
+            nodes: snapshot.nodes,
+            shelters: snapshot.shelters,
+          }
+        : null,
+      chronicle: source.getRecentChronicle().slice(-12),
+    };
+  });
+
+  app.get('/overview/history', async () => {
+    const samples = source.getOverviewHistory();
+    return { count: samples.length, samples };
+  });
+
+  app.get('/iterations', async (_request, reply) => {
+    let world: WorldInspection;
+
+    try {
+      world = await source.inspectWorld();
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    let unsaved: SimulationLogEvent[] = [];
+
+    try {
+      unsaved = await source.inspectLogAfter(source.maxEventSequence());
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    const live = checkpointFromOverview(world, addEventCounts(source.eventCounts(), unsaved));
+    const currentSaveVersion = source.getSaveVersion();
+    const checkpoints = source.getIterations().map((checkpoint) => ({
+      ...checkpoint,
+      comparable: checkpoint.saveVersion === currentSaveVersion,
+    }));
+
+    return {
+      saveVersion: currentSaveVersion,
+      live,
+      checkpoints,
+      comparable: checkpoints.filter((checkpoint) => checkpoint.comparable),
+    };
   });
 
   // The world-wide log, newest first. Pass `next` back as `before` for the
@@ -334,6 +467,46 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
     const entries = chronicleFromEvents(events);
 
     return { id: request.params.id, count: entries.length, entries };
+  });
+
+  app.get<{ Params: { id: string } }>('/entities/:id/stats', async (request, reply) => {
+    let entity: EntityInspection | undefined;
+
+    try {
+      entity = await source.inspectEntity(request.params.id);
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    if (!entity) {
+      return reply.code(404).send({ error: 'not_found', message: `No entity with ID ${request.params.id}` });
+    }
+
+    let unsaved: SimulationLogEvent[] = [];
+
+    try {
+      unsaved = await source.inspectLogAfter(source.maxEventSequence());
+    } catch (error) {
+      return reply.code(503).send(unavailable(error));
+    }
+
+    const eventCounts = addEventCounts(source.eventCounts(request.params.id), unsaved, request.params.id);
+    const totalEvents = Object.values(eventCounts).reduce((sum, count) => sum + count, 0);
+
+    return {
+      id: request.params.id,
+      eventCounts,
+      totalEvents,
+      relationships: entity.relationships.length,
+      memories: entity.memories.length,
+      beliefs: entity.beliefs.length,
+      meanValence: entity.relationships.length === 0
+        ? 0
+        : entity.relationships.reduce((sum, row) => sum + row.valence, 0) / entity.relationships.length,
+      meanTrust: entity.relationships.length === 0
+        ? 0
+        : entity.relationships.reduce((sum, row) => sum + row.trust, 0) / entity.relationships.length,
+    };
   });
 
   app.get<{ Params: { id: string } }>('/entities/:id', async (request, reply) => {

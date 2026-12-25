@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simsand dashboard</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #121612;
+        --panel: #1b211c;
+        --line: #3a463c;
+        --text: #e8eee6;
+        --muted: #9aa894;
+        --accent: #c4b06a;
+        --good: #8fbf7a;
+        --warn: #d4a15a;
+        --bad: #e08a8a;
+        --hunger: #d4896a;
+        --thirst: #6aa7c4;
+        --fatigue: #b39ad4;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 18px;
+        align-items: center;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+
+      h1, h2, h3 { margin: 0; font-family: system-ui, sans-serif; }
+      h1 { font-size: 18px; color: var(--accent); }
+      h2 { font-size: 14px; color: var(--accent); margin-bottom: 8px; }
+      h3 { font-size: 12px; color: var(--muted); font-weight: 600; margin: 10px 0 6px; }
+
+      a { color: var(--accent); }
+
+      .pill {
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 3px 10px;
+        color: var(--muted);
+      }
+
+      .pill strong { color: var(--text); font-weight: 600; }
+      .ok { color: var(--good); }
+      .degraded { color: var(--warn); }
+      .failing { color: var(--bad); }
+
+      main {
+        display: grid;
+        grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(280px, 340px);
+        gap: 12px;
+        padding: 12px;
+      }
+
+      section, aside {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        padding: 12px;
+        min-width: 0;
+      }
+
+      .stack { display: grid; gap: 12px; }
+
+      label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+
+      input, select, button {
+        font: inherit;
+        color: var(--text);
+        background: #0d100e;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 6px 8px;
+      }
+
+      button { cursor: pointer; background: #243028; }
+      button.active { border-color: var(--accent); color: var(--accent); }
+
+      .filters, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+
+      #people {
+        list-style: none;
+        margin: 10px 0 0;
+        padding: 0;
+        max-height: calc(100vh - 220px);
+        overflow: auto;
+      }
+
+      #people li {
+        padding: 7px 8px;
+        border-bottom: 1px solid var(--line);
+        cursor: pointer;
+      }
+
+      #people li:hover, #people li.selected { background: #243028; }
+      #people .meta { color: var(--muted); font-size: 11px; }
+      .dead { color: var(--muted); }
+
+      .metrics {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 8px;
+      }
+
+      .metric {
+        background: #0d100e;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px;
+      }
+
+      .metric .label { color: var(--muted); font-size: 11px; }
+      .metric .value { font-size: 18px; margin-top: 2px; }
+
+      .charts {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 10px;
+      }
+
+      canvas.chart {
+        width: 100%;
+        height: 120px;
+        background: #0d100e;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+      }
+
+      table { width: 100%; border-collapse: collapse; }
+      th, td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      th { color: var(--muted); font-weight: 600; font-size: 11px; }
+      td.num, th.num { text-align: right; }
+
+      .bars { display: grid; gap: 4px; }
+      .bar { display: grid; grid-template-columns: 72px 1fr 36px; gap: 6px; align-items: center; }
+      .bar span.track { display: block; height: 8px; background: #0d100e; border-radius: 99px; overflow: hidden; }
+      .bar span.fill { display: block; height: 100%; background: var(--accent); }
+
+      #map {
+        display: block;
+        width: min(100%, 384px);
+        aspect-ratio: 1;
+        height: auto;
+        background: #0d100e;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        image-rendering: pixelated;
+      }
+
+      .need { display: grid; grid-template-columns: 64px 1fr 40px; gap: 6px; align-items: center; margin: 4px 0; }
+      .need .track { height: 8px; background: #0d100e; border-radius: 99px; overflow: hidden; }
+      .need .fill { display: block; height: 100%; }
+      .muted { color: var(--muted); }
+      .error { color: var(--bad); }
+      .delta-up { color: var(--good); }
+      .delta-down { color: var(--bad); }
+      #character-empty { color: var(--muted); }
+      #character-panel { scroll-margin-top: 76px; }
+
+      @media (max-width: 1100px) {
+        main { grid-template-columns: 1fr; }
+        #people { max-height: 280px; }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Simsand inspect</h1>
+      <span class="pill">Iteration <strong id="timer">—</strong></span>
+      <span class="pill">Save <strong id="save-version">—</strong></span>
+      <span class="pill">Seed <strong id="seed">—</strong></span>
+      <span class="pill">Tick <strong id="tick">—</strong></span>
+      <span class="pill">Day <strong id="phase">—</strong></span>
+      <span class="pill" id="health">Health —</span>
+      <a href="/admin">World log</a>
+      <span class="muted" id="status" role="status"></span>
+    </header>
+    <main>
+      <aside>
+        <h2>Characters</h2>
+        <div class="filters">
+          <button type="button" data-life="alive" class="active">Alive</button>
+          <button type="button" data-life="dead">Dead</button>
+          <button type="button" data-life="all">All</button>
+        </div>
+        <label style="margin-top:10px">
+          Fuzzy name search
+          <input id="search" type="search" placeholder="Cora, Holt, 0001…" autocomplete="off" />
+        </label>
+        <p class="muted" id="people-count"></p>
+        <ul id="people"></ul>
+      </aside>
+
+      <div class="stack">
+        <section>
+          <h2>World health</h2>
+          <div class="metrics" id="metrics"></div>
+        </section>
+
+        <section>
+          <h2>Health over this iteration</h2>
+          <div class="charts">
+            <div><h3>Living / distressed</h3><canvas class="chart" id="chart-pop"></canvas></div>
+            <div><h3>Mean needs</h3><canvas class="chart" id="chart-needs"></canvas></div>
+            <div><h3>Food held / material piled</h3><canvas class="chart" id="chart-econ"></canvas></div>
+            <div><h3>Social / labour underway</h3><canvas class="chart" id="chart-acts"></canvas></div>
+          </div>
+        </section>
+
+        <section>
+          <h2>Event counts</h2>
+          <div class="metrics" id="events"></div>
+        </section>
+
+        <section>
+          <h2>Compare iterations</h2>
+          <p class="muted">Checkpoints with the same save version as the running world. Older formats stay listed but cannot be compared yet.</p>
+          <div class="row">
+            <label>
+              Checkpoint
+              <select id="compare"></select>
+            </label>
+          </div>
+          <div id="compare-table"></div>
+        </section>
+
+        <section>
+          <h2>Village now</h2>
+          <canvas id="map" width="384" height="384"></canvas>
+          <p class="muted" id="village-note"></p>
+          <h3>Needs watch</h3>
+          <div id="watch"></div>
+          <h3>Action mix</h3>
+          <div class="bars" id="actions"></div>
+        </section>
+      </div>
+
+      <aside id="character-panel">
+        <h2>Character</h2>
+        <div id="character-empty">Select a character from the list.</div>
+        <div id="character" hidden></div>
+        <p class="muted" id="character-hint" hidden>Click the character again to refresh vitals.</p>
+      </aside>
+    </main>
+    <script type="module">
+      const SOCIAL = ['character.greeted', 'character.comforted', 'character.kept', 'character.confided', 'character.bluffed', 'item.transferred', 'item.traded'];
+      const LIFE = ['character.died', 'character.decayed', 'character.arrived', 'character.created', 'character.removed', 'character.burned'];
+      const QUESTS = ['quest.started', 'quest.completed', 'quest.abandoned', 'character.encountered'];
+      const DIRECTOR = ['intervention.blessed', 'intervention.cursed', 'intervention.bounty', 'intervention.gifted', 'director.configured'];
+
+      const state = {
+        life: 'alive',
+        query: '',
+        selected: null,
+        people: [],
+        overview: null,
+        history: [],
+        iterations: null,
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      function formatDuration(seconds) {
+        const total = Math.max(0, Math.floor(seconds));
+        const days = Math.floor(total / 86400);
+        const hours = Math.floor((total % 86400) / 3600);
+        const minutes = Math.floor((total % 3600) / 60);
+        const secs = total % 60;
+        if (days > 0) return `${days}d ${hours}h ${minutes}m`;
+        if (hours > 0) return `${hours}h ${minutes}m ${secs}s`;
+        return `${minutes}m ${secs}s`;
+      }
+
+      function fuzzyScore(query, ...fields) {
+        const needle = query.trim().toLowerCase();
+        if (!needle) return 0;
+        let best = null;
+        for (const field of fields) {
+          const hay = String(field).toLowerCase();
+          if (hay === needle) return 1000;
+          if (hay.startsWith(needle)) { best = Math.max(best ?? 0, 800 - hay.length); continue; }
+          if (hay.includes(needle)) { best = Math.max(best ?? 0, 600 - hay.indexOf(needle)); continue; }
+          let i = 0, score = 0, streak = 0;
+          for (const char of hay) {
+            if (char === needle[i]) {
+              i += 1; streak += 1; score += 4 + streak;
+              if (i === needle.length) break;
+            } else streak = 0;
+          }
+          if (i === needle.length) best = Math.max(best ?? 0, score);
+        }
+        return best;
+      }
+
+      async function getJson(url) {
+        const response = await fetch(url);
+        const body = await response.json();
+        if (!response.ok) throw new Error(body.message ?? body.error ?? response.statusText);
+        return body;
+      }
+
+      function metric(label, value) {
+        return `<div class="metric"><div class="label">${label}</div><div class="value">${value}</div></div>`;
+      }
+
+      function drawChart(canvas, series) {
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width = canvas.clientWidth * 2;
+        const height = canvas.height = canvas.clientHeight * 2;
+        ctx.clearRect(0, 0, width, height);
+        if (series.every((line) => line.values.length < 2)) {
+          ctx.fillStyle = '#9aa894';
+          ctx.font = '22px sans-serif';
+          ctx.fillText('Collecting samples…', 16, 40);
+          return;
+        }
+        const all = series.flatMap((line) => line.values);
+        const min = Math.min(...all);
+        const max = Math.max(...all);
+        const span = max - min || 1;
+        for (const line of series) {
+          ctx.beginPath();
+          ctx.strokeStyle = line.color;
+          ctx.lineWidth = 3;
+          line.values.forEach((value, index) => {
+            const x = (index / (line.values.length - 1)) * (width - 16) + 8;
+            const y = height - 10 - ((value - min) / span) * (height - 20);
+            if (index === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          ctx.stroke();
+        }
+      }
+
+      function stackedDashboard() {
+        return window.matchMedia('(max-width: 1100px)').matches;
+      }
+
+      function revealCharacterPanel() {
+        if (!stackedDashboard()) return;
+        $('character-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function renderPeople() {
+        const list = $('people');
+        const query = state.query;
+        let people = state.people;
+        if (state.life !== 'all') people = people.filter((person) => person.lifecycle === state.life);
+        people = people
+          .map((person) => ({ person, score: fuzzyScore(query, person.name, person.id) }))
+          .filter((row) => row.score !== null)
+          .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.person.name.localeCompare(b.person.name));
+
+        $('people-count').textContent = `${people.length} shown`;
+        list.replaceChildren();
+        for (const { person } of people) {
+          const item = document.createElement('li');
+          item.className = `${person.lifecycle === 'dead' ? 'dead' : ''} ${state.selected === person.id ? 'selected' : ''}`.trim();
+          item.innerHTML = `<div>${person.name}${person.away ? ' · away' : ''}</div><div class="meta">${person.id} · ${person.profession} · ${person.action}</div>`;
+          item.addEventListener('click', () => {
+            state.selected = person.id;
+            renderPeople();
+            revealCharacterPanel();
+            void loadCharacter(person.id);
+          });
+          list.append(item);
+        }
+      }
+
+      function renderOverview(data) {
+        const { world, simulation, health, eventCounts } = data;
+        $('timer').textContent = formatDuration(world.elapsedSeconds);
+        $('save-version').textContent = String(data.saveVersion);
+        $('seed').textContent = String(world.seed);
+        $('tick').textContent = String(world.tick);
+        $('phase').textContent = world.circadian.phase;
+        $('health').textContent = `Health ${health.status}`;
+        $('health').className = `pill ${health.status === 'ok' ? 'ok' : health.status}`;
+
+        $('metrics').innerHTML = [
+          metric('Living', `${world.living}`),
+          metric('Dead / bodies', `${world.dead}`),
+          metric('Distressed', `${world.distressed}`),
+          metric('Away', `${world.away}`),
+          metric('Hunger', world.needs.hunger.mean.toFixed(2)),
+          metric('Thirst', world.needs.thirst.mean.toFixed(2)),
+          metric('Fatigue', world.needs.fatigue.mean.toFixed(2)),
+          metric('Food held', `${world.economy.held.food}`),
+          metric('Pairs', `${world.relationships.pairs}`),
+          metric('Mean trust', world.relationships.meanTrust.toFixed(2)),
+          metric('Quests', `${world.quests.active}`),
+          metric('Shelter', `${world.shelterOccupied}/${world.shelterSites}`),
+          metric('Queue', `${world.joinQueue}`),
+          metric('Tick ms', simulation.meanTickMs.toFixed(2)),
+          metric('Dropped', `${simulation.ticksDropped}`),
+          metric('Viewers', `${world.viewerOwned}`),
+        ].join('');
+
+        const groups = [
+          ['Life', LIFE],
+          ['Social', SOCIAL],
+          ['Quests', QUESTS],
+          ['Director', DIRECTOR],
+        ];
+        $('events').innerHTML = groups.map(([label, types]) => {
+          const total = types.reduce((sum, type) => sum + (eventCounts[type] ?? 0), 0);
+          return metric(label, String(total));
+        }).join('') + metric('Actions ended', String(eventCounts['action.ended'] ?? 0));
+
+        $('watch').innerHTML = world.watch.length === 0
+          ? '<p class="muted">No living characters.</p>'
+          : `<table><thead><tr><th>Name</th><th>Need</th><th class="num">Value</th><th>Action</th></tr></thead><tbody>${
+            world.watch.map((row) => `<tr><td>${row.name}</td><td>${row.worstNeed}</td><td class="num">${row.worstValue.toFixed(2)}</td><td>${row.action}</td></tr>`).join('')
+          }</tbody></table>`;
+
+        const living = Math.max(1, world.living);
+        $('actions').innerHTML = Object.entries(world.actions)
+          .filter(([, count]) => count > 0)
+          .sort((a, b) => b[1] - a[1])
+          .map(([action, count]) => `<div class="bar"><span>${action}</span><span class="track"><span class="fill" style="width:${(count / living) * 100}%"></span></span><span>${count}</span></div>`)
+          .join('');
+      }
+
+      function renderHistory(samples) {
+        drawChart($('chart-pop'), [
+          { color: '#8fbf7a', values: samples.map((s) => s.living) },
+          { color: '#e08a8a', values: samples.map((s) => s.distressed) },
+        ]);
+        drawChart($('chart-needs'), [
+          { color: '#d4896a', values: samples.map((s) => s.meanHunger) },
+          { color: '#6aa7c4', values: samples.map((s) => s.meanThirst) },
+          { color: '#b39ad4', values: samples.map((s) => s.meanFatigue) },
+        ]);
+        drawChart($('chart-econ'), [
+          { color: '#c4b06a', values: samples.map((s) => s.heldFood) },
+          { color: '#9aa894', values: samples.map((s) => s.piledMaterial) },
+        ]);
+        drawChart($('chart-acts'), [
+          { color: '#8fbf7a', values: samples.map((s) => s.socialActions) },
+          { color: '#c4b06a', values: samples.map((s) => s.labourActions) },
+        ]);
+      }
+
+      const TERRAIN = ['#526b45', '#8a7148', '#3d6e8f', '#6e6a62', '#c6a15a', '#6a7a82'];
+      const PILES = { material: '#b08968', goods: '#d4b483', food: '#c45c48' };
+
+      function cssColor(value) {
+        return `#${Number(value).toString(16).padStart(6, '0')}`;
+      }
+
+      function drawVillager(ctx, entity, x, y, unit, selected) {
+        const color = cssColor(entity.color ?? 0xf4f7f0);
+        const dead = entity.lifecycle === 'dead';
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+
+        if (dead) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = Math.max(1.5, unit * 0.35);
+          ctx.beginPath();
+          ctx.moveTo(-unit, -unit);
+          ctx.lineTo(unit, unit);
+          ctx.moveTo(-unit, unit);
+          ctx.lineTo(unit, -unit);
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
+
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        if (entity.resting) {
+          ctx.arc(0, 0, unit * 0.7, 0, Math.PI * 2);
+        } else if (entity.sprite === 'scout') {
+          ctx.moveTo(-unit, 0);
+          ctx.lineTo(0, -unit);
+          ctx.lineTo(unit, 0);
+          ctx.lineTo(0, unit);
+          ctx.closePath();
+        } else if (entity.sprite === 'keeper') {
+          ctx.moveTo(0, -unit);
+          ctx.lineTo(unit, unit * 0.8);
+          ctx.lineTo(-unit, unit * 0.8);
+          ctx.closePath();
+        } else {
+          ctx.rect(-unit * 0.8, -unit * 0.8, unit * 1.6, unit * 1.6);
+        }
+        ctx.fill();
+
+        if (entity.eating || entity.drinking) {
+          ctx.strokeStyle = '#fff4d6';
+          ctx.lineWidth = Math.max(1, unit * 0.2);
+          ctx.beginPath();
+          ctx.arc(0, 0, unit * 1.35, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (entity.working) {
+          ctx.strokeStyle = '#f0d78c';
+          ctx.lineWidth = Math.max(1, unit * 0.2);
+          ctx.strokeRect(-unit * 1.15, -unit * 1.15, unit * 2.3, unit * 2.3);
+        }
+
+        const held = (entity.inventory ?? []).reduce((sum, stack) => sum + stack.quantity, 0);
+        if (held >= 12) {
+          ctx.strokeStyle = '#e8c872';
+          ctx.lineWidth = Math.max(1.5, unit * 0.28);
+          ctx.beginPath();
+          ctx.arc(0, 0, unit * 1.7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        if (selected) {
+          ctx.strokeStyle = '#f0d98a';
+          ctx.lineWidth = Math.max(1.5, unit * 0.28);
+          ctx.beginPath();
+          ctx.arc(0, 0, unit * 2, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function renderMap(village, selected) {
+        const canvas = $('map');
+        const ctx = canvas.getContext('2d');
+        const size = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)));
+        canvas.width = size;
+        canvas.height = size;
+        ctx.fillStyle = '#0d100e';
+        ctx.fillRect(0, 0, size, size);
+
+        if (!village?.map) {
+          $('village-note').textContent = 'Waiting for the village snapshot.';
+          return;
+        }
+
+        const mapW = village.map.width;
+        const mapH = village.map.height;
+        const tileW = size / mapW;
+        const tileH = size / mapH;
+
+        for (let y = 0; y < mapH; y++) {
+          for (let x = 0; x < mapW; x++) {
+            const terrain = village.map.tiles[y * mapW + x] ?? 0;
+            ctx.fillStyle = TERRAIN[terrain] ?? TERRAIN[0];
+            ctx.fillRect(x * tileW, y * tileH, Math.ceil(tileW), Math.ceil(tileH));
+          }
+        }
+
+        for (const node of village.nodes ?? []) {
+          ctx.fillStyle = PILES[node.item] ?? '#d4b483';
+          ctx.fillRect(node.x * tileW + tileW * 0.25, node.y * tileH + tileH * 0.25, Math.max(2, tileW * 0.5), Math.max(2, tileH * 0.5));
+        }
+
+        const unit = Math.max(3.5, size / 110);
+        for (const entity of village.entities ?? []) {
+          drawVillager(ctx, entity, (entity.x / mapW) * size, (entity.y / mapH) * size, unit, entity.id === selected);
+        }
+
+        const away = state.overview?.world.away ?? 0;
+        $('village-note').textContent = away > 0
+          ? `${village.entities.length} in the village · ${away} away on expedition`
+          : `${village.entities.length} in the village`;
+      }
+
+      function deltaCell(current, previous) {
+        const delta = current - previous;
+        const cls = delta > 0 ? 'delta-up' : delta < 0 ? 'delta-down' : '';
+        const sign = delta > 0 ? '+' : '';
+        return `<td class="num">${previous}</td><td class="num ${cls}">${sign}${Number.isInteger(current) ? delta : delta.toFixed(2)}</td>`;
+      }
+
+      function renderCompare() {
+        const data = state.iterations;
+        const select = $('compare');
+        if (!data) return;
+        const currentId = select.value;
+        select.replaceChildren();
+        for (const checkpoint of data.checkpoints) {
+          const option = document.createElement('option');
+          option.value = checkpoint.id;
+          option.textContent = `${checkpoint.label} · v${checkpoint.saveVersion} · tick ${checkpoint.tick}${checkpoint.comparable ? '' : ' · other save version'}`;
+          option.disabled = !checkpoint.comparable;
+          select.append(option);
+        }
+        if ([...select.options].some((option) => option.value === currentId && !option.disabled)) {
+          select.value = currentId;
+        }
+        const chosen = data.checkpoints.find((checkpoint) => checkpoint.id === select.value && checkpoint.comparable);
+        if (!chosen) {
+          $('compare-table').innerHTML = '<p class="muted">No earlier checkpoint with this save version yet. A backup or later save will appear here.</p>';
+          return;
+        }
+        const live = data.live;
+        const rows = [
+          ['Elapsed', live.elapsedSeconds.toFixed(0), chosen.elapsedSeconds.toFixed(0)],
+          ['Living', live.living, chosen.living],
+          ['Dead', live.dead, chosen.dead],
+          ['Distressed', live.distressed, chosen.distressed],
+          ['Hunger', live.meanHunger, chosen.meanHunger],
+          ['Thirst', live.meanThirst, chosen.meanThirst],
+          ['Fatigue', live.meanFatigue, chosen.meanFatigue],
+          ['Food held', live.held.food, chosen.held.food],
+          ['Material piled', live.piled.material, chosen.piled.material],
+          ['Relationships', live.relationships, chosen.relationships],
+          ['Quests', live.questsActive, chosen.questsActive],
+          ['Deaths', live.eventCounts['character.died'] ?? 0, chosen.eventCounts['character.died'] ?? 0],
+          ['Arrivals', live.eventCounts['character.arrived'] ?? 0, chosen.eventCounts['character.arrived'] ?? 0],
+          ['Quests done', live.eventCounts['quest.completed'] ?? 0, chosen.eventCounts['quest.completed'] ?? 0],
+        ];
+        $('compare-table').innerHTML = `<table><thead><tr><th>Metric</th><th class="num">Now</th><th class="num">Then</th><th class="num">Δ</th></tr></thead><tbody>${
+          rows.map(([label, now, then]) => `<tr><td>${label}</td><td class="num">${now}</td>${deltaCell(Number(now), Number(then))}</tr>`).join('')
+        }</tbody></table>`;
+      }
+
+      function needBar(label, value, color) {
+        return `<div class="need"><span>${label}</span><span class="track"><span class="fill" style="width:${Math.min(100, value * 100)}%;background:${color}"></span></span><span>${value.toFixed(2)}</span></div>`;
+      }
+
+      async function loadCharacter(id) {
+        $('character-empty').hidden = true;
+        $('character').hidden = false;
+        $('character').innerHTML = '<p class="muted">Loading…</p>';
+        try {
+          const [entity, stats, history, chronicle] = await Promise.all([
+            getJson(`/entities/${id}`),
+            getJson(`/entities/${id}/stats`),
+            getJson(`/entities/${id}/history?limit=12`),
+            getJson(`/entities/${id}/chronicle`),
+          ]);
+          const names = new Map(state.people.map((person) => [person.id, person.name]));
+          const rel = [...entity.relationships].sort((a, b) => b.meetings - a.meetings).slice(0, 8);
+          $('character').innerHTML = `
+            <p><strong>${entity.name}</strong> <span class="muted">${entity.id}</span></p>
+            <p class="muted">${entity.lifecycle} · ${entity.profession}${entity.skilled ? ' · skilled' : ''} · ${entity.action}${entity.away ? ' · away' : ''}</p>
+            ${needBar('Hunger', entity.needs.hunger, '#d4896a')}
+            ${needBar('Thirst', entity.needs.thirst, '#6aa7c4')}
+            ${needBar('Fatigue', entity.needs.fatigue, '#b39ad4')}
+            <div class="metrics" style="margin-top:10px">
+              ${metric('Age', formatDuration(entity.ageSeconds))}
+              ${metric('Events', String(stats.totalEvents))}
+              ${metric('Bonds', String(stats.relationships))}
+              ${metric('Renown', String(entity.renown))}
+              ${metric('Practice', String(entity.practice))}
+              ${metric('Trust', stats.meanTrust.toFixed(2))}
+            </div>
+            <h3>Inventory</h3>
+            <p>${entity.inventory.length ? entity.inventory.map((stack) => `${stack.quantity} ${stack.item}`).join(', ') : 'Empty'}</p>
+            <h3>Quest / effects</h3>
+            <p>${entity.quest ? `${entity.quest.kind} until ${Math.round(entity.quest.expiresAt)}s` : 'No quest'} · ${entity.effects.length ? entity.effects.map((effect) => effect.kind).join(', ') : 'no effects'}</p>
+            <h3>Relationships</h3>
+            ${rel.length === 0 ? '<p class="muted">None yet.</p>' : `<table><thead><tr><th>Other</th><th class="num">Met</th><th class="num">Valence</th><th class="num">Trust</th></tr></thead><tbody>${
+              rel.map((row) => `<tr><td>${names.get(row.otherId) ?? row.otherId}</td><td class="num">${row.meetings}</td><td class="num">${row.valence.toFixed(2)}</td><td class="num">${row.trust.toFixed(2)}</td></tr>`).join('')
+            }</tbody></table>`}
+            <h3>Event counts</h3>
+            <div class="bars">${Object.entries(stats.eventCounts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([type, n]) => `<div class="bar"><span>${type.replace('character.', '')}</span><span class="track"><span class="fill" style="width:${Math.min(100, n)}%"></span></span><span>${n}</span></div>`).join('')}</div>
+            <h3>Recent activity</h3>
+            <table><tbody>${history.events.map((event) => `<tr><td class="muted">${event.tick}</td><td>${event.summary ?? event.type}</td></tr>`).join('') || '<tr><td class="muted">No retained events.</td></tr>'}</tbody></table>
+            <h3>Chronicle</h3>
+            <table><tbody>${chronicle.entries.slice(-6).reverse().map((entry) => `<tr><td>${entry.summary}</td></tr>`).join('') || '<tr><td class="muted">Nothing scored yet.</td></tr>'}</tbody></table>
+          `;
+          revealCharacterPanel();
+        } catch (error) {
+          $('character').innerHTML = `<p class="error">${error instanceof Error ? error.message : String(error)}</p>`;
+        }
+      }
+
+      async function refresh() {
+        try {
+          const [overview, history, iterations] = await Promise.all([
+            getJson('/overview'),
+            getJson('/overview/history'),
+            getJson('/iterations'),
+          ]);
+          state.overview = overview;
+          state.history = history.samples;
+          state.people = overview.world.roster;
+          state.iterations = iterations;
+          renderOverview(overview);
+          renderHistory(history.samples);
+          renderPeople();
+          renderMap(overview.village, state.selected);
+          renderCompare();
+          $('status').textContent = overview.simulation.paused ? 'Paused' : 'Live';
+          $('status').classList.remove('error');
+        } catch (error) {
+          $('status').textContent = error instanceof Error ? error.message : String(error);
+          $('status').classList.add('error');
+        }
+      }
+
+      for (const button of document.querySelectorAll('[data-life]')) {
+        button.addEventListener('click', () => {
+          state.life = button.getAttribute('data-life');
+          for (const other of document.querySelectorAll('[data-life]')) other.classList.toggle('active', other === button);
+          renderPeople();
+        });
+      }
+
+      $('search').addEventListener('input', (event) => {
+        state.query = event.target.value;
+        renderPeople();
+      });
+
+      $('compare').addEventListener('change', renderCompare);
+
+      void refresh();
+      setInterval(() => void refresh(), 2000);
+    </script>
+  </body>
+</html>

@@ -3,14 +3,16 @@ import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
 import { EFFECT_KINDS, EXPEDITION_OUTCOMES, EXPEDITION_TALES, ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
-import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, OverviewSample, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
 import type { UpgradeableWorld } from '@simsand/simulation';
 
 import { log } from './logger.js';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
+
+const SAMPLES_TO_KEEP = 4_000;
 
 export interface ViewerRecord {
   id: string;
@@ -558,6 +560,94 @@ export class WorldStore {
       .run(now - this.receiptRetentionMs);
   }
 
+  recordSample(sample: OverviewSample): void {
+    this.db
+      .prepare(`
+        INSERT INTO inspection_samples (
+          recorded_at, tick, elapsed_seconds, save_version, seed, payload
+        )
+        VALUES (?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        sample.recordedAt,
+        sample.tick,
+        sample.elapsedSeconds,
+        sample.saveVersion,
+        sample.seed,
+        JSON.stringify(sample),
+      );
+
+    this.db
+      .prepare(`
+        DELETE FROM inspection_samples
+        WHERE id NOT IN (
+          SELECT id FROM inspection_samples ORDER BY id DESC LIMIT ?
+        )
+      `)
+      .run(SAMPLES_TO_KEEP);
+  }
+
+  listSamples(limit = 720): OverviewSample[] {
+    const rows = this.db
+      .prepare(`
+        SELECT payload
+        FROM inspection_samples
+        ORDER BY id DESC
+        LIMIT ?
+      `)
+      .all(limit) as { payload: string }[];
+
+    return rows.map((row) => JSON.parse(row.payload) as OverviewSample).reverse();
+  }
+
+  maxEventSequence(): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(MAX(sequence), 0) AS sequence FROM simulation_events')
+      .get() as { sequence: number };
+
+    return row.sequence;
+  }
+
+  eventTypeCounts(participant?: string): Record<string, number> {
+    const rows = participant === undefined
+      ? this.db
+        .prepare(`
+          SELECT json_extract(payload, '$.type') AS type, COUNT(*) AS n
+          FROM simulation_events
+          GROUP BY type
+        `)
+        .all() as { type: string; n: number }[]
+      : this.db
+        .prepare(`
+          SELECT json_extract(e.payload, '$.type') AS type, COUNT(*) AS n
+          FROM simulation_events e
+          INNER JOIN simulation_event_participants p ON p.event_id = e.event_id
+          WHERE p.participant_id = ?
+          GROUP BY type
+        `)
+        .all(participant) as { type: string; n: number }[];
+
+    const counts: Record<string, number> = {};
+    for (const type of SIMULATION_LOG_TYPES) counts[type] = 0;
+    for (const row of rows) {
+      if (row.type in counts) counts[row.type] = Number(row.n);
+    }
+    return counts;
+  }
+
+  latestSnapshotMeta(): { saveVersion: number; tick: number; createdAt: string } | undefined {
+    const row = this.db
+      .prepare(`
+        SELECT format_version AS saveVersion, tick, created_at AS createdAt
+        FROM world_snapshots
+        ORDER BY id DESC
+        LIMIT 1
+      `)
+      .get() as { saveVersion: number; tick: number; createdAt: string } | undefined;
+
+    return row;
+  }
+
   close(): void {
     this.db.close();
   }
@@ -668,6 +758,20 @@ export class WorldStore {
             reason TEXT NOT NULL,
             actor TEXT NOT NULL,
             created_at TEXT NOT NULL
+          );
+        `);
+      }
+
+      if (current < 7) {
+        this.db.exec(`
+          CREATE TABLE inspection_samples (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            recorded_at TEXT NOT NULL,
+            tick INTEGER NOT NULL,
+            elapsed_seconds REAL NOT NULL,
+            save_version INTEGER NOT NULL,
+            seed INTEGER NOT NULL,
+            payload TEXT NOT NULL
           );
         `);
       }

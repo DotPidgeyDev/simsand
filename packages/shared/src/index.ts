@@ -1,3 +1,5 @@
+import type { DayPhase } from './circadian.js';
+
 export const PROJECT_NAME = 'simsand';
 
 // Append only. Saved worlds store the name, so order is not load-bearing,
@@ -979,6 +981,107 @@ export interface SimulationStatus {
   maxTickMs: number;
 }
 
+export interface NeedHealth {
+  mean: number;
+  max: number;
+  // Living characters at or above the eat/drink/rest line (0.8).
+  critical: number;
+}
+
+export interface WorldWatchEntry {
+  id: string;
+  name: string;
+  action: ActionId;
+  worstNeed: BasicNeed;
+  worstValue: number;
+}
+
+export interface WorldRosterEntry {
+  id: string;
+  name: string;
+  profession: ProfessionId;
+  action: ActionId;
+  lifecycle: LifecycleState;
+  away: boolean;
+  x: number;
+  y: number;
+  viewerId: string | null;
+}
+
+export interface WorldInspection {
+  tick: number;
+  elapsedSeconds: number;
+  seed: number;
+  saveVersion: number;
+  living: number;
+  dead: number;
+  away: number;
+  viewerOwned: number;
+  needs: Record<BasicNeed, NeedHealth>;
+  distressed: number;
+  actions: Record<ActionId, number>;
+  professions: Record<ProfessionId, number>;
+  relationships: { pairs: number; meanValence: number; meanTrust: number };
+  quests: { active: number; byKind: Record<QuestKind, number> };
+  gatherings: number;
+  shelterOccupied: number;
+  shelterSites: number;
+  effects: number;
+  joinQueue: number;
+  economy: {
+    held: Record<ItemId, number>;
+    piled: Record<ItemId, number>;
+    returning: number;
+  };
+  circadian: { phase: DayPhase; cycleSeconds: number; bedtime: boolean };
+  watch: WorldWatchEntry[];
+  roster: WorldRosterEntry[];
+  map: { width: number; height: number };
+}
+
+export interface OverviewSample {
+  recordedAt: string;
+  tick: number;
+  elapsedSeconds: number;
+  saveVersion: number;
+  seed: number;
+  living: number;
+  dead: number;
+  distressed: number;
+  meanHunger: number;
+  meanThirst: number;
+  meanFatigue: number;
+  heldFood: number;
+  piledMaterial: number;
+  socialActions: number;
+  labourActions: number;
+  meanTickMs: number;
+}
+
+export interface IterationCheckpoint {
+  id: string;
+  label: string;
+  source: 'live' | 'save' | 'backup';
+  path: string | null;
+  recordedAt: string | null;
+  saveVersion: number;
+  seed: number;
+  tick: number;
+  elapsedSeconds: number;
+  living: number;
+  dead: number;
+  distressed: number;
+  meanHunger: number;
+  meanThirst: number;
+  meanFatigue: number;
+  held: Record<ItemId, number>;
+  piled: Record<ItemId, number>;
+  relationships: number;
+  questsActive: number;
+  eventCounts: Record<string, number>;
+  comparable: boolean;
+}
+
 export interface EntityInspection extends CharacterProfile {
   id: string;
   x: number;
@@ -1043,7 +1146,9 @@ export type ServerToWorkerMessage =
   | { type: 'world.status.request'; data: { requestId: number } }
   | { type: 'world.inspect.request'; data: { requestId: number; entityId: string } }
   | { type: 'world.inspect.history.request'; data: { requestId: number; entityId: string } }
-  | { type: 'world.inspect.log.request'; data: { requestId: number; query: LogQuery } };
+  | { type: 'world.inspect.log.request'; data: { requestId: number; query: LogQuery } }
+  | { type: 'world.inspect.overview.request'; data: { requestId: number } }
+  | { type: 'world.inspect.log-after.request'; data: { requestId: number; after: number } };
 
 export type WorkerToServerMessage =
   | {
@@ -1097,6 +1202,14 @@ export type WorkerToServerMessage =
       // The live log's page for a world-wide query. Events the store
       // already holds may also be here; the server merges by id.
       type: 'world.inspected.log';
+      data: { requestId: number; events: SimulationLogEvent[] };
+    }
+  | {
+      type: 'world.inspected.overview';
+      data: { requestId: number; overview: WorldInspection };
+    }
+  | {
+      type: 'world.inspected.log-after';
       data: { requestId: number; events: SimulationLogEvent[] };
     }
   | {

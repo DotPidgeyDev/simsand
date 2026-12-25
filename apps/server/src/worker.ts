@@ -21,6 +21,8 @@ import {
   inspectCharacter,
   inspectCharacterHistory,
   inspectLog,
+  inspectWorld,
+  inspectLogAfter,
   applyTuning,
   chronicleSince,
   readDirectorSettings,
@@ -264,6 +266,42 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
           data: {
             requestId: message.data.requestId,
             events: inspectLog(loop.runner.world, message.data.query),
+          },
+        });
+
+        break;
+      }
+
+      case 'world.inspect.overview.request': {
+        if (!loop) {
+          throw new Error('Simulation has not started');
+        }
+
+        const overview = inspectWorld(loop.runner.world);
+        overview.tick = loop.runner.clock.tick;
+        overview.elapsedSeconds = loop.runner.clock.elapsedSeconds;
+
+        send({
+          type: 'world.inspected.overview',
+          data: {
+            requestId: message.data.requestId,
+            overview,
+          },
+        });
+
+        break;
+      }
+
+      case 'world.inspect.log-after.request': {
+        if (!loop) {
+          throw new Error('Simulation has not started');
+        }
+
+        send({
+          type: 'world.inspected.log-after',
+          data: {
+            requestId: message.data.requestId,
+            events: inspectLogAfter(loop.runner.world, message.data.after),
           },
         });
 

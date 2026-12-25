@@ -60,6 +60,7 @@ export type {
 
 export { inspectCharacter, inspectCharacterHistory, inspectCharacterChronicle } from './inspection/inspect-character.js';
 export { inspectLog } from './inspection/inspect-log.js';
+export { inspectWorld, inspectLogAfter } from './inspection/inspect-world.js';
 export { chronicleEntryFromEvent, chronicleFromEvents, chronicleSince } from './storytelling/chronicle.js';
 export { acknowledgePendingLog } from './history/records.js';
 

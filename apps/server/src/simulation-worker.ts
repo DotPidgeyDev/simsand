@@ -7,6 +7,7 @@ import type {
   PersistedWorld,
   SimulationLogEvent,
   SimulationStatus,
+  WorldInspection,
   ServerToWorkerMessage,
   SimulationCommand,
   WorkerToServerMessage,
@@ -97,6 +98,16 @@ export class SimulationWorker {
 
       if (message.type === 'world.inspected.log') {
         this.resolveReply(`log:${message.data.requestId}`, message.data.events);
+        return;
+      }
+
+      if (message.type === 'world.inspected.overview') {
+        this.resolveReply(`overview:${message.data.requestId}`, message.data.overview);
+        return;
+      }
+
+      if (message.type === 'world.inspected.log-after') {
+        this.resolveReply(`log-after:${message.data.requestId}`, message.data.events);
         return;
       }
 
@@ -202,6 +213,28 @@ export class SimulationWorker {
       { type: 'world.inspect.log.request', data: { requestId, query } },
       timeoutMs,
       'a page of the log',
+    );
+  }
+
+  inspectWorld(timeoutMs = 2000): Promise<WorldInspection> {
+    const requestId = this.nextRequestId++;
+
+    return this.request<WorldInspection>(
+      `overview:${requestId}`,
+      { type: 'world.inspect.overview.request', data: { requestId } },
+      timeoutMs,
+      'a world overview',
+    );
+  }
+
+  inspectLogAfter(after: number, timeoutMs = 2000): Promise<SimulationLogEvent[]> {
+    const requestId = this.nextRequestId++;
+
+    return this.request<SimulationLogEvent[]>(
+      `log-after:${requestId}`,
+      { type: 'world.inspect.log-after.request', data: { requestId, after } },
+      timeoutMs,
+      'unsaved log events',
     );
   }
 

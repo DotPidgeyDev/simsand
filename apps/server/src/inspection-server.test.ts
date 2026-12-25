@@ -106,6 +106,42 @@ function source(overrides: Partial<InspectionSource> = {}): InspectionSource {
       saveIntervalMs: 30_000,
       backupIntervalMs: null,
     }),
+    inspectWorld: async () => ({
+      tick: 120,
+      elapsedSeconds: 12,
+      seed: 1,
+      saveVersion: 39,
+      living: 2,
+      dead: 0,
+      away: 0,
+      viewerOwned: 1,
+      needs: {
+        hunger: { mean: 0.2, max: 0.3, critical: 0 },
+        thirst: { mean: 0.2, max: 0.3, critical: 0 },
+        fatigue: { mean: 0.2, max: 0.3, critical: 0 },
+      },
+      distressed: 0,
+      actions: { idle: 1, move: 1, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0, bring: 0, burn: 0 },
+      professions: { worker: 1, gatherer: 1, crafter: 0 },
+      relationships: { pairs: 0, meanValence: 0, meanTrust: 0 },
+      quests: { active: 0, byKind: { journey: 0, greet: 0, explore: 0, visit: 0, expedition: 0 } },
+      gatherings: 0,
+      shelterOccupied: 0,
+      shelterSites: 1,
+      effects: 0,
+      joinQueue: 0,
+      economy: { held: { goods: 0, material: 0, food: 1 }, piled: { goods: 0, material: 2, food: 0 }, returning: 0 },
+      circadian: { phase: 'day', cycleSeconds: 12, bedtime: false },
+      watch: [],
+      roster: [],
+      map: { width: 1, height: 1 },
+    }),
+    inspectLogAfter: async () => [],
+    eventCounts: () => ({ 'character.greeted': 3 }),
+    maxEventSequence: () => 0,
+    getOverviewHistory: () => [],
+    getIterations: () => [],
+    getSaveVersion: () => 39,
     ...overrides,
   };
 }
@@ -478,6 +514,39 @@ describe('inspection server', () => {
     expect(response.headers['content-type']).toContain('text/html');
     expect(response.body).toContain('World log');
     expect(response.body).toContain('/events?');
+  });
+
+  it('serves the inspection dashboard and overview', async () => {
+    app = createInspectionServer(source());
+
+    const page = await app.inject({ method: 'GET', url: '/dashboard' });
+    expect(page.statusCode).toBe(200);
+    expect(page.body).toContain('Simsand inspect');
+    expect(page.body).toContain('Fuzzy name search');
+
+    const overview = await app.inject({ method: 'GET', url: '/overview' });
+    expect(overview.statusCode).toBe(200);
+    expect(overview.json()).toMatchObject({
+      saveVersion: 39,
+      world: { living: 2, seed: 1 },
+      eventCounts: { 'character.greeted': 3 },
+      village: {
+        map: { width: 1, height: 1 },
+        entities: [
+          { id: 'character-0001', color: 0xff0000, sprite: 'wanderer' },
+          { id: 'character-0002', color: 0x00ff00, sprite: 'wanderer' },
+        ],
+      },
+    });
+  });
+
+  it('fuzzy-filters the entity list by name', async () => {
+    app = createInspectionServer(source());
+
+    const response = await app.inject({ method: 'GET', url: '/entities?q=oth' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().entities.map((entity: { name: string }) => entity.name)).toEqual(['Other']);
   });
 
   it('returns 404 for an unknown entity', async () => {

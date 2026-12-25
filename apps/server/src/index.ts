@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 
-import { INTERVENTION_COMMAND_TYPES, QUEST_COMMAND_TYPES } from '@simsand/shared';
+import { INTERVENTION_COMMAND_TYPES, PERSISTED_WORLD_VERSION, QUEST_COMMAND_TYPES } from '@simsand/shared';
+import type { OverviewSample } from '@simsand/shared';
 
 import { writeBackup } from './backups.js';
+import { listBackupCheckpoints, readCheckpointFromDatabase } from './checkpoints.js';
 import { isLabourExpressionEntry } from '@simsand/shared';
+import { sampleFromOverview } from './overview.js';
 
 import { ChronicleFeed } from './chronicle-feed.js';
 import { backupSettings, commandCorsOrigin, commandHost, commandPort, dbPath, inspectPort, streamerToken } from './config.js';
@@ -62,6 +65,7 @@ const browserServer = new BrowserWebSocketServer(WS_PORT, () => chronicleFeed.re
 let saveTimer: ReturnType<typeof setInterval> | undefined;
 let statusTimer: ReturnType<typeof setInterval> | undefined;
 let backupTimer: ReturnType<typeof setInterval> | undefined;
+let sampleTimer: ReturnType<typeof setInterval> | undefined;
 let lastSave: ServerInfo['lastSave'];
 let lastBackup: ServerInfo['lastBackup'];
 let lastTicksDropped = 0;
@@ -89,6 +93,7 @@ async function saveWorld(reason: string): Promise<void> {
     store.save(captured.world, captured.pendingEvents);
     simulation.acknowledgePersisted(captured.pendingEvents.map((event) => event.eventId));
     lastSave = { tick: captured.world.tick, savedAt: new Date().toISOString() };
+    void recordOverviewSample(true);
 
     const message = `Saved world at tick ${captured.world.tick} (${reason})`;
     if (reason === 'periodic') log.debug(message);
@@ -131,8 +136,11 @@ const supervisor = new SimulationSupervisor((message) => {
       // A restarted worker is ready again; the timers from its last run are replaced.
       clearInterval(saveTimer);
       clearInterval(statusTimer);
+      clearInterval(sampleTimer);
       saveTimer = setInterval(() => void saveWorld('periodic'), SAVE_INTERVAL_MS);
       statusTimer = setInterval(() => void logStatus(), STATUS_INTERVAL_MS);
+      sampleTimer = setInterval(() => void recordOverviewSample(false), 5_000);
+      void recordOverviewSample(false);
       break;
 
     case 'world.snapshot':
@@ -183,6 +191,34 @@ const supervisor = new SimulationSupervisor((message) => {
 });
 const simulation = supervisor.worker;
 
+const overviewHistory: OverviewSample[] = store.listSamples();
+
+async function recordOverviewSample(persist: boolean): Promise<void> {
+  try {
+    const [world, status] = await Promise.all([simulation.inspectWorld(), simulation.getStatus()]);
+    const sample = sampleFromOverview(world, status.meanTickMs);
+    overviewHistory.push(sample);
+    if (overviewHistory.length > 720) overviewHistory.splice(0, overviewHistory.length - 720);
+    if (persist) store.recordSample(sample);
+  } catch (error) {
+    log.debug('Skipped an overview sample:', error);
+  }
+}
+
+function iterationCheckpoints() {
+  const checkpoints = [];
+  const save = readCheckpointFromDatabase(DB_PATH, {
+    id: 'save',
+    label: 'Latest save',
+    source: 'save',
+    currentSaveVersion: PERSISTED_WORLD_VERSION,
+  });
+
+  if (save) checkpoints.push(save);
+  checkpoints.push(...listBackupCheckpoints(BACKUPS.dir, PERSISTED_WORLD_VERSION));
+  return checkpoints;
+}
+
 const inspectionServer = createInspectionServer({
   getStatus: () => simulation.getStatus(),
   inspectEntity: (id) => simulation.inspectEntity(id),
@@ -209,6 +245,13 @@ const inspectionServer = createInspectionServer({
     saveIntervalMs: SAVE_INTERVAL_MS,
     backupIntervalMs: BACKUPS.intervalMs,
   }),
+  inspectWorld: () => simulation.inspectWorld(),
+  inspectLogAfter: (after) => simulation.inspectLogAfter(after),
+  eventCounts: (participant) => store.eventTypeCounts(participant),
+  maxEventSequence: () => store.maxEventSequence(),
+  getOverviewHistory: () => overviewHistory,
+  getIterations: () => iterationCheckpoints(),
+  getSaveVersion: () => store.latestSnapshotMeta()?.saveVersion ?? PERSISTED_WORLD_VERSION,
 });
 
 const commandGateway = new CommandGateway(simulation, {
@@ -284,6 +327,7 @@ async function shutdown(signal: string): Promise<void> {
   clearInterval(saveTimer);
   clearInterval(statusTimer);
   clearInterval(backupTimer);
+  clearInterval(sampleTimer);
   await saveWorld('shutdown');
   twitchAdapter?.stop();
   await supervisor.stop();

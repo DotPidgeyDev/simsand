@@ -325,7 +325,7 @@ describe('WorldStore', () => {
 
   it('refuses a database created by a newer schema', () => {
     const db = new DatabaseSync(':memory:');
-    db.exec('PRAGMA user_version = 7');
+    db.exec('PRAGMA user_version = 8');
 
     expect(() => new WorldStore(db)).toThrow('newer than supported');
   });
@@ -636,7 +636,7 @@ describe('WorldStore', () => {
     const store = new WorldStore(db);
     const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
 
-    expect(version).toBe(6);
+    expect(version).toBe(7);
     expect(store.eventsForParticipant('right')).toEqual([entry]);
     expect(store.loadLatest()?.log).toEqual([entry]);
   });
@@ -702,7 +702,7 @@ describe('WorldStore', () => {
 
     const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
 
-    expect(version).toBe(6);
+    expect(version).toBe(7);
     expect(store.getViewer('viewer-1')).toEqual(viewer);
     expect(store.getViewer('viewer-2')).toBeUndefined();
   });
@@ -808,6 +808,36 @@ describe('WorldStore', () => {
     );
 
     expect(other.id).toBe('viewer-3');
+  });
+
+  it('records overview samples and event counts for the dashboard', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const entry = logEvent('log-1', 1, ['left', 'right']);
+    store.save({ ...world(1), log: [entry] });
+    store.recordSample({
+      recordedAt: '2026-12-25T00:00:00.000Z',
+      tick: 1,
+      elapsedSeconds: 0.1,
+      saveVersion: PERSISTED_WORLD_VERSION,
+      seed: 12345,
+      living: 1,
+      dead: 0,
+      distressed: 0,
+      meanHunger: 0.2,
+      meanThirst: 0.2,
+      meanFatigue: 0.2,
+      heldFood: 0,
+      piledMaterial: 0,
+      socialActions: 0,
+      labourActions: 0,
+      meanTickMs: 0.1,
+    });
+
+    expect(store.listSamples()).toHaveLength(1);
+    expect(store.eventTypeCounts()['action.ended']).toBe(1);
+    expect(store.eventTypeCounts('left')['action.ended']).toBe(1);
+    expect(store.maxEventSequence()).toBe(1);
+    expect(store.latestSnapshotMeta()?.saveVersion).toBe(PERSISTED_WORLD_VERSION);
   });
 
   it('returns a command receipt until the retention window passes', () => {

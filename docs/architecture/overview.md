@@ -159,7 +159,7 @@ The Node.js server currently:
 - Saves and restores world snapshots in SQLite.
 - Validates external commands (schema, protocol version, source permissions, rate limit and idempotency key) and routes accepted commands to the simulation through `CommandGateway`.
 - Logs a status line every minute and warns when the simulation drops ticks.
-- Serves a read-only Fastify inspection API on `127.0.0.1` (status, health, metrics, entities, history, chronicle, paged events, static `/admin` log browser).
+- Serves a read-only Fastify inspection API on `127.0.0.1` (status, health, metrics, entities, history, chronicle, paged events, static `/dashboard` overview and `/admin` log browser).
 - May import `@simsand/simulation` for pure helpers (persisted-world upgrade, chronicle scoring on inspection paths). The worker still owns live ECS state.
 - Hosts Twitch chat integration (`!join`) when configured; validates streamer panel tokens for interventions.
 
@@ -246,7 +246,7 @@ The browser client currently:
 
 The browser never directly mutates authoritative simulation state.
 
-Deeper operator tooling is the localhost `GET /admin` HTML log browser on the inspection port, not a separate Vue admin app. Future presentation work includes final art, zoom/pan for operators, and richer stream-facing UI.
+Deeper operator tooling is the localhost `GET /dashboard` overview and `GET /admin` HTML log browser on the inspection port, not a separate Vue admin app. Future presentation work includes final art, zoom/pan for operators, and richer stream-facing UI.
 
 ### Persistence
 
@@ -280,7 +280,7 @@ SQLite with WAL is the initial storage solution. Snapshot save/restore, schedule
 | ECS library | bitECS 0.4 | Implemented |
 | Worker | `worker_threads` | Implemented |
 | Renderer | PixiJS | Implemented |
-| Admin / ops UI | Inspect `GET /admin` (localhost HTML); browser `?streamer` | Implemented — deeper moderator UI deferred |
+| Admin / ops UI | Inspect `GET /dashboard` and `GET /admin` (localhost HTML); browser `?streamer` | Implemented |
 | Transport | WebSockets (`ws`) | Implemented |
 | Database | SQLite with WAL (`node:sqlite`) | Implemented — snapshots, log, viewers, receipts |
 | Validation | Zod | Implemented — command input |
@@ -310,7 +310,7 @@ simsand/
 │   │       ├── websocket-server.ts
 │   │       ├── command-gateway.ts / command-server.ts
 │   │       ├── world-store.ts / backups.ts / restore.ts
-│   │       ├── inspection-server.ts / admin-log.html
+│   │       ├── inspection-server.ts / admin-dashboard.html / admin-log.html
 │   │       ├── chronicle-feed.ts / snapshot-cache.ts
 │   │       └── twitch/
 │   │
