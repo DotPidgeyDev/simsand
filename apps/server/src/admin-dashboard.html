@@ -150,19 +150,22 @@
       td.num, th.num { text-align: right; }
 
       .bars { display: grid; gap: 4px; }
-      .bar { display: grid; grid-template-columns: 72px 1fr 36px; gap: 6px; align-items: center; }
+      .bar { display: grid; grid-template-columns: max-content minmax(16px, 1fr) max-content; gap: 8px; align-items: center; }
+      .bar > span:first-child { white-space: nowrap; }
+      .bar > span:last-child { text-align: right; white-space: nowrap; }
       .bar span.track { display: block; height: 8px; background: #0d100e; border-radius: 99px; overflow: hidden; }
       .bar span.fill { display: block; height: 100%; background: var(--accent); }
 
-      #map {
+      #track {
         display: block;
-        width: min(100%, 384px);
+        width: min(100%, 420px);
         aspect-ratio: 1;
         height: auto;
         background: #0d100e;
         border: 1px solid var(--line);
         border-radius: 6px;
         image-rendering: pixelated;
+        margin: 0 0 8px;
       }
 
       .need { display: grid; grid-template-columns: 64px 1fr 40px; gap: 6px; align-items: center; margin: 4px 0; }
@@ -243,8 +246,7 @@
         </section>
 
         <section>
-          <h2>Village now</h2>
-          <canvas id="map" width="384" height="384"></canvas>
+          <h2>Live Village</h2>
           <p class="muted" id="village-note"></p>
           <h3>Needs watch</h3>
           <div id="watch"></div>
@@ -256,6 +258,10 @@
       <aside id="character-panel">
         <h2>Character</h2>
         <div id="character-empty">Select a character from the list.</div>
+        <div id="character-track" hidden>
+          <canvas id="track" width="316" height="316"></canvas>
+          <p class="muted" id="track-note"></p>
+        </div>
         <div id="character" hidden></div>
         <p class="muted" id="character-hint" hidden>Click the character again to refresh vitals.</p>
       </aside>
@@ -270,10 +276,15 @@
         life: 'alive',
         query: '',
         selected: null,
+        selectedInspect: null,
         people: [],
         overview: null,
+        village: null,
+        villagePrev: null,
+        villageAt: 0,
         history: [],
         iterations: null,
+        trackLoop: 0,
       };
 
       const $ = (id) => document.getElementById(id);
@@ -377,8 +388,13 @@
           item.innerHTML = `<div>${person.name}${person.away ? ' · away' : ''}</div><div class="meta">${person.id} · ${person.profession} · ${person.action}</div>`;
           item.addEventListener('click', () => {
             state.selected = person.id;
+            state.selectedInspect = null;
+            $('character-empty').hidden = true;
+            $('character-track').hidden = false;
             renderPeople();
             revealCharacterPanel();
+            renderTrack();
+            startTrackLoop();
             void loadCharacter(person.id);
           });
           list.append(item);
@@ -541,47 +557,139 @@
         ctx.restore();
       }
 
-      function renderMap(village, selected) {
-        const canvas = $('map');
+      const VIEW_TILES = 18;
+      const TRACK_BLEND_MS = 200;
+
+      function applyVillage(village) {
+        if (!village?.map) return;
+        if (state.village?.tick !== village.tick) {
+          state.villagePrev = state.village;
+          state.villageAt = performance.now();
+        }
+        state.village = village;
+      }
+
+      function trackedEntities(village) {
+        const prev = new Map((state.villagePrev?.entities ?? []).map((entity) => [entity.id, entity]));
+        const alpha = Math.min(1, (performance.now() - state.villageAt) / TRACK_BLEND_MS);
+        return (village.entities ?? []).map((entity) => {
+          const before = prev.get(entity.id);
+          if (!before || alpha >= 1) return entity;
+          return {
+            ...entity,
+            x: before.x + (entity.x - before.x) * alpha,
+            y: before.y + (entity.y - before.y) * alpha,
+          };
+        });
+      }
+
+      function clampCamera(focus, mapSize) {
+        if (mapSize <= VIEW_TILES) return mapSize / 2;
+        const half = VIEW_TILES / 2;
+        return Math.min(mapSize - half, Math.max(half, focus));
+      }
+
+      function renderVillageNote(village) {
+        if (!village?.entities) {
+          $('village-note').textContent = 'Waiting for the village snapshot.';
+          return;
+        }
+        const away = state.overview?.world.away ?? 0;
+        $('village-note').textContent = away > 0
+          ? `${village.entities.length} in the village · ${away} away on expedition`
+          : `${village.entities.length} in the village`;
+      }
+
+      function renderTrack() {
+        const canvas = $('track');
+        const note = $('track-note');
+        if (!state.selected || $('character-track').hidden) return;
+
         const ctx = canvas.getContext('2d');
         const size = Math.max(1, Math.round(canvas.clientWidth * (window.devicePixelRatio || 1)));
-        canvas.width = size;
-        canvas.height = size;
+        if (canvas.width !== size || canvas.height !== size) {
+          canvas.width = size;
+          canvas.height = size;
+        }
         ctx.fillStyle = '#0d100e';
         ctx.fillRect(0, 0, size, size);
 
+        const village = state.village;
         if (!village?.map) {
-          $('village-note').textContent = 'Waiting for the village snapshot.';
+          note.textContent = 'Waiting for the village snapshot.';
+          return;
+        }
+
+        const entities = trackedEntities(village);
+        const selected = entities.find((entity) => entity.id === state.selected);
+        const inspect = state.selectedInspect;
+        const focusX = selected?.x ?? inspect?.x;
+        const focusY = selected?.y ?? inspect?.y;
+
+        if (focusX === undefined || focusY === undefined) {
+          note.textContent = 'This villager is not on the map yet.';
           return;
         }
 
         const mapW = village.map.width;
         const mapH = village.map.height;
-        const tileW = size / mapW;
-        const tileH = size / mapH;
+        const tile = size / VIEW_TILES;
+        const camX = clampCamera(focusX, mapW);
+        const camY = clampCamera(focusY, mapH);
+        const originX = size / 2 - camX * tile;
+        const originY = size / 2 - camY * tile;
+        const minTileX = Math.max(0, Math.floor(camX - VIEW_TILES / 2) - 1);
+        const maxTileX = Math.min(mapW - 1, Math.ceil(camX + VIEW_TILES / 2) + 1);
+        const minTileY = Math.max(0, Math.floor(camY - VIEW_TILES / 2) - 1);
+        const maxTileY = Math.min(mapH - 1, Math.ceil(camY + VIEW_TILES / 2) + 1);
 
-        for (let y = 0; y < mapH; y++) {
-          for (let x = 0; x < mapW; x++) {
+        for (let y = minTileY; y <= maxTileY; y++) {
+          for (let x = minTileX; x <= maxTileX; x++) {
             const terrain = village.map.tiles[y * mapW + x] ?? 0;
             ctx.fillStyle = TERRAIN[terrain] ?? TERRAIN[0];
-            ctx.fillRect(x * tileW, y * tileH, Math.ceil(tileW), Math.ceil(tileH));
+            ctx.fillRect(originX + x * tile, originY + y * tile, Math.ceil(tile), Math.ceil(tile));
           }
         }
 
         for (const node of village.nodes ?? []) {
+          if (node.x < minTileX || node.x > maxTileX || node.y < minTileY || node.y > maxTileY) continue;
           ctx.fillStyle = PILES[node.item] ?? '#d4b483';
-          ctx.fillRect(node.x * tileW + tileW * 0.25, node.y * tileH + tileH * 0.25, Math.max(2, tileW * 0.5), Math.max(2, tileH * 0.5));
+          ctx.fillRect(originX + node.x * tile + tile * 0.25, originY + node.y * tile + tile * 0.25, Math.max(2, tile * 0.5), Math.max(2, tile * 0.5));
         }
 
-        const unit = Math.max(3.5, size / 110);
-        for (const entity of village.entities ?? []) {
-          drawVillager(ctx, entity, (entity.x / mapW) * size, (entity.y / mapH) * size, unit, entity.id === selected);
+        const unit = Math.max(5, tile * 0.42);
+        for (const entity of entities) {
+          const x = originX + entity.x * tile;
+          const y = originY + entity.y * tile;
+          if (x < -unit * 3 || y < -unit * 3 || x > size + unit * 3 || y > size + unit * 3) continue;
+          drawVillager(ctx, entity, x, y, unit, entity.id === state.selected);
         }
 
-        const away = state.overview?.world.away ?? 0;
-        $('village-note').textContent = away > 0
-          ? `${village.entities.length} in the village · ${away} away on expedition`
-          : `${village.entities.length} in the village`;
+        if (selected) {
+          const labelX = originX + selected.x * tile;
+          const labelY = originY + selected.y * tile - unit * 2.6;
+          ctx.font = `${Math.max(11, Math.round(size / 28))}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#0d100e';
+          ctx.strokeText(selected.name, labelX, labelY);
+          ctx.fillStyle = '#f0d98a';
+          ctx.fillText(selected.name, labelX, labelY);
+          note.textContent = `${selected.name} · ${selected.action}`;
+        } else if (inspect?.away) {
+          note.textContent = `${inspect.name} is away on expedition.`;
+        } else {
+          note.textContent = 'This villager is not in the village right now.';
+        }
+      }
+
+      function startTrackLoop() {
+        if (state.trackLoop) return;
+        const step = () => {
+          renderTrack();
+          state.trackLoop = state.selected ? requestAnimationFrame(step) : 0;
+        };
+        state.trackLoop = requestAnimationFrame(step);
       }
 
       function deltaCell(current, previous) {
@@ -649,6 +757,9 @@
             getJson(`/entities/${id}/history?limit=12`),
             getJson(`/entities/${id}/chronicle`),
           ]);
+          if (state.selected !== id) return;
+          state.selectedInspect = entity;
+          renderTrack();
           const names = new Map(state.people.map((person) => [person.id, person.name]));
           const rel = [...entity.relationships].sort((a, b) => b.meetings - a.meetings).slice(0, 8);
           $('character').innerHTML = `
@@ -697,10 +808,12 @@
           state.history = history.samples;
           state.people = overview.world.roster;
           state.iterations = iterations;
+          applyVillage(overview.village);
           renderOverview(overview);
           renderHistory(history.samples);
           renderPeople();
-          renderMap(overview.village, state.selected);
+          renderVillageNote(overview.village);
+          renderTrack();
           renderCompare();
           $('status').textContent = overview.simulation.paused ? 'Paused' : 'Live';
           $('status').classList.remove('error');
@@ -725,8 +838,18 @@
 
       $('compare').addEventListener('change', renderCompare);
 
+      async function refreshVillage() {
+        if (!state.selected) return;
+        try {
+          applyVillage(await getJson('/village'));
+        } catch {
+          // Keep the last tracking frame if a poll misses.
+        }
+      }
+
       void refresh();
       setInterval(() => void refresh(), 2000);
+      setInterval(() => void refreshVillage(), 200);
     </script>
   </body>
 </html>

@@ -134,6 +134,30 @@ function addStacks(into: Record<ItemId, number>, stacks: readonly InventoryStack
   }
 }
 
+function villageFromSnapshot(snapshot: WorldSnapshot) {
+  return {
+    tick: snapshot.tick,
+    map: snapshot.map,
+    entities: snapshot.entities.map((entity) => ({
+      id: entity.id,
+      name: entity.name,
+      x: entity.x,
+      y: entity.y,
+      color: entity.color,
+      sprite: entity.sprite,
+      lifecycle: entity.lifecycle,
+      action: entity.action,
+      resting: entity.resting,
+      eating: entity.eating,
+      drinking: entity.drinking,
+      working: entity.working,
+      inventory: entity.inventory,
+    })),
+    nodes: snapshot.nodes,
+    shelters: snapshot.shelters,
+  };
+}
+
 function snapshotEconomy(snapshot: WorldSnapshot) {
   const held = emptyItemCounts();
   const piled = emptyItemCounts();
@@ -267,6 +291,18 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
     return snapshotEconomy(snapshot);
   });
 
+  // Cached village snapshot for the dashboard tracking view. Updates with
+  // the same 200 ms deltas as the observer client, without a worker round trip.
+  app.get('/village', async (_request, reply) => {
+    const snapshot = source.getSnapshot();
+
+    if (!snapshot) {
+      return reply.code(503).send(unavailable('No world snapshot is available yet'));
+    }
+
+    return villageFromSnapshot(snapshot);
+  });
+
   app.get('/chronicle', async () => {
     const entries = source.getRecentChronicle();
 
@@ -325,29 +361,7 @@ export function createInspectionServer(source: InspectionSource): FastifyInstanc
       world,
       eventCounts,
       snapshotTick: snapshot?.tick ?? null,
-      village: snapshot
-        ? {
-            tick: snapshot.tick,
-            map: snapshot.map,
-            entities: snapshot.entities.map((entity) => ({
-              id: entity.id,
-              name: entity.name,
-              x: entity.x,
-              y: entity.y,
-              color: entity.color,
-              sprite: entity.sprite,
-              lifecycle: entity.lifecycle,
-              action: entity.action,
-              resting: entity.resting,
-              eating: entity.eating,
-              drinking: entity.drinking,
-              working: entity.working,
-              inventory: entity.inventory,
-            })),
-            nodes: snapshot.nodes,
-            shelters: snapshot.shelters,
-          }
-        : null,
+      village: snapshot ? villageFromSnapshot(snapshot) : null,
       chronicle: source.getRecentChronicle().slice(-12),
     };
   });

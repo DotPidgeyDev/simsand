@@ -246,7 +246,7 @@ The browser client currently:
 
 The browser never directly mutates authoritative simulation state.
 
-Deeper operator tooling is the localhost `GET /dashboard` overview and `GET /admin` HTML log browser on the inspection port, not a separate Vue admin app. Future presentation work includes final art, zoom/pan for operators, and richer stream-facing UI.
+Deeper operator tooling is the localhost `GET /dashboard` overview and `GET /admin` HTML log browser on the inspection port, not a separate Vue admin app. The dashboard character panel follows the selected villager on a zoomed village view. Future presentation work includes final art, zoom/pan for operators, and richer stream-facing UI.
 
 ### Persistence
 

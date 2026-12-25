@@ -323,6 +323,30 @@ describe('inspection server', () => {
     expect(response.statusCode).toBe(503);
   });
 
+  it('returns the cached village snapshot for tracking', async () => {
+    app = createInspectionServer(source());
+
+    const response = await app.inject({ method: 'GET', url: '/village' });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      tick: 118,
+      map: { width: 1, height: 1 },
+      entities: [
+        { id: 'character-0001', color: 0xff0000, sprite: 'wanderer' },
+        { id: 'character-0002', color: 0x00ff00, sprite: 'wanderer' },
+      ],
+    });
+  });
+
+  it('returns 503 for the village snapshot before the first snapshot', async () => {
+    app = createInspectionServer(source({ getSnapshot: () => undefined }));
+
+    const response = await app.inject({ method: 'GET', url: '/village' });
+
+    expect(response.statusCode).toBe(503);
+  });
+
   it('returns the full state of one entity', async () => {
     app = createInspectionServer(source());
 
@@ -523,6 +547,8 @@ describe('inspection server', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toContain('Simsand inspect');
     expect(page.body).toContain('Fuzzy name search');
+    expect(page.body).toContain('id="track"');
+    expect(page.body).not.toContain('id="map"');
 
     const overview = await app.inject({ method: 'GET', url: '/overview' });
     expect(overview.statusCode).toBe(200);

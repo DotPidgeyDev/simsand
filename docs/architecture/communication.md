@@ -51,7 +51,8 @@ The server distributes simulation updates but does not own or modify authoritati
 | `GET /chronicle` | The server's in-memory feed | The newest 50 feed-tier entries since the server started, oldest first |
 | `GET /events` | Retained page plus the worker's live page, merged by id | World-wide log newest first. Query: `before` (sequence), `limit` (1–500, default 50), `type` (comma-separated), `participant`. Response includes `next` (pass back as `before`) or null, and a `summary` when the chronicle scores the event |
 | `GET /admin` | Static HTML | Localhost log browser over `/events` |
-| `GET /dashboard` | Static HTML | Localhost inspection overview: timer, save version, characters, health graphs, event counts, same-version checkpoint comparison, and a selected-character panel |
+| `GET /dashboard` | Static HTML | Localhost inspection overview: timer, save version, characters, health graphs, event counts, same-version checkpoint comparison, and a selected-character panel with a tracking view of that villager |
+| `GET /village` | The server's cached snapshot | Map, piles, shelters, and in-village entities for the dashboard tracking view |
 | `GET /overview` | Worker overview + status + retained/live event counts | Current iteration health for the dashboard |
 | `GET /overview/history` | In-memory samples, seeded from `inspection_samples` | Time series for the dashboard graphs |
 | `GET /iterations` | Live overview plus latest save and backups | Checkpoints tagged comparable when the save version matches |
