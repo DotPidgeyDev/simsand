@@ -406,6 +406,7 @@ The server broadcasts these updates to connected browser clients.
 The current delta format includes:
 
 - Simulation tick.
+- World time (`elapsedSeconds`), so a client can follow the day clock.
 - Changed entity snapshots, including newly created entities.
 - `removed`: stable IDs of entities that no longer exist.
 

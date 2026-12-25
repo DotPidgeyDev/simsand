@@ -1,13 +1,13 @@
 # Milestone 15 notes — Shelter
 
 **Written:** 2026-12-14, during Milestone 11  
-**Updated:** 2026-12-23, circadian opened after Milestone 16  
+**Updated:** 2026-12-25, circadian sleep closed  
 **Use when:** adding outdoor penalties, sleep quality, or sleeping-arrangement preferences;
 also when deciding whether need-rate tweaks will move social metrics
 
 Also read `docs/roadmap/notes/15-from-14.md` for carry-forward from rites.
 **Circadian / day-night / rest-time need rates:** `docs/roadmap/notes/15-circadian.md`
-(open hard gate after Milestone 16; blocks 17).
+(closed 2026-12-25). Hand-off: `17-from-circadian.md`.
 
 ## Intent
 
@@ -69,7 +69,7 @@ Cross-ref Milestone 17 assessment in `17-social.md`.
 | Addendum | Status | Notes |
 | --- | --- | --- |
 | **Circadian sleep** (day/night bias, rest slows hunger/thirst, stream cue) | **Done** | Closed 2026-12-25. Night peak, half rest-time gain, and stream wash shipped. Hand-off: `17-from-circadian.md`. |
-| Sleeping outside | Deferred | First pass allows outdoor rest with no recovery hit. Thin version may ship under circadian if sync needs it. |
+| Sleeping outside | Deferred | Circadian sleep closed without an outdoor penalty. Outdoor rest still has no recovery hit. |
 | Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Wait for Social depth (17) relationship state if valence should drive it. |
 
 ## Design notes after landing

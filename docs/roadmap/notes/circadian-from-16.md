@@ -29,9 +29,8 @@
 - Renown is saved and shown. Nothing in behaviour reads it until
   Milestone 17.
 
-## Open this pass
+## Close
 
-- Mark nothing in Social depth. Milestone 17 stays blocked until this
-  pass is Done.
-- Start from `15-circadian.md`. Shelter occupancy, post-wake linger, and
-  the communal building stay the spine.
+Closed 2026-12-25. Social depth opens from `17-from-circadian.md`.
+Shelter occupancy, post-wake linger, and the communal building stayed
+the spine.

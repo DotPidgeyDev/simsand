@@ -1086,7 +1086,7 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 ### Later addendums
 
 - **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Done** 2026-12-25. Notes: `docs/roadmap/notes/15-circadian.md`. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
-- **Downsides to sleeping outside** — deferred (`15-shelter.md`); may thin-ship under circadian if sync demands it.
+- **Downsides to sleeping outside** — deferred (`15-shelter.md`). Circadian sleep closed without an outdoor penalty.
 - **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
 
 ### Out of scope for the first pass

@@ -119,6 +119,11 @@ over 55% because rest itself counts as need-care, and a five-minute
 night puts most of the village to sleep. That share is not a hunger
 or thirst cliff.
 
+Twenty characters and 36 shelter spots are enough for the current
+village. Anyone without a free spot still rests outside, with no
+penalty. A population above 36 would overflow the building on a
+synchronized night. Outdoor sleep still has no downside.
+
 ## Definition of done (this pass)
 
 - [x] Shared rest-phase / day-night bias is live and tested.

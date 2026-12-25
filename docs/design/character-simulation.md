@@ -196,8 +196,9 @@ Milestone 02 adds the character profile: a seeded name, the seven
 attributes, the ten personality traits, hunger, thirst and fatigue, and
 a lifecycle of alive or dead. Fatigue rises while the character walks or
 labours and recovers while they rest; constitution sets the rate. Each
-meal, drink or rest continues until that need is fully met, and a need
-starts to matter again above 0.3. Hunger and thirst
+meal, drink or rest continues until that need is fully met. Hunger and
+thirst start to matter again above 0.3. Rest follows the day clock:
+fatigue must reach 0.8 by day and 0.3 at night. Hunger and thirst
 rise over time, and the world feeds or waters a character once that need
 is pressing. Age increases while a character is alive, and constitution
 sets when that life ends. A character chooses idle, move, eat, rest,

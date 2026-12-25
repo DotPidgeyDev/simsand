@@ -217,7 +217,9 @@ model incrementally as simulation systems become real.
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
     **37** (current `PERSISTED_WORLD_VERSION`): same as 36, with timed
-    `effects`. Version **36**: quest `renown` and `usedSites`. Version
+    `effects`. The day clock is derived from `elapsedSeconds`, which
+    version 30 already stored, so circadian sleep did not bump the
+    format. Version **36**: quest `renown` and `usedSites`. Version
     **35**: same as 34, with a
     stamped `shelter` terrain building (away from camps); occupancy
     cleared on upgrade from grass-pad sites. Version **34**:
