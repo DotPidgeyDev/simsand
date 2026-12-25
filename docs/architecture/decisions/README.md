@@ -25,3 +25,5 @@ history.
 3.  [ADR 003 --- ECS architecture](003-ecs-architecture.md)
 4.  [ADR 004 --- Commands and domain
     events](004-commands-and-domain-events.md)
+5.  [ADR 005 --- Social tick and log
+    spine](005-social-tick-and-log-spine.md)

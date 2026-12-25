@@ -76,7 +76,11 @@ describe('give', () => {
     expect(readActionOutcome(left)).toEqual({ action: 'give', result: 'completed' });
     expect(inspectCharacter(world, 'left')?.inventory).toEqual([]);
     expect(inspectCharacter(world, 'right')?.inventory).toEqual([{ item: 'goods', quantity: 1 }]);
-    expect(world.relationships.get('left\tright')?.meetings).toBe(1);
+    expect(world.relationships.get('left\tright')).toMatchObject({
+      meetings: 2,
+      valence: 0.05,
+      trust: 0.54,
+    });
     expect(world.memories.map((memory) => memory.kind)).toEqual(['giving']);
     expect(world.log.filter((event) => event.type === 'item.transferred')).toEqual([
       expect.objectContaining({

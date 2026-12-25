@@ -34,8 +34,11 @@
 
 ## Open this pass
 
-- Start from `17-social.md`. The circadian gate is closed.
-- Assess the current social loop against the night meetup and the dawn
-  exodus before adding verbs.
-- Renown is saved and shown. Nothing in behaviour reads it yet.
+- Phase 1 is assessed and agreed in `17-social.md`. Night is a sleep
+  peak; talk still happens by day. Dawn linger holds people beside each
+  other.
+- Phase 2 grows relationship state and writes every social completion
+  into it, including give, buy, bring, and a keep that lasted.
+- Renown is saved and shown. The small social-score pull waits until
+  pairs carry meaning.
 - Relationship-aware speech tint stays here, once pairs carry meaning.

@@ -1,9 +1,9 @@
 # Implementation Roadmap
 
 **Status:** Active — Milestone 17 Social depth  
-**Version:** 1.31  
+**Version:** 1.34  
 **Last updated:** 2026-12-25  
-**Next:** Milestone 17 (`docs/roadmap/notes/17-social.md`). Circadian sleep is Done. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
+**Next:** Milestone 17 close-out (`docs/roadmap/closeout.md`). Foundation reads are live; the milestone stays open.
 
 ## Guiding approach
 
@@ -925,7 +925,7 @@ List anything in this version that does not fit: behaviour that contradicts the 
 
 ### 5. Plan the next milestones
 
-Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. **Milestone 19 — Quest depth** ties expedition tales to rewards, difficulty, and which errand a villager takes. **Milestone 20 — Emergence trials** iterates the values that gate ordinary behaviour and records what tuning cannot produce. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
+Using the review and the outliers, draft the milestones that follow this set. **Milestone 12 — Feedback** is the first: it collects every small tweak suggested during this review (including corpse time decay, needs balancing, and journey impact tweaks). **Milestone 13 — Character expression** covers personality-driven dialog and on-map cues. **Milestone 14 — Corpse rites** covers burial, burning, and mood pressure from bodies. **Milestone 15 — Shelter** covers a shared sleep area that concentrates night-time proximity. **Milestone 16 — Quest tiers** expands quests into small local errands (admin-startable) and later higher leave-the-village quests. **Milestone 17 — Social depth** assesses the current social loop, grows relationship state, then adds dimensions and verbs (claims belonging). **Milestone 18 — Economy depth** assesses the goods/material/food loop, then logistics (route to stack, loot), then catalog/jobs/trade enrichment. **Milestone 19 — Quest depth** ties expedition tales to rewards, difficulty, and which errand a villager takes. **Milestone 20 — Emergence trials** iterates the values that gate ordinary behaviour and records what tuning cannot produce. **Milestone 21 — Social architecture** replaces the shared pair record with directed bonds, social intents, and a short listener interaction, after those trials. Larger deferred systems (settlements, moderation depth, platform adapters, and anything Milestones 09 and 10 left open beyond what 17–18 claim) become milestones after those. Keep Feedback notes current under `docs/roadmap/notes/12-from-11.md` as suggestions appear.
 
 ### Current implementation
 
@@ -1220,33 +1220,34 @@ Close-out locks are the circadian group in `regression.test.ts`.
 
 ## Milestone 17 — Social depth
 
-**Status: Planned**
+**Status: Active**
 
 Flesh out the social system beyond “met + meetings.” Work in order: assess what today’s verbs and graph actually do, grow **relationship state** so pairs carry meaning, then add dimensions and verbs that write into that state. Keep the strong spine (pair graph, shared log, social cooldowns, seek-known-person routing).
 
-**Claims the M04 leftover belonging need** — phase 1 decides whether it is required; if so, phase 3 delivers it (or a thin loneliness pressure). It is not left for an unnamed later milestone.
+**Claims the M04 leftover belonging need** — agreed 2026-12-25: phase 3 delivers a thin loneliness pressure that seeks company. A full fourth need waits.
 
 Start from `docs/roadmap/notes/17-social.md` and the hand-off in `docs/roadmap/notes/17-from-circadian.md`. Prefer Feedback needs-balancing first. Assessment should see the circadian night peak and dawn linger, not only fatigue smear. Shelter (15) and expression (13) help density and flavour — **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles) was deferred from Milestone 13 and belongs here once pairs carry meaning.
 
 ### Phase 1 — Assess
 
-- Measure and write down which social actions fire, what they change, and what is log/presentation-only (greet/companion path vs confide/bluff/comfort/keep content).
-- Decide what to keep, thin, or rewrite before adding verbs.
-- Decide **belonging now vs phase 3** (or a thinner loneliness pressure).
-- Align with Feedback needs-balancing so quiet-time gates are understood.
+- [x] Measure and write down which social actions fire, what they change, and what is log/presentation-only.
+- [x] Decide what to keep, thin, or rewrite before adding verbs.
+- [x] Belonging: phase 3 delivers a thin loneliness pressure that seeks company.
+- [x] Quiet-time gates understood against the circadian village. Assessment and decisions are in `docs/roadmap/notes/17-social.md`.
 
 ### Phase 2 — Grow relationship state
 
 - Extend `RelationshipRecord` (or equivalent) beyond `meetings` / last event — e.g. valence, trust, or a small fixed set of dimensions.
-- Existing completions (greet, comfort, keep, give, bring, …) should update that state where it makes sense.
+- Every social completion updates that state, including give, buy, and bring. A keep that lasted still counts when the partner leaves.
 - Persist and inspect the new fields; chronicle may summarise meaningful shifts later.
 - Once state exists on the client (or via chronicle hints), wire **expression tint** from Milestone 13: familiar vs stranger warmth, and later valence — without double-dipping behaviour traits into line text.
 
 ### Phase 3 — Dimensions, verbs, and build-out
 
-- Give weak verbs real consequences (comfort helps; speech can store belief vs truth) or demote them to presentation.
+- Comfort gains a real consequence. Confide and bluff keep the verbs and give the listener a real effect.
 - Add new social dimensions/verbs only when they write into relationship state or clear world facts.
-- Deliver **belonging / loneliness** if phase 1 required it.
+- Deliver the thin loneliness pressure. Then the claimed leftovers: speech tint, a small renown pull, and a thinner GroupEvent pass.
+- Foundation reads, shipped 2026-12-25: companion walk prefers warmth; a believed high need can draw comfort or bring; a bluff lowers valence; keep, confide, and give prefer the more trusted known neighbour. See `docs/roadmap/notes/17-social.md`.
 
 ### Out of scope
 
@@ -1257,11 +1258,11 @@ Start from `docs/roadmap/notes/17-social.md` and the hand-off in `docs/roadmap/n
 
 ### Definition of done
 
-- [ ] Phase 1 assessment is written into the notes and agreed, including the belonging decision.
-- [ ] Relationship state is richer than meeting counts, saved, and inspected.
-- [ ] At least one former weak verb gains a real consequence, or is explicitly presentation-only.
-- [ ] Belonging (or an agreed substitute / explicit “not needed”) is resolved per phase 1.
-- [ ] New verbs/dimensions, if any, are gated on relationship state.
+- [x] Phase 1 assessment is written into the notes and agreed, including the belonging decision.
+- [x] Relationship state is richer than meeting counts, saved, and inspected.
+- [x] At least one former weak verb gains a real consequence, or is explicitly presentation-only.
+- [x] Belonging (or an agreed substitute / explicit “not needed”) is resolved per phase 1.
+- [x] New verbs/dimensions, if any, are gated on relationship state.
 - [ ] Regression covers relationship updates; notes for whatever follows are written.
 
 ---
@@ -1361,8 +1362,46 @@ Start from `docs/roadmap/notes/20-emergence.md`. Use the balance harness in `pac
 - [ ] The trial arms, seeds, and measures are written down before the values change.
 - [ ] The kept values are live, and the rejected arms are recorded with why.
 - [ ] The notes say which emergent behaviours now appear, and which gaps remain.
-- [ ] Each remaining gap names the later milestone or the accepted limit.
+- [ ] Each remaining gap names the later milestone or the accepted limit. Social model gaps that need directed bonds, replies, or dated beliefs name Milestone 21.
 - [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+---
+
+## Milestone 21 — Social architecture
+
+**Status: Planned — after Milestone 20**
+
+Replace the Milestone 17 shared pair record with a social model that can carry one-sided feelings, listener replies, refusal, and later conflict. Keep the fixed tick and the log spine. Do not add a general event bus.
+
+Start from `docs/roadmap/notes/social-architecture.md` and `docs/architecture/decisions/005-social-tick-and-log-spine.md`. Milestones 18 through 20 should already be closed, so economy, quests, and the emergence soaks are measuring a finished loop. Pull this milestone forward to immediately after Milestone 17 close-out only if a reply or a one-sided bond is required before Milestone 18.
+
+### Goal
+
+Characters can hold a different view of the same pair, a listener can answer or refuse, and a belief can go stale. Existing social verbs keep working on the new model. Later conflict, belonging, and festivals can consume directed bonds without another rewrite of the pair record.
+
+### In scope
+
+- Directed bonds: one pair identity, with a separate view each way. A save upgrade copies today’s shared valence and trust onto both sides.
+- Social intents for seek, address, care, trade, and refuse, separate from the need and labour action catalog.
+- A short interaction resolved inside the tick: speaker, listener, verb, offered fact, and a listener response. The log writes one fact only after that resolution.
+- Beliefs as claims with a speaker, a time, and a later confirmation or contradiction. Care reads a fresh claim.
+- Inspection, chronicle, and the stream still read the log and the saved bonds.
+- Regression locks the migrated verbs and the new directed reads.
+
+### Out of scope
+
+- A general event bus, per-character diaries, or LLM conversation in the tick.
+- New conflict verbs, factions, families, settlements, or festival kinds. Those may consume this model later.
+- Retuning needs, labour, or quest cadence. That stays Milestone 20.
+- Reopening Milestone 17 close-out to do this rewrite.
+
+### Definition of done
+
+- [ ] Directed bonds are saved, inspected, and upgraded from the shared pair record.
+- [ ] Existing social verbs run through intents and a listener interaction, and still write one log fact.
+- [ ] A stale or contradicted belief no longer drives comfort or bring.
+- [ ] The 1,000-entity tick stays within the current budget.
+- [ ] Regression covers the migrated social contract; notes for whatever follows are written.
 
 ---
 
@@ -1375,6 +1414,8 @@ Some persistence, observability, testing and communication work must begin early
 A milestone should establish a working foundation for the next one without prematurely implementing its full scope.
 
 The project should remain runnable throughout development. Prefer small, verifiable increments and update architecture documentation when implementation decisions materially change.
+
+Milestone 21 is the scheduled social architecture change. It keeps the tick and the log spine, and replaces the shared pair record with directed bonds, social intents, and a short listener interaction. It follows Milestone 20, unless a reply or a one-sided bond is required sooner. Brief: `docs/roadmap/notes/social-architecture.md`. Decision: `docs/architecture/decisions/005-social-tick-and-log-spine.md`.
 
 Closing a milestone follows `docs/roadmap/closeout.md`: lock behaviour
 in `packages/simulation/src/regression.test.ts`, run the suite, and

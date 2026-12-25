@@ -11,6 +11,7 @@ import { MEAL_ITEM, heldQuantity } from '../economy/inventory.js';
 import { relationshipsFor } from '../history/records.js';
 import { HUNGER_RESUME_AT } from '../systems/needs.js';
 import { isAway, isShunned } from '../effects/effects.js';
+import { believedHunger } from './beliefs.js';
 import type { CompanionRoute } from './companion.js';
 import { pairKey } from './relationships.js';
 
@@ -29,6 +30,20 @@ export function wantsFood(world: SimulationWorld, id: string): boolean {
   return Needs.hunger[eid] > HUNGER_RESUME_AT || (Action.kind[eid] === EAT && Condition.eating[eid] === 1);
 }
 
+// Live hunger, or a kept report that they are hungry. A held meal still
+// means they do not want food.
+export function wantsFoodFor(world: SimulationWorld, listenerId: string, id: string): boolean {
+  if (wantsFood(world, id)) return true;
+
+  const eid = world.entityIds.get(id);
+
+  if (eid === undefined || Lifecycle.state[eid] === DEAD) return false;
+  if (isAway(world, id) || isShunned(world, id)) return false;
+  if (heldQuantity(world, id, MEAL_ITEM) >= 1) return false;
+
+  return believedHunger(world, listenerId, id) > HUNGER_RESUME_AT;
+}
+
 // Lowest stable ID among neighbours this character has met who want food.
 export function knownRecipientId(
   world: SimulationWorld,
@@ -41,7 +56,7 @@ export function knownRecipientId(
     const record = world.relationships.get(pairKey(selfId, neighbor.id));
 
     if (!record || record.meetings < 1) continue;
-    if (!wantsFood(world, neighbor.id)) continue;
+    if (!wantsFoodFor(world, selfId, neighbor.id)) continue;
     if (best === undefined || neighbor.id < best) best = neighbor.id;
   }
 
@@ -60,7 +75,7 @@ export function recipientRoute(world: SimulationWorld, eid: number, selfId: stri
     .sort((left, right) => right.meetings - left.meetings || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
 
   for (const { id } of known) {
-    if (!wantsFood(world, id)) continue;
+    if (!wantsFoodFor(world, selfId, id)) continue;
 
     const other = world.entityIds.get(id)!;
     const route = routeToTile(world.map, Position.x[eid], Position.y[eid], Position.x[other], Position.y[other]);

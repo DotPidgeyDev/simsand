@@ -1678,6 +1678,10 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
     assertEffects(world);
   }
 
+  if (Number(world.version) >= 39 && !Array.isArray(world.beliefs)) {
+    throw new Error('World beliefs are missing');
+  }
+
   if (Number(world.version) >= 35) {
     const map = world.map as WorldMapData;
     const shelterIndex = TERRAIN_TYPES.indexOf('shelter');

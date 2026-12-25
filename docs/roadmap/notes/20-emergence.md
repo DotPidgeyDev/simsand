@@ -40,4 +40,5 @@ Do not pick one of those during Milestone 16.
 
 The kept values, the rejected arms, the behaviours that now appear, and
 each gap that stayed flat. A gap names the later milestone that owns it,
-or says the limit is accepted.
+or says the limit is accepted. Social model gaps that need directed
+bonds, replies, or dated beliefs belong to Milestone 21.

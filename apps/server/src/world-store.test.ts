@@ -49,6 +49,7 @@ function world(tick: number): PersistedWorld {
       },
     ],
     relationships: [],
+    beliefs: [],
     log: [],
     memories: [],
     inventories: [],

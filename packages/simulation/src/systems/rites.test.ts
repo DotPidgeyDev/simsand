@@ -12,7 +12,7 @@ import { Needs } from '../components/needs.js';
 import { Personality } from '../components/personality.js';
 import { Position } from '../components/position.js';
 import { closeGatheringForCorpse } from '../gatherings/gatherings.js';
-import { pairKey } from '../social/relationships.js';
+import { pairKey, rememberMeeting } from '../social/relationships.js';
 import { chronicleEntryFromEvent } from '../storytelling/chronicle.js';
 import { tuning, tuningDefaults } from '../tuning.js';
 import { MIN_ACTION_SECONDS, RITE_COOLDOWN_SECONDS, updateActions } from './actions.js';
@@ -143,6 +143,7 @@ describe('corpse rites', () => {
     Personality.sociability[guest] = 0;
     Action.elapsed[host] = 0;
     Action.elapsed[guest] = 0;
+    rememberMeeting(world, 'ada', 'bea', 'met', 0);
 
     updateActions(world, 0.1);
     expect(ACTION_IDS[Action.kind[host]]).toBe('burn');
@@ -176,6 +177,57 @@ describe('corpse rites', () => {
     const entry = chronicleEntryFromEvent(burned!);
     expect(entry?.tier).toBe('dramatic');
     expect(entry?.summary).toContain('attending');
+  });
+
+  it('does not send a stranger to an open pyre', () => {
+    const world = createSimulationWorld(createWorldMap(16, 8, 'dirt'));
+    const host = createCharacter(world, {
+      id: 'ada',
+      x: 2,
+      y: 2,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    const stranger = createCharacter(world, {
+      id: 'bea',
+      x: 5.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'scout',
+    });
+    const corpse = createCharacter(world, {
+      id: 'bod',
+      x: 3.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'keeper',
+    });
+
+    Lifecycle.state[corpse] = LIFECYCLE_STATES.indexOf('dead');
+    quiet(host);
+    quiet(stranger);
+    Personality.empathy[host] = 0.9;
+    Personality.industriousness[host] = 0;
+    Personality.curiosity[host] = 0;
+    Personality.sociability[host] = 0;
+    Personality.empathy[stranger] = 0.1;
+    Personality.industriousness[stranger] = 0;
+    Personality.curiosity[stranger] = 0;
+    Personality.loyalty[stranger] = 0;
+    Personality.sociability[stranger] = 0;
+    Action.elapsed[host] = 0;
+    Action.elapsed[stranger] = 0;
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[host]]).toBe('burn');
+    expect(world.gatherings.size).toBe(1);
+    expect(ACTION_IDS[Action.kind[stranger]]).toBe('idle');
   });
 
   it('does not pull a hungry neighbour to the pyre, and still burns solo', () => {

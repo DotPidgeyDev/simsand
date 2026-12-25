@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, EXPEDITION_TALES, LIFECYCLE_STATES, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, EXPEDITION_TALES, LIFECYCLE_STATES, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
 import type { SimulationCommand } from '@simsand/shared';
 
 import { Action } from '../components/action.js';
@@ -268,7 +268,7 @@ describe('small quests', () => {
 
     const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
 
-    expect(upgraded.version).toBe(37);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
     expect(upgraded.renown).toEqual([]);
     expect(upgraded.usedSites).toEqual([]);
     expect(upgraded.effects).toEqual([]);

@@ -86,7 +86,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 37;
+export const PERSISTED_WORLD_VERSION = 39;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -627,6 +627,17 @@ export interface ChronicleEntry {
   // Set for labour `action.ended` facts so expression can key lines without
   // a second event model. Absent on social and lifecycle chronicle rows.
   action?: ActionId;
+  // Speech-bubble warmth from the pair. Absent when the fact is not between two people.
+  tint?: 'warm' | 'cool';
+}
+
+// What one listener took from a confide or a believed bluff.
+export interface BeliefRecord {
+  listenerId: string;
+  speakerId: string;
+  needs: CharacterNeeds;
+  eventId: string;
+  tick: number;
 }
 
 export interface RelationshipRecord {
@@ -635,6 +646,10 @@ export interface RelationshipRecord {
   meetings: number;
   lastEventId: string;
   lastTick: number;
+  // How warm the pair is, from -1 to 1. A new pair starts at 0.
+  valence: number;
+  // How far the pair trusts each other, from 0 to 1. A new pair starts at 0.5.
+  trust: number;
 }
 
 export interface CharacterRelationship {
@@ -642,6 +657,8 @@ export interface CharacterRelationship {
   meetings: number;
   lastEventId: string;
   lastTick: number;
+  valence: number;
+  trust: number;
 }
 
 // Append only. Saved worlds store the name.
@@ -724,6 +741,7 @@ export interface PersistedWorld {
   map: WorldMapData;
   entities: PersistedEntity[];
   relationships: RelationshipRecord[];
+  beliefs: BeliefRecord[];
   log: SimulationLogEvent[];
   memories: MemoryRecord[];
   inventories: InventoryRecord[];
@@ -993,6 +1011,7 @@ export interface EntityInspection extends CharacterProfile {
   outcome: ActionEnding | null;
   actionTarget: string | null;
   relationships: CharacterRelationship[];
+  beliefs: BeliefRecord[];
   memories: MemoryRecord[];
   // Stacks this character holds. Empty when they have no record.
   inventory: InventoryStack[];

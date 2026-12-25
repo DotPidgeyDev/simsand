@@ -78,7 +78,11 @@ describe('buy', () => {
     expect(readActionOutcome(left)).toEqual({ action: 'buy', result: 'completed' });
     expect(inspectCharacter(world, 'left')?.inventory).toEqual([{ item: 'food', quantity: 1 }]);
     expect(inspectCharacter(world, 'right')?.inventory).toEqual([{ item: 'goods', quantity: FOOD_PRICE }]);
-    expect(world.relationships.get('left\tright')?.meetings).toBe(1);
+    expect(world.relationships.get('left\tright')).toMatchObject({
+      meetings: 2,
+      valence: 0.02,
+      trust: 0.52,
+    });
     expect(world.memories.map((memory) => memory.kind)).toEqual(['trading']);
     expect(world.log.filter((event) => event.type === 'item.traded')).toEqual([
       expect.objectContaining({

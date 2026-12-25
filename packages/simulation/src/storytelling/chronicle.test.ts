@@ -10,6 +10,7 @@ import { createSimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
 import { MIN_ACTION_SECONDS, updateActions } from '../systems/actions.js';
 import { inspectCharacterChronicle } from '../inspection/inspect-character.js';
+import { rememberMeeting } from '../social/relationships.js';
 
 import { chronicleEntryFromEvent, chronicleFromEvents, chronicleSince } from './chronicle.js';
 
@@ -342,5 +343,23 @@ describe('chronicle', () => {
     expect(first.entries.map((entry) => entry.summary)).toEqual(['left met right']);
     expect(first.cursor).toBe(world.nextLogId);
     expect(chronicleSince(world, first.cursor).entries).toEqual([]);
+  });
+
+  it('tints a familiar or cool pair and leaves a new pair cream', () => {
+    const { world } = neighbours();
+    rememberMeeting(world, 'left', 'right', 'log-0', 0);
+    const greet = event({
+      eventId: 'log-1',
+      type: 'character.greeted',
+      payload: { action: 'greet', result: 'completed', initiator: 'left' },
+    });
+
+    expect(chronicleEntryFromEvent(greet, { world })?.tint).toBeUndefined();
+
+    world.relationships.get([...world.relationships.keys()][0]!)!.meetings = 4;
+    expect(chronicleEntryFromEvent(greet, { world })?.tint).toBe('warm');
+
+    world.relationships.get([...world.relationships.keys()][0]!)!.valence = -0.01;
+    expect(chronicleEntryFromEvent(greet, { world })?.tint).toBe('cool');
   });
 });

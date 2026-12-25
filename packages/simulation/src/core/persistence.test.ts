@@ -479,6 +479,48 @@ describe('world persistence', () => {
     expect(upgraded.map.tiles.some((tile) => tile === TERRAIN_TYPES.indexOf('shelter'))).toBe(true);
   });
 
+  it('gives a version 38 save an empty belief list', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 38;
+    delete older.beliefs;
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.beliefs).toEqual([]);
+  });
+
+  it('gives a version 37 pair neutral valence and trust', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 2, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = {
+      ...structuredClone(current),
+      version: 37 as const,
+      relationships: [{
+        a: 'character-0001',
+        b: 'character-0002',
+        meetings: 2,
+        lastEventId: 'log-1',
+        lastTick: 4,
+      }],
+    };
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.relationships).toEqual([{
+      a: 'character-0001',
+      b: 'character-0002',
+      meetings: 2,
+      lastEventId: 'log-1',
+      lastTick: 4,
+      valence: 0,
+      trust: 0.5,
+    }]);
+  });
+
   it('adds no effects to a version 36 save', () => {
     const world = createSimulationWorld(generateWorldMap(3), 3);
     createPopulation(world, 1, 3);

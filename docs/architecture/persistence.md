@@ -216,7 +216,10 @@ model incrementally as simulation systems become real.
     version 3 gains `command_receipts`, version 5 gains
     `platform_identities`, and version 6 gains `moderation_actions`.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **37** (current `PERSISTED_WORLD_VERSION`): same as 36, with timed
+    **39** (current `PERSISTED_WORLD_VERSION`): same as 38, with listener
+    `beliefs` from confide and believed bluffs. A version 38 save gains
+    an empty list. Version **38**: pair `valence` and `trust`. A version
+    37 save fills those with 0 and 0.5. Version **37**: same as 36, with timed
     `effects`. The day clock is derived from `elapsedSeconds`, which
     version 30 already stored, so circadian sleep did not bump the
     format. Version **36**: quest `renown` and `usedSites`. Version

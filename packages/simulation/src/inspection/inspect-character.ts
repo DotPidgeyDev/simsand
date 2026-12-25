@@ -11,6 +11,7 @@ import { Attributes } from '../components/attributes.js';
 import { actionAvailability, actionBias, actionUtilities, biasedUtilities, readActionOutcome, readCooldowns, standingOnCamp, standingOnWater } from '../systems/actions.js';
 import { isSkilled } from '../economy/skill.js';
 import { questFor, questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
+import { careDistress } from '../social/beliefs.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { derivedStats } from '../systems/needs.js';
 import { getTile, nearestTerrainTile } from '../core/map.js';
@@ -21,6 +22,7 @@ import { adjacentLivingId, buildOccupancy, livingNeighbors, mostDistressedNeighb
 import { effectsFor, isAway, urgentLineFor } from '../effects/effects.js';
 import { companionRoute } from '../social/companion.js';
 import { memoriesFor } from '../social/memories.js';
+import { beliefsFor } from '../social/beliefs.js';
 import { knownNeighborId, relationshipsFor } from '../social/relationships.js';
 import { chronicleFromEvents } from '../storytelling/chronicle.js';
 import type { SimulationWorld } from '../core/world.js';
@@ -52,7 +54,11 @@ export function inspectCharacter(
   const nearby = sociableNeighbors(world, id, livingNeighbors(world, eid, buildOccupancy(world)));
   const neighborId = adjacentLivingId(nearby);
   const knownId = knownNeighborId(world, id, nearby);
-  const distressed = mostDistressedNeighbor(nearby);
+  const caring = nearby.map((neighbor) => ({
+    ...neighbor,
+    distress: careDistress(world, id, neighbor.id),
+  }));
+  const distressed = mostDistressedNeighbor(caring);
   const cooldowns = readCooldowns(eid);
   const quest = questFor(world, id);
   const questTargetId = questMeetingTarget(world, id);
@@ -93,6 +99,7 @@ export function inspectCharacter(
         greed: Personality.greed[eid],
         questMeeting: questTargetId !== undefined && nearby.some((neighbor) => neighbor.id === questTargetId),
         questSite: questSiteAt(world, eid, id),
+        neighborRenown: nearby.reduce((best, neighbor) => Math.max(best, world.renown.get(neighbor.id) ?? 0), 0),
       }),
       actionBias(world.seed, id),
     ),
@@ -139,6 +146,7 @@ export function inspectCharacter(
     outcome: readActionOutcome(eid),
     actionTarget: Action.target[eid] || null,
     relationships: relationshipsFor(world, id),
+    beliefs: beliefsFor(world, id),
     memories: memoriesFor(world, id),
     inventory: inventoryFor(world, id),
     node: pile ? { item: pile.item, quantity: pile.quantity } : null,
@@ -167,5 +175,5 @@ export function inspectCharacterChronicle(
 
   if (!history) return undefined;
 
-  return chronicleFromEvents(history);
+  return chronicleFromEvents(history, { world });
 }

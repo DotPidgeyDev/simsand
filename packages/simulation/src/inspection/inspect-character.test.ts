@@ -76,6 +76,7 @@ describe('inspectCharacter', () => {
       outcome: null,
       actionTarget: null,
       relationships: [],
+      beliefs: [],
       memories: [],
       inventory: [],
       node: null,

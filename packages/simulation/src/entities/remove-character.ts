@@ -2,6 +2,7 @@ import { removeEntity } from 'bitecs';
 
 import type { SimulationWorld } from '../core/world.js';
 import { releaseShelter } from '../shelter/shelter.js';
+import { dropBeliefsFor } from '../social/beliefs.js';
 
 // remove a char by its stable id. returns false if no char has that id.
 export function removeCharacter(
@@ -25,6 +26,7 @@ export function removeCharacter(
   world.usedSites.delete(id);
   world.effects.delete(id);
   world.walkTargets.delete(id);
+  dropBeliefsFor(world, id);
 
   const viewerId = world.viewerByCharacter.get(id);
 

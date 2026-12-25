@@ -17,10 +17,10 @@ import { getTile, nearestTerrainTile, routeToTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity } from '../economy/inventory.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { recordActionEnding } from '../log/events.js';
-import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, distressOf, isAdjacentDead, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, isAdjacentDead, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
 import { circadianAt } from '../circadian/circadian.js';
 import { isAway, urgentLineFor } from '../effects/effects.js';
-import { companionRoute } from '../social/companion.js';
+import { companionRoute, companyRoute } from '../social/companion.js';
 import { corpseRoute } from '../social/corpses.js';
 import { gatheringRoute, hasOpenGathering, openPyre } from '../gatherings/gatherings.js';
 import {
@@ -31,8 +31,9 @@ import {
   releaseShelter,
   usableShelterAt,
 } from '../shelter/shelter.js';
+import { careDistress } from '../social/beliefs.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
-import { knownNeighborId } from '../social/relationships.js';
+import { knownNeighborId, trustedNeighborId } from '../social/relationships.js';
 import { questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
 import type { TerrainRoute } from '../core/map.js';
 import { steerAlong, steerToward } from './movement.js';
@@ -166,6 +167,10 @@ interface NeedState {
   bedtime: boolean;
   // Someone they have met, alive and elsewhere, with a route to them.
   canReachCompanion: boolean;
+  // Anyone living they can walk to. Loneliness uses this when nobody is beside them.
+  canReachCompany: boolean;
+  // Highest renown among sociable neighbours. Zero when nobody renowned is beside them.
+  neighborRenown: number;
   // Someone they have met who wants food, beside them or elsewhere with a route.
   hasRecipientNeighbor: boolean;
   canReachRecipient: boolean;
@@ -226,6 +231,15 @@ function comfort(state: NeedState): number {
 
 // Idle, social and labour read this so a nearby body pulls scores down.
 // Rites use empathy alone and are not dampened by the corpse they clear.
+// A small pull toward a renowned neighbour. Personality still decides the verb.
+function renownPull(state: NeedState): number {
+  return Math.min(0.05, Math.max(0, state.neighborRenown) * 0.01);
+}
+
+function socialScore(state: NeedState, preference: number): number {
+  return preference * ambient(state) + renownPull(state);
+}
+
 function ambient(state: NeedState): number {
   return comfort(state) * (1 - state.corpseDiscomfort);
 }
@@ -248,6 +262,7 @@ function stands(state: NeedState): boolean {
   if (seeksCorpse(state)) return false;
   if (labourTarget(state) !== undefined) return false;
   if (seeksCompanion(state)) return false;
+  if (seeksCompany(state)) return false;
 
   return true;
 }
@@ -408,6 +423,21 @@ function seeksCompanion(state: NeedState): boolean {
   if (labourTarget(state) === undefined) return true;
 
   return biasedScore(state, 'keep', state.loyalty) > biasedScore(state, labourPlan(state)!.job, labourPreference(state));
+}
+
+// Quiet and alone. Sociability walks them toward the nearest person, known or
+// not. A known companion, food to bring, a journey, or a pyre comes first.
+function seeksCompany(state: NeedState): boolean {
+  if (state.lingering) return false;
+  if (!comfortable(state) || state.hasNeighbor || !state.canReachCompany) return false;
+  if (journeying(state) || seeksRecipient(state) || seeksGathering(state) || seeksCorpse(state) || seeksCompanion(state)) {
+    return false;
+  }
+  if (!outranksWander(state, 'greet', state.sociability)) return false;
+
+  if (labourTarget(state) === undefined) return true;
+
+  return biasedScore(state, 'greet', state.sociability) > biasedScore(state, labourPlan(state)!.job, labourPreference(state));
 }
 
 // Where the planned job happens, when it is elsewhere and outranks wandering.
@@ -581,7 +611,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'bring',
     // Same preference as comfort. One food for someone they know who wants it.
-    score: (state) => state.empathy * ambient(state),
+    score: (state) => socialScore(state, state.empathy),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.heldFood >= 1 && state.hasRecipientNeighbor,
     holds: (state) => state.targetAdjacent && state.heldFood >= 1,
@@ -595,7 +625,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'comfort',
-    score: (state) => state.empathy * ambient(state),
+    score: (state) => socialScore(state, state.empathy),
     requiresLife: true,
     // Someone beside them is still past the point where a meal, drink or rest
     // would keep going. Their own needs have to be quiet first.
@@ -611,7 +641,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'keep',
-    score: (state) => state.loyalty * ambient(state),
+    score: (state) => socialScore(state, state.loyalty),
     requiresLife: true,
     // Only someone they have already met. The first meeting is still a greeting.
     ready: (state) => comfortable(state) && !journeying(state) && state.hasKnownNeighbor,
@@ -626,7 +656,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'confide',
-    score: (state) => state.honesty * ambient(state),
+    score: (state) => socialScore(state, state.honesty),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasKnownNeighbor,
     holds: (state) => state.targetAdjacent,
@@ -640,7 +670,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'bluff',
-    score: (state) => (1 - state.honesty) * ambient(state),
+    score: (state) => socialScore(state, 1 - state.honesty),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasKnownNeighbor,
     holds: (state) => state.targetAdjacent,
@@ -654,7 +684,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'greet',
-    score: (state) => state.sociability * ambient(state) + (state.questMeeting ? QUEST_FOCUS_BOOST : 0),
+    score: (state) => socialScore(state, state.sociability) + (state.questMeeting ? QUEST_FOCUS_BOOST : 0),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasNeighbor,
     holds: (state) => state.targetAdjacent,
@@ -669,7 +699,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'give',
     // A greedy character keeps the stack. Giving scores what greed does not.
-    score: (state) => (1 - state.greed) * ambient(state),
+    score: (state) => socialScore(state, 1 - state.greed),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasKnownNeighbor && state.canGive,
     holds: (state) => state.targetAdjacent && state.canGive,
@@ -684,7 +714,7 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   {
     id: 'buy',
     // A greedy character pays for food. Giving scores what greed does not.
-    score: (state) => state.greed * ambient(state),
+    score: (state) => socialScore(state, state.greed),
     requiresLife: true,
     ready: (state) => comfortable(state) && state.hasKnownNeighbor && state.canPay && state.neighborFood >= 1,
     holds: (state) => state.targetAdjacent && state.canPay && state.neighborFood >= 1,
@@ -765,6 +795,8 @@ function needState(input: {
   fatigueQuietAt?: number;
   bedtime?: boolean;
   canReachCompanion?: boolean;
+  canReachCompany?: boolean;
+  neighborRenown?: number;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
   canReachQuest?: boolean;
@@ -822,6 +854,8 @@ function needState(input: {
     fatigueQuietAt: input.fatigueQuietAt ?? FATIGUE_REST_AT,
     bedtime: input.bedtime ?? false,
     canReachCompanion: input.canReachCompanion ?? false,
+    canReachCompany: input.canReachCompany ?? false,
+    neighborRenown: Math.max(0, input.neighborRenown ?? 0),
     hasRecipientNeighbor: input.hasRecipientNeighbor ?? false,
     canReachRecipient: input.canReachRecipient ?? false,
     canReachQuest: input.canReachQuest ?? false,
@@ -880,6 +914,7 @@ export function actionUtilities(input: {
   fatigueQuietAt?: number;
   bedtime?: boolean;
   ownsShelter?: boolean;
+  neighborRenown?: number;
 }): Record<ActionId, number> {
   const state = needState(input);
   const utilities = emptyCooldowns();
@@ -973,6 +1008,8 @@ export function actionAvailability(input: {
   fatigueQuietAt?: number;
   bedtime?: boolean;
   canReachCompanion?: boolean;
+  canReachCompany?: boolean;
+  neighborRenown?: number;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
   canReachQuest?: boolean;
@@ -1102,7 +1139,7 @@ function selectionFailed(action: ActionId, available: Record<ActionId, boolean>,
   return !available[action] && !canApproach(action, state);
 }
 
-function endingResult(action: ActionId, state: NeedState): ActionResult {
+function endingResult(action: ActionId, state: NeedState, elapsed: number): ActionResult {
   if (isUrgent(action, state)) return 'interrupted';
 
   // Leaving the pile, or finding it empty, is not a finished gathering.
@@ -1115,6 +1152,11 @@ function endingResult(action: ActionId, state: NeedState): ActionResult {
   if (action === 'dine' && (state.onWater || state.heldFood < 1)) return 'failed';
 
   const definition = definitionFor(action);
+
+  // Company that already lasted still counts when the partner walks off.
+  if (action === 'keep' && !definition.holds(state) && elapsed >= MIN_ACTION_SECONDS) {
+    return 'completed';
+  }
 
   if (definition.losesTarget && !definition.holds(state)) return 'failed';
   if (!definition.holds(state) && definition.sustain(state)) return 'failed';
@@ -1235,8 +1277,13 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const nearby = sociableNeighbors(world, Identity.id[eid], livingNeighbors(world, eid, occupancy));
     const neighborId = adjacentLivingId(nearby);
     const knownId = knownNeighborId(world, Identity.id[eid], nearby);
+    const trustedId = trustedNeighborId(world, Identity.id[eid], nearby);
     const recipientId = knownRecipientId(world, Identity.id[eid], nearby);
-    const distressed = mostDistressedNeighbor(nearby);
+    const caring = nearby.map((neighbor) => ({
+      ...neighbor,
+      distress: careDistress(world, Identity.id[eid], neighbor.id),
+    }));
+    const distressed = mostDistressedNeighbor(caring);
     const corpseId = hasCorpses ? adjacentCorpseId(world, eid, corpses) : undefined;
     const targetId = Action.target[eid];
     const characterId = Identity.id[eid];
@@ -1301,7 +1348,8 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       targetAdjacent: Boolean(targetId) && isAdjacentLiving(world, eid, targetId),
       corpseAdjacent: Boolean(targetId) && isAdjacentDead(world, eid, targetId),
       neighborDistress: distressed?.distress ?? 0,
-      targetDistress: targetId ? distressOf(world, targetId) : 0,
+      targetDistress: targetId ? careDistress(world, Identity.id[eid], targetId) : 0,
+      neighborRenown: nearby.reduce((best, neighbor) => Math.max(best, world.renown.get(neighbor.id) ?? 0), 0),
       bias,
       profession: Profession.id[eid],
       urgentAt: urgentLineFor(world, characterId),
@@ -1315,6 +1363,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       gathering: undefined,
       corpse: undefined,
       companion: undefined,
+      company: undefined,
       shelter: seeksShelter(state) ? shelterRoute : undefined,
     };
     state.canReachQuest = walks.quest !== undefined;
@@ -1323,7 +1372,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       : undefined;
     state.canReachRecipient = walks.recipient !== undefined;
     walks.gathering = hasOpenGathering(world) && seeksGathering({ ...state, canReachGathering: true })
-      ? gatheringRoute(world, eid)
+      ? gatheringRoute(world, eid, characterId)
       : undefined;
     state.canReachGathering = walks.gathering !== undefined;
     walks.corpse = hasCorpses && seeksCorpse({ ...state, canReachCorpse: true })
@@ -1334,6 +1383,10 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       ? companionRoute(world, eid, characterId)?.route
       : undefined;
     state.canReachCompanion = walks.companion !== undefined;
+    walks.company = seeksCompany({ ...state, canReachCompany: true })
+      ? companyRoute(world, eid, characterId)?.route
+      : undefined;
+    state.canReachCompany = walks.company !== undefined;
     const utilities = biasedUtilities(actionUtilities(state), bias);
     const current = ACTION_IDS[Action.kind[eid]] ?? 'move';
 
@@ -1345,7 +1398,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     }
 
     if (Action.elapsed[eid] > 0) {
-      const result = endingResult(current, state);
+      const result = endingResult(current, state, Action.elapsed[eid]);
 
       if (result === 'interrupted') {
         Action.cooldown[current][eid] = ACTION_COOLDOWN_SECONDS;
@@ -1370,11 +1423,13 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
         walks.gathering = undefined;
         walks.corpse = undefined;
         walks.companion = undefined;
+        walks.company = undefined;
         walks.shelter = undefined;
         state.canReachRecipient = false;
         state.canReachGathering = false;
         state.canReachCorpse = false;
         state.canReachCompanion = false;
+        state.canReachCompany = false;
       }
     }
 
@@ -1393,7 +1448,7 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const next = chooseAction(utilities, available);
     Action.kind[eid] = ACTION_IDS.indexOf(next);
     Action.elapsed[eid] = deltaSeconds;
-    Action.target[eid] = socialTarget(next, state.questMeeting ? questTargetId : neighborId, distressed?.id, knownId, recipientId, corpseId);
+    Action.target[eid] = socialTarget(next, state.questMeeting ? questTargetId : neighborId, distressed?.id, knownId, trustedId, recipientId, corpseId);
     applyAction(eid, next);
 
     if (next === 'rest' && onShelter) {
@@ -1448,7 +1503,7 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
     targetAdjacent: Boolean(targetId) && isAdjacentLiving(world, eid, targetId),
     corpseAdjacent,
     hasCorpseNeighbor: corpseAdjacent,
-    targetDistress: targetId ? distressOf(world, targetId) : 0,
+    targetDistress: targetId ? careDistress(world, id, targetId) : 0,
     questSite: questSiteAt(world, eid, id),
   });
 }
@@ -1461,6 +1516,7 @@ interface Walks {
   gathering: TerrainRoute | undefined;
   corpse: TerrainRoute | undefined;
   companion: TerrainRoute | undefined;
+  company: TerrainRoute | undefined;
   shelter: TerrainRoute | undefined;
 }
 
@@ -1469,6 +1525,7 @@ function socialTarget(
   neighborId: string | undefined,
   distressedId: string | undefined,
   knownId: string | undefined,
+  trustedId: string | undefined,
   recipientId: string | undefined,
   corpseId: string | undefined,
 ): string {
@@ -1476,7 +1533,8 @@ function socialTarget(
   if (action === 'comfort') return distressedId ?? '';
   if (action === 'bring') return recipientId ?? '';
   if (action === 'burn') return corpseId ?? '';
-  if (action === 'keep' || action === 'confide' || action === 'bluff' || action === 'give' || action === 'buy') return knownId ?? '';
+  if (action === 'keep' || action === 'confide' || action === 'give') return trustedId ?? '';
+  if (action === 'bluff' || action === 'buy') return knownId ?? '';
 
   return '';
 }
@@ -1563,6 +1621,9 @@ function directMove(
   } else if (seeksCompanion(state)) {
     steerAlong(world, eid, walks.companion);
     aim(walks.companion);
+  } else if (seeksCompany(state)) {
+    steerAlong(world, eid, walks.company);
+    aim(walks.company);
   } else if (labourTarget(state) === 'camp') {
     steerToward(world, eid, 'camp');
     aimKind('camp');

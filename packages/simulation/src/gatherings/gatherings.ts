@@ -9,6 +9,7 @@ import { Position } from '../components/position.js';
 import { routeToTile } from '../core/map.js';
 import type { TerrainRoute } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
+import { pairKey } from '../social/relationships.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
@@ -60,7 +61,9 @@ export function closeGatheringForCorpse(world: SimulationWorld, corpseId: string
 }
 
 // Nearest open gathering the walker can reach that is not already underfoot.
-export function gatheringRoute(world: SimulationWorld, eid: number): TerrainRoute | undefined {
+// A stranger does not flock: the walker seeks a pyre they host, or one whose
+// host they have already met.
+export function gatheringRoute(world: SimulationWorld, eid: number, selfId: string): TerrainRoute | undefined {
   if (world.gatherings.size === 0) return undefined;
 
   const originX = Position.x[eid];
@@ -68,6 +71,11 @@ export function gatheringRoute(world: SimulationWorld, eid: number): TerrainRout
   let best: TerrainRoute | undefined;
 
   for (const gathering of world.gatherings.values()) {
+    const knowsHost = gathering.hostId === selfId
+      || (world.relationships.get(pairKey(selfId, gathering.hostId))?.meetings ?? 0) >= 1;
+
+    if (!knowsHost) continue;
+
     const route = routeToTile(world.map, originX, originY, gathering.x, gathering.y);
 
     if (!route || route.distance <= 0) continue;

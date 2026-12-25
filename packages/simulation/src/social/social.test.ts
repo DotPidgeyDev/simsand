@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTION_IDS, PERSISTED_WORLD_VERSION } from '@simsand/shared';
 
 import { Action } from '../components/action.js';
+import { Condition } from '../components/condition.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
 import { Personality } from '../components/personality.js';
@@ -13,9 +14,14 @@ import { capturePersistedWorld, restorePersistedWorld } from '../core/persistenc
 import { createSimulationRunner, tickSimulation } from '../core/runner.js';
 import { createSimulationWorld } from '../core/world.js';
 import { createCharacter } from '../entities/create-character.js';
+import { grantItem } from '../economy/inventory.js';
 import { inspectCharacter, inspectCharacterHistory } from '../inspection/inspect-character.js';
+import { rememberBelief } from '../social/beliefs.js';
 import { rememberMeeting } from '../social/relationships.js';
+import { companionRoute } from '../social/companion.js';
 import { MIN_ACTION_SECONDS, SOCIAL_ACTIONS, readActionOutcome, updateActions } from '../systems/actions.js';
+import { updateNeeds } from '../systems/needs.js';
+import { updateMovement } from '../systems/movement.js';
 
 // Lets the pause after a finished social action run out.
 function afterSocialBreak(eid: number) {
@@ -94,6 +100,8 @@ describe('greet', () => {
         meetings: 1,
         lastEventId: world.log[0]!.eventId,
         lastTick: 0,
+        valence: 0.05,
+        trust: 0.52,
       },
     ]);
     expect(inspectCharacterHistory(world, 'left')).toEqual(inspectCharacterHistory(world, 'right'));
@@ -210,6 +218,76 @@ describe('greet', () => {
 
     updateActions(world, 0.1);
 
+    expect(ACTION_IDS[Action.kind[first]]).toBe('move');
+  });
+
+  it('walks a lonely sociable character toward the nearest person', () => {
+    const world = createSimulationWorld(createWorldMap(8, 8, 'grass'));
+    const first = createCharacter(world, {
+      id: 'first',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'far',
+      x: 6.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[first] = 0.2;
+    Needs.thirst[first] = 0.2;
+    Needs.fatigue[first] = 0.2;
+    Personality.curiosity[first] = 0;
+    Personality.industriousness[first] = 0;
+    Personality.sociability[first] = 1;
+    Action.elapsed[first] = 0;
+
+    updateActions(world, 0.1);
+    updateMovement(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[first]]).toBe('move');
+    expect(Position.x[first]).toBeGreaterThan(1.5);
+  });
+
+  it('leaves a lonely unsociable character standing', () => {
+    const world = createSimulationWorld(createWorldMap(8, 8, 'grass'));
+    const first = createCharacter(world, {
+      id: 'first',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'far',
+      x: 6.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[first] = 0.2;
+    Needs.thirst[first] = 0.2;
+    Needs.fatigue[first] = 0.2;
+    Personality.curiosity[first] = 0;
+    Personality.industriousness[first] = 0;
+    Personality.sociability[first] = 0;
+    Action.elapsed[first] = 0;
+
+    updateActions(world, 0.1);
+
     expect(ACTION_IDS[Action.kind[first]]).toBe('idle');
   });
 
@@ -281,6 +359,44 @@ describe('comfort', () => {
 
     expect(ACTION_IDS[Action.kind[left]]).toBe('greet');
     expect(Action.target[left]).toBe('right');
+  });
+
+  it('eases the neighbour’s worst need while the comfort lasts', () => {
+    const { world, left, right } = beside({ left: 0.2, right: 0.6 });
+    Personality.empathy[left] = 1;
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[left]]).toBe('comfort');
+
+    const before = Needs.hunger[right]!;
+    Needs.thirst[right] = 0.1;
+    Needs.fatigue[right] = 0.1;
+    // Hunger above the resume line starts a meal. Hold that off so the
+    // measurement is only the comfort relief and the quiet hunger gain.
+    Action.kind[right] = ACTION_IDS.indexOf('idle');
+    Condition.eating[right] = 0;
+    updateNeeds(world, 1);
+
+    expect(Needs.hunger[right]).toBeLessThan(before);
+    expect(Needs.hunger[right]).toBeCloseTo(before - 0.01 + 0.0032, 4);
+  });
+
+  it('eases thirst when thirst is the neighbour’s worst need', () => {
+    const { world, left, right } = beside({ left: 0.2, right: 0.2 });
+    Personality.empathy[left] = 1;
+    Needs.thirst[right] = 0.55;
+    Needs.fatigue[right] = 0.1;
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[left]]).toBe('comfort');
+
+    const before = Needs.thirst[right]!;
+    Action.kind[right] = ACTION_IDS.indexOf('idle');
+    Condition.drinking[right] = 0;
+    updateNeeds(world, 1);
+
+    expect(Needs.thirst[right]).toBeCloseTo(before - 0.01 + 0.0032, 4);
+    expect(Needs.hunger[right]).toBeGreaterThan(0.2);
   });
 
   it('stands beside the neighbour until that need recovers, then records one comfort', () => {
@@ -550,6 +666,25 @@ describe('keep', () => {
     expect([...world.relationships.values()][0]?.meetings).toBe(1);
   });
 
+  it('counts a keep that already lasted when the neighbour leaves', () => {
+    const { world, left, right } = acquainted();
+    Personality.loyalty[left] = 1;
+    Personality.sociability[left] = 0;
+
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    Position.x[right] = 7.5;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(left)).toEqual({ action: 'keep', result: 'completed' });
+    expect(world.log.filter((event) => event.type === 'character.kept')).toHaveLength(1);
+    expect([...world.relationships.values()][0]).toMatchObject({
+      meetings: 2,
+      valence: 0.04,
+      trust: 0.52,
+    });
+  });
+
   it('comforts a known neighbour in need when empathy outranks loyalty', () => {
     const { world, left, right } = acquainted();
     Personality.loyalty[left] = 0.4;
@@ -613,6 +748,10 @@ describe('confide and bluff', () => {
     expect(world.memories).toEqual([
       expect.objectContaining({ kind: 'confiding', participants: ['left', 'right'] }),
     ]);
+    expect(inspectCharacter(world, 'right')?.beliefs[0]).toMatchObject({
+      speakerId: 'left',
+      needs: { hunger: 0.2, thirst: 0.1, fatigue: 0.05 },
+    });
   });
 
   it('understates every need tied for the highest when they are dishonest', () => {
@@ -634,6 +773,34 @@ describe('confide and bluff', () => {
     });
     expect(Needs.hunger[left]).toBe(0.2);
     expect(world.memories.map((memory) => memory.kind)).toEqual(['bluffing']);
+    expect([...world.relationships.values()][0]).toMatchObject({
+      meetings: 2,
+      valence: -0.04,
+      trust: 0.46,
+    });
+    expect(inspectCharacter(world, 'right')?.beliefs).toEqual([
+      expect.objectContaining({
+        listenerId: 'right',
+        speakerId: 'left',
+        needs: { hunger: 0, thirst: 0, fatigue: 0.05 },
+      }),
+    ]);
+  });
+
+  it('does not take a bluff as said once trust has fallen', () => {
+    const { world, left } = acquainted();
+    Personality.honesty[left] = 0;
+    Personality.loyalty[left] = 0;
+    Personality.sociability[left] = 0;
+    [...world.relationships.values()][0]!.trust = 0.48;
+
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(left)).toEqual({ action: 'bluff', result: 'completed' });
+    expect([...world.relationships.values()][0]?.trust).toBe(0.44);
+    expect(inspectCharacter(world, 'right')?.beliefs).toEqual([]);
   });
 
   it('does not add another confiding memory for a later statement', () => {
@@ -712,5 +879,106 @@ describe('confide and bluff', () => {
       world.log.filter((event) => event.type === 'character.bluffed'),
     );
     expect(restored.memories).toEqual(world.memories);
+    expect(inspectCharacter(restored, 'right')?.beliefs).toEqual(inspectCharacter(world, 'right')?.beliefs);
+  });
+});
+
+describe('foundation reads', () => {
+  it('walks to the warmer known person rather than the one met most', () => {
+    const world = createSimulationWorld(createWorldMap(16, 8, 'grass'));
+    const ada = createCharacter(world, {
+      id: 'ada',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'bea',
+      x: 6.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'cy',
+      x: 8.5,
+      y: 3.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[ada] = 0.2;
+    Needs.thirst[ada] = 0.2;
+    Needs.fatigue[ada] = 0.2;
+    Personality.curiosity[ada] = 0;
+    Personality.industriousness[ada] = 0;
+    Personality.loyalty[ada] = 1;
+    Personality.sociability[ada] = 0;
+    rememberMeeting(world, 'ada', 'bea', 'warm', 0);
+    rememberMeeting(world, 'ada', 'cy', 'met', 0);
+    rememberMeeting(world, 'ada', 'cy', 'met', 1);
+    world.relationships.get('ada\tbea')!.valence = 0.2;
+    world.relationships.get('ada\tcy')!.valence = 0.05;
+
+    expect(companionRoute(world, ada, 'ada')?.id).toBe('bea');
+  });
+
+  it('keeps the more trusted known neighbour', () => {
+    const { world, left } = acquainted();
+    Personality.loyalty[left] = 1;
+    Personality.sociability[left] = 0;
+    createCharacter(world, {
+      id: 'zed',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    rememberMeeting(world, 'left', 'zed', 'prior-zed', 0);
+    world.relationships.get('left\tzed')!.trust = 0.8;
+    world.relationships.get('left\tright')!.trust = 0.5;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[left]]).toBe('keep');
+    expect(Action.target[left]).toBe('zed');
+  });
+
+  it('comforts a neighbour whose kept report is still high', () => {
+    const { world, left, right } = beside({ left: 0.2, right: 0.2 });
+    Personality.empathy[left] = 1;
+    rememberMeeting(world, 'left', 'right', 'prior', 0);
+    rememberBelief(world, 'left', 'right', { hunger: 0.6, thirst: 0.1, fatigue: 0.1 }, 'told', 0, 'confide');
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[left]]).toBe('comfort');
+    expect(Action.target[left]).toBe('right');
+    expect(Needs.hunger[right]).toBe(0.2);
+  });
+
+  it('brings food to someone they believe is hungry', () => {
+    const { world, left, right } = acquainted();
+    Personality.empathy[left] = 1;
+    Personality.sociability[left] = 0;
+    Personality.loyalty[left] = 0;
+    Needs.hunger[right] = 0.1;
+    grantItem(world, 'left', 'food', 1);
+    rememberBelief(world, 'left', 'right', { hunger: 0.6, thirst: 0.1, fatigue: 0.1 }, 'told', 0, 'confide');
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[left]]).toBe('bring');
+    expect(Action.target[left]).toBe('right');
+    expect(Needs.hunger[right]).toBe(0.1);
   });
 });

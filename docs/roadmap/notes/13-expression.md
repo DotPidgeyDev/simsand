@@ -50,15 +50,15 @@ fact; expression is presentation.
 | Personality / sprite silent for speech | Done (`keeper` rename) |
 | Client bubbles (12px serif, cream, 2.8s, max 5) | Done |
 | Labour cues (work/gather/craft/dine) | Done — minor chronicle, bubble-only, sampled + cooldown |
-| Relationship meeting-count colour | **Parked → Milestone 17** |
+| Relationship meeting-count colour | Done in Milestone 17 — warm / cool / cream from the pair |
 | Gender on profile | Deferred — lines stay neutral |
 | LLM rewrite | Out of scope for first pass |
 
 ## Parked / later
 
-1. **Relationship tint (Milestone 17)** — meeting count / valence may
-   soften or warm lines once richer pair state exists and can reach the
-   client. Do not invent familiarity colouring from meetings alone in M13.
+1. **Relationship tint (Milestone 17)** — Done. Warm when valence is
+   at least 0.12 or meetings are at least 4; cool when valence is
+   below 0; cream otherwise. Line text stays age and profession.
 2. **Gender** — not on `CharacterProfile` today. Add as seeded profile
    data if dialog needs it; do not invent it only in the client.
 3. **Finer age bands** — scale + cuts are ready; pair tables grow when

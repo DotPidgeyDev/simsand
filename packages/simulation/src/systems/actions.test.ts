@@ -248,6 +248,17 @@ describe('updateActions', () => {
     ));
   });
 
+  it('adds a small social pull from a renowned neighbour', () => {
+    const quiet = { hunger: 0.2, thirst: 0.2, fatigue: 0.2, curiosity: 0.5, sociability: 0.5 };
+    const plain = actionUtilities(quiet);
+    const renowned = actionUtilities({ ...quiet, neighborRenown: 5 });
+    const capped = actionUtilities({ ...quiet, neighborRenown: 20 });
+
+    expect(renowned.greet).toBeCloseTo(plain.greet + 0.05, 5);
+    expect(capped.greet).toBeCloseTo(renowned.greet, 5);
+    expect(renowned.move).toBe(plain.move);
+  });
+
   it('will not start a recovery that is already at its stopping point', () => {
     const { world, eid } = character();
     Action.elapsed[eid] = 0;

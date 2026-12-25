@@ -25,6 +25,7 @@ function isLabourAction(action: ActionId): action is LabourAction {
 }
 
 import type { SimulationWorld } from '../core/world.js';
+import { pairKey } from '../social/relationships.js';
 
 // Consequential log types for stream presentation. Ordinary action.ended
 // noise stays out. Scores choose a tier; they do not change simulation.
@@ -353,9 +354,19 @@ function labourSignificance(
 }
 
 /** Score one log event into a chronicle entry, or skip it. */
+function tintFor(world: SimulationWorld | undefined, event: SimulationLogEvent): ChronicleEntry['tint'] {
+  if (!world || event.participants.length < 2) return undefined;
+
+  const record = world.relationships.get(pairKey(event.participants[0]!, event.participants[1]!));
+  if (!record) return undefined;
+  if (record.valence < 0) return 'cool';
+  if (record.valence >= 0.12 || record.meetings >= 4) return 'warm';
+  return undefined;
+}
+
 export function chronicleEntryFromEvent(
   event: SimulationLogEvent,
-  context: { priorArrivals?: number } = {},
+  context: { priorArrivals?: number; world?: SimulationWorld } = {},
 ): ChronicleEntry | undefined {
   const significance = event.type === 'character.arrived'
     ? arrivalSignificance(event, context.priorArrivals ?? 0)
@@ -380,6 +391,8 @@ export function chronicleEntryFromEvent(
     tier: significance.tier,
     summary,
   };
+  const tint = tintFor(context.world, event);
+  if (tint) entry.tint = tint;
 
   if (
     isActionLogEvent(event)
@@ -396,13 +409,13 @@ export function chronicleEntryFromEvent(
 /** Filter and score a log window. Order matches the input (usually tick order). */
 export function chronicleFromEvents(
   events: readonly SimulationLogEvent[],
-  options: { priorArrivals?: number } = {},
+  options: { priorArrivals?: number; world?: SimulationWorld } = {},
 ): ChronicleEntry[] {
   const entries: ChronicleEntry[] = [];
   let priorArrivals = options.priorArrivals ?? 0;
 
   for (const event of events) {
-    const entry = chronicleEntryFromEvent(event, { priorArrivals });
+    const entry = chronicleEntryFromEvent(event, { priorArrivals, world: options.world });
 
     if (entry) entries.push(entry);
     if (event.type === 'character.arrived') priorArrivals += 1;
@@ -433,7 +446,7 @@ export function chronicleSince(
   }
 
   return {
-    entries: chronicleFromEvents(world.log.slice(start), { priorArrivals }),
+    entries: chronicleFromEvents(world.log.slice(start), { priorArrivals, world }),
     cursor: world.nextLogId,
   };
 }

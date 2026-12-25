@@ -157,7 +157,9 @@ Separate:
 
 Use sparse relationship records rather than an all-pairs character
 matrix. Create or update relationships when meaningful interactions
-occur.
+occur. Milestone 17 stores one shared pair record. Directed bonds, intents,
+and listener replies are Milestone 21, briefed in
+`docs/roadmap/notes/social-architecture.md`.
 
 Memories should capture consequential events rather than every ordinary
 movement or tick. Possible memory fields include event, participants,

@@ -47,6 +47,7 @@ import { pairKey } from '../social/relationships.js';
 // Version 25 predates professions. Version 26 predates bring, practice and quests.
 // Version 27 predates repopulation. Version 35 predates quest renown and the
 // sites each character has used. Version 36 predates timed effects.
+// Version 37 predates pair valence and trust. Version 38 predates listener beliefs.
 type PersistedEntityV2 = Omit<
   PersistedEntity,
   keyof CharacterProfile | 'resting' | 'eating' | 'drinking' | 'ageSeconds' | 'action' | 'actionSeconds' | 'cooldowns' | 'outcome'
@@ -56,7 +57,16 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV36 = Omit<PersistedWorld, 'version' | 'effects'> & {
+export type PersistedWorldV38 = Omit<PersistedWorld, 'version' | 'beliefs'> & {
+  version: 38;
+};
+
+export type PersistedWorldV37 = Omit<PersistedWorldV38, 'version'> & {
+  version: 37;
+  relationships: Array<Omit<RelationshipRecord, 'valence' | 'trust'>>;
+};
+
+export type PersistedWorldV36 = Omit<PersistedWorldV37, 'version' | 'effects'> & {
   version: 36;
 };
 
@@ -268,6 +278,8 @@ export type UpgradeableWorld =
   | PersistedWorldV34
   | PersistedWorldV35
   | PersistedWorldV36
+  | PersistedWorldV37
+  | PersistedWorldV38
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -314,6 +326,7 @@ export function capturePersistedWorld(
     map: toWorldMapData(world.map),
     entities,
     relationships: [...world.relationships.values()],
+    beliefs: [...world.beliefs.values()].map((belief) => ({ ...belief, needs: { ...belief.needs } })),
     log: [...world.log],
     memories: [...world.memories],
     inventories: [...world.inventories.values()].map((record) => ({
@@ -804,10 +817,30 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 36) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 37 as const,
+      effects: [],
+    });
+  }
+
+  if (persisted.version === 37) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 38 as const,
+      relationships: persisted.relationships.map((record) => ({
+        ...record,
+        valence: 0,
+        trust: 0.5,
+      })),
+    });
+  }
+
+  if (persisted.version === 38) {
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      effects: [],
+      beliefs: [],
     };
   }
 
@@ -857,6 +890,12 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
     persisted.relationships.map((record: RelationshipRecord) => [
       pairKey(record.a, record.b),
       { ...record },
+    ]),
+  );
+  world.beliefs = new Map(
+    persisted.beliefs.map((belief) => [
+      `${belief.listenerId}\t${belief.speakerId}`,
+      { ...belief, needs: { ...belief.needs } },
     ]),
   );
   world.nodes = new ResourceNodes(

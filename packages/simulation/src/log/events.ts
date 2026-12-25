@@ -28,7 +28,9 @@ import { adjacentAttendees, closeGatheringForCorpse } from '../gatherings/gather
 import { eventsFor, eventsForPair, indexLogEvent, unindexLogEvent } from '../history/records.js';
 import { noteLabour, noteMeeting } from '../quests/quests.js';
 import { rememberEvent } from '../social/memories.js';
+import { rememberBelief } from '../social/beliefs.js';
 import { pairKey, rememberMeeting, sortedPair } from '../social/relationships.js';
+import type { RelationshipShift } from '../social/relationships.js';
 
 export const LOG_LIMIT = 10_000;
 
@@ -98,7 +100,7 @@ function recordSocialCompletion(
   initiatorId: string,
   otherId: string,
   type: ActionLogType,
-  action: 'greet' | 'comfort' | 'keep' | 'confide' | 'bluff',
+  action: RelationshipShift,
   memory: MemoryKind,
   reportedNeeds?: CharacterNeeds,
 ): SimulationLogEvent {
@@ -122,8 +124,12 @@ function recordSocialCompletion(
   };
 
   append(world, event);
-  rememberMeeting(world, initiatorId, otherId, event.eventId, world.tick);
+  rememberMeeting(world, initiatorId, otherId, event.eventId, world.tick, action);
   rememberEvent(world, memory, event.eventId, initiatorId, otherId);
+
+  if (reportedNeeds && (action === 'confide' || action === 'bluff')) {
+    rememberBelief(world, otherId, initiatorId, reportedNeeds, event.eventId, world.tick, action);
+  }
 
   return event;
 }
@@ -224,6 +230,7 @@ export function recordGiving(
   };
 
   append(world, event);
+  rememberMeeting(world, initiatorId, otherId, event.eventId, world.tick, 'give');
   rememberEvent(world, 'giving', event.eventId, initiatorId, otherId);
 
   return event;
@@ -258,6 +265,7 @@ export function recordBringing(
   };
 
   append(world, event);
+  rememberMeeting(world, initiatorId, otherId, event.eventId, world.tick, 'bring');
   rememberEvent(world, 'bringing', event.eventId, initiatorId, otherId);
 
   return event;
@@ -291,6 +299,7 @@ export function recordBuying(
   };
 
   append(world, event);
+  rememberMeeting(world, initiatorId, otherId, event.eventId, world.tick, 'buy');
   rememberEvent(world, 'trading', event.eventId, initiatorId, otherId);
 
   return event;
@@ -583,7 +592,7 @@ export function recordBurning(
 
   for (let i = 0; i < attendees.length; i++) {
     for (let j = i + 1; j < attendees.length; j++) {
-      rememberMeeting(world, attendees[i]!, attendees[j]!, event.eventId, world.tick);
+      rememberMeeting(world, attendees[i]!, attendees[j]!, event.eventId, world.tick, 'burn');
     }
   }
 

@@ -149,7 +149,7 @@ connectToSimulation((message) => {
           (id) => id !== entry.speakerId && speakerFrom(id),
         );
         const line = expressionLineFor(entry, speaker, speakerFrom(listenerId));
-        if (line) renderer.express(entry.speakerId, line);
+        if (line) renderer.express(entry.speakerId, line, entry.tint);
       }
       break;
   }

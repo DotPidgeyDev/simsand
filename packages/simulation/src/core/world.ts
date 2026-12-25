@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { EffectRecord, GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { BeliefRecord, EffectRecord, GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -43,6 +43,8 @@ export interface SimulationWorld {
   // Derived from `relationships`. One record stays one fact; each
   // participant's list points at that same object.
   relationshipsByParticipant: Map<string, RelationshipRecord[]>;
+  // What each listener last took from a speaker. Keyed by listener, then speaker.
+  beliefs: Map<string, BeliefRecord>;
   log: SimulationLogEvent[];
   nextLogId: number;
   // Events the live log has dropped and the store has not confirmed.
@@ -123,6 +125,7 @@ export function createSimulationWorld(
     elapsedSeconds: 0,
     relationships: new Map(),
     relationshipsByParticipant: new Map(),
+    beliefs: new Map(),
     log: [],
     nextLogId: 1,
     pendingLog: [],

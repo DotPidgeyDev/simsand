@@ -344,7 +344,7 @@ export async function createRenderer(container: HTMLElement) {
   }
 
   // Short-lived speech bubble above a character. Caps density for stream readability.
-  function bubble(speakerId: string, text: string, durationMs = BUBBLE_MS): void {
+  function bubble(speakerId: string, text: string, durationMs = BUBBLE_MS, tint?: 'warm' | 'cool'): void {
     if (!entities.has(speakerId) || text.trim() === '') return;
 
     for (let i = bubbles.length - 1; i >= 0; i--) {
@@ -379,7 +379,7 @@ export async function createRenderer(container: HTMLElement) {
     const height = Math.max(14, label.height + padY * 2);
     const backdrop = new Graphics()
       .roundRect(-width / 2, -height, width, height, 3)
-      .fill({ color: 0xfff4d6, alpha: 0.92 })
+      .fill({ color: tint === 'warm' ? 0xf3d7a1 : tint === 'cool' ? 0xd5dde6 : 0xfff4d6, alpha: 0.92 })
       .stroke({ color: 0x3a2a12, alpha: 0.55, width: 1 });
 
     const root = new Container();
@@ -401,8 +401,8 @@ export async function createRenderer(container: HTMLElement) {
     gestureUntil.set(speakerId, performance.now() + durationMs);
   }
 
-  function express(speakerId: string, text: string): void {
-    bubble(speakerId, text);
+  function express(speakerId: string, text: string, tint?: 'warm' | 'cool'): void {
+    bubble(speakerId, text, BUBBLE_MS, tint);
     gesture(speakerId);
   }
 

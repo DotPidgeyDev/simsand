@@ -17,6 +17,9 @@ import { Needs } from '../components/needs.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
+// Comfort eases the neighbour's worst need, slower than a meal or a rest.
+export const COMFORT_RELIEF_PER_SECOND = 0.01;
+
 // Standing, talking, eating and drinking do not tire anyone.
 const TIRING: ReadonlySet<number> = new Set(
   (['move', 'work', 'gather', 'craft'] satisfies ActionId[]).map((id) => ACTION_IDS.indexOf(id)),
@@ -72,8 +75,35 @@ function applyNeed(
 
 // Runs after the action choice. The flags say which need is recovering.
 // This system does not start or stop an action.
+function comfortedIds(world: SimulationWorld): Set<string> {
+  const comforted = new Set<string>();
+  const comfort = ACTION_IDS.indexOf('comfort');
+
+  for (const eid of query(world.ecs, [Action, Lifecycle, Identity])) {
+    if (Lifecycle.state[eid] === DEAD) continue;
+    if (Action.kind[eid] !== comfort || !Action.target[eid]) continue;
+    comforted.add(Action.target[eid]);
+  }
+
+  return comforted;
+}
+
+function relieveWorstNeed(eid: number, deltaSeconds: number): void {
+  const hunger = Needs.hunger[eid];
+  const thirst = Needs.thirst[eid];
+  const fatigue = Needs.fatigue[eid];
+  const worst = Math.max(hunger, thirst, fatigue);
+  const relief = COMFORT_RELIEF_PER_SECOND * deltaSeconds;
+
+  if (worst <= 0) return;
+  if (hunger === worst) Needs.hunger[eid] = Math.max(0, hunger - relief);
+  if (thirst === worst) Needs.thirst[eid] = Math.max(0, thirst - relief);
+  if (fatigue === worst) Needs.fatigue[eid] = Math.max(0, fatigue - relief);
+}
+
 export function updateNeeds(world: SimulationWorld, deltaSeconds: number): void {
   const entities = query(world.ecs, [Needs, Attributes, Lifecycle, Condition, Identity]);
+  const comforted = comfortedIds(world);
 
   for (const eid of entities) {
     if (Lifecycle.state[eid] === DEAD) continue;
@@ -102,5 +132,7 @@ export function updateNeeds(world: SimulationWorld, deltaSeconds: number): void 
       tuning.thirstRecoveryPerSecond,
       deltaSeconds,
     );
+
+    if (comforted.has(Identity.id[eid])) relieveWorstNeed(eid, deltaSeconds);
   }
 }

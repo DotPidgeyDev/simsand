@@ -609,7 +609,7 @@ Measure again as systems are added. Milestone 10 landed the first concrete tick-
 | Lifecycle system | Implemented — age increases, and constitution's lifespan ends the life |
 | Needs system | Implemented — fatigue, hunger and thirst each rise and recover |
 | Action system | Implemented — idle, move, eat, rest, drink, work, greet, comfort, keep, confide and bluff, chosen from needs, curiosity, industriousness, sociability, empathy, loyalty, honesty and a stable personal bias |
-| Relationships | Implemented — sparse records keyed by two stable IDs, written when a social action completes |
+| Relationships | Implemented — sparse records keyed by two stable IDs, written when a social action completes. Directed bonds are Milestone 21; see `docs/roadmap/notes/social-architecture.md` |
 | Character event log | Implemented — one record per fact, queried by participant; idle/move completions omitted |
 | Memories | Implemented — the first greeting, comfort, keep, confide and bluff per pair each point at that log event; not copied per participant |
 | Derived statistics | Implemented — fatigue rates from constitution |
