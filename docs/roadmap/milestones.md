@@ -1,9 +1,9 @@
 # Implementation Roadmap
 
-**Status:** Active — Circadian sleep  
-**Version:** 1.30  
-**Last updated:** 2026-12-23  
-**Hard gate:** Circadian sleep (`docs/roadmap/notes/15-circadian.md`) is open and **blocks** Milestone 17. Hand-off: `docs/roadmap/notes/circadian-from-16.md`.
+**Status:** Active — Milestone 17 Social depth  
+**Version:** 1.31  
+**Last updated:** 2026-12-25  
+**Next:** Milestone 17 (`docs/roadmap/notes/17-social.md`). Circadian sleep is Done. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
 
 ## Guiding approach
 
@@ -1085,14 +1085,14 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 ### Later addendums
 
-- **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Active hard gate**, before Social depth. Notes: `docs/roadmap/notes/15-circadian.md`.
+- **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Done** 2026-12-25. Notes: `docs/roadmap/notes/15-circadian.md`. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
 - **Downsides to sleeping outside** — deferred (`15-shelter.md`); may thin-ship under circadian if sync demands it.
 - **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
 
 ### Out of scope for the first pass
 
 - Full housing, private homes, or settlement growth trees.
-- Day/night clock and rest-time hunger/thirst multipliers — first pass used fatigue only; **now the Active circadian pass** in `15-circadian.md`.
+- Day/night clock and rest-time hunger/thirst multipliers — first pass used fatigue only; the circadian pass shipped them (`15-circadian.md`).
 - Belonging as a fourth need (still separate unless shelter work proves it is required).
 
 ### Definition of done
@@ -1177,11 +1177,11 @@ arm for Milestone 20. Tale rewards and expedition choice stay Milestone 19.
 
 ## Circadian sleep (hard gate after 16)
 
-**Status: Active — blocks Milestone 17**
+**Status: Complete**
 
 Shelter deepen: synchronized rest rhythm, rest-time hunger/thirst gain, and stream day/night visuals so meetup density has a readable night/dawn shape instead of all-day pad occupancy.
 
-**Do not open Milestone 17 until this pass is Done.**
+Closed 2026-12-25. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
 
 Start from `docs/roadmap/notes/15-circadian.md` and the hand-off in `docs/roadmap/notes/circadian-from-16.md`. Background: shelter hub A/B and vitals-vs-hubs recommendation in `15-shelter.md` / `12-from-11.md`.
 
@@ -1203,22 +1203,30 @@ Bias the village toward a shared sleep window; keep sleepers from bleeding out t
 
 ### Definition of done
 
-- [ ] Rest-phase bias and rest-time need-rate multiplier are live and tested.
-- [ ] Stream time-of-day / night-shelter cue is shipped.
-- [ ] Balance notes updated; `15-circadian.md` DoD checked.
-- [ ] Hand-off note written; Milestone 17 unblocked.
+- [x] Rest-phase bias and rest-time need-rate multiplier are live and tested.
+- [x] Stream time-of-day / night-shelter cue is shipped.
+- [x] Balance notes updated; `15-circadian.md` DoD checked.
+- [x] Hand-off note written; Milestone 17 unblocked.
+
+### What shipped (2026-12-25)
+
+A 20-minute clock, derived from `elapsedSeconds`, gathers rest at night
+and leaves daytime rest for high fatigue. Resting hunger and thirst rise
+at half the daytime rate. New quests wait from dusk through night. The
+stream washes the map and names the phase. Save format stays 37.
+Close-out locks are the circadian group in `regression.test.ts`.
 
 ---
 
 ## Milestone 17 — Social depth
 
-**Status: Planned — blocked until Circadian sleep is Done**
+**Status: Planned**
 
 Flesh out the social system beyond “met + meetings.” Work in order: assess what today’s verbs and graph actually do, grow **relationship state** so pairs carry meaning, then add dimensions and verbs that write into that state. Keep the strong spine (pair graph, shared log, social cooldowns, seek-known-person routing).
 
 **Claims the M04 leftover belonging need** — phase 1 decides whether it is required; if so, phase 3 delivers it (or a thin loneliness pressure). It is not left for an unnamed later milestone.
 
-Start from `docs/roadmap/notes/17-social.md`. Prefer Feedback needs-balancing first. **Circadian sleep must land first** so assessment sees synchronized hub peaks, not only fatigue smear. Shelter (15) and expression (13) help density and flavour — **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles) was deferred from Milestone 13 and belongs here once pairs carry meaning.
+Start from `docs/roadmap/notes/17-social.md` and the hand-off in `docs/roadmap/notes/17-from-circadian.md`. Prefer Feedback needs-balancing first. Assessment should see the circadian night peak and dawn linger, not only fatigue smear. Shelter (15) and expression (13) help density and flavour — **relationship-aware expression tint** (meeting count / valence colouring of speech bubbles) was deferred from Milestone 13 and belongs here once pairs carry meaning.
 
 ### Phase 1 — Assess
 

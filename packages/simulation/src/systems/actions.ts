@@ -13,11 +13,12 @@ import { Needs } from '../components/needs.js';
 import { Personality } from '../components/personality.js';
 import { Position } from '../components/position.js';
 import { Profession } from '../components/profession.js';
-import { getTile, nearestTerrainTile } from '../core/map.js';
+import { getTile, nearestTerrainTile, routeToTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity } from '../economy/inventory.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { recordActionEnding } from '../log/events.js';
 import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, distressOf, isAdjacentDead, isAdjacentLiving, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { circadianAt } from '../circadian/circadian.js';
 import { isAway, urgentLineFor } from '../effects/effects.js';
 import { companionRoute } from '../social/companion.js';
 import { corpseRoute } from '../social/corpses.js';
@@ -25,6 +26,7 @@ import { gatheringRoute, hasOpenGathering, openPyre } from '../gatherings/gather
 import {
   claimShelter,
   nearestFreeShelterTile,
+  ownedShelterTile,
   ownsShelter,
   releaseShelter,
   usableShelterAt,
@@ -37,7 +39,7 @@ import { steerAlong, steerToward } from './movement.js';
 import { createRandom } from '../core/random.js';
 import {
   FATIGUE_RECOVERED_AT,
-  FATIGUE_RESUME_AT,
+  FATIGUE_REST_AT,
   HUNGER_RECOVERED_AT,
   HUNGER_RESUME_AT,
   THIRST_RECOVERED_AT,
@@ -154,8 +156,14 @@ interface NeedState {
   canReachLand: boolean;
   canReachCamp: boolean;
   canReachNode: boolean;
-  // An unoccupied shelter spot with a route to it.
+  // An unoccupied shelter spot with a route to it, or the bed this sleeper still holds.
   canReachShelter: boolean;
+  // Fatigue above this seeks and starts rest. Day uses the high line; night the old resume line.
+  restAt: number;
+  // Fatigue at or below this is quiet enough for labour, social actions, and quests.
+  fatigueQuietAt: number;
+  // Dusk or night: sleep holds until dawn, and a claimed bed stays held across a need trip.
+  bedtime: boolean;
   // Someone they have met, alive and elsewhere, with a route to them.
   canReachCompanion: boolean;
   // Someone they have met who wants food, beside them or elsewhere with a route.
@@ -225,7 +233,7 @@ function ambient(state: NeedState): number {
 function comfortable(state: NeedState): boolean {
   return state.hunger <= HUNGER_RESUME_AT
     && state.thirst <= THIRST_RESUME_AT
-    && state.fatigue <= FATIGUE_RESUME_AT;
+    && state.fatigue <= state.fatigueQuietAt;
 }
 
 function stands(state: NeedState): boolean {
@@ -247,9 +255,26 @@ function stands(state: NeedState): boolean {
 // Fatigue wants rest and a free shelter spot is elsewhere. Outdoor fallback
 // applies only when no free spot can be reached.
 function seeksShelter(state: NeedState): boolean {
-  if (state.fatigue <= FATIGUE_RESUME_AT || state.onShelter || !state.canReachShelter) return false;
+  if (state.onShelter || !state.canReachShelter) return false;
+  // A held bed is walked back to after a night meal or drink, even if fatigue already recovered.
+  if (state.ownsShelter && state.bedtime) return true;
+  if (state.fatigue <= state.restAt) return false;
 
   return true;
+}
+
+// Night rest has to beat wander once the other needs are quiet, otherwise a
+// sleeper with fatigue just over the night line idles in the building.
+const NIGHT_REST_SCORE = 0.76;
+
+function restScore(state: NeedState): number {
+  const quietOthers = state.hunger <= HUNGER_RESUME_AT && state.thirst <= THIRST_RESUME_AT;
+
+  if (state.bedtime && quietOthers && (state.fatigue > state.restAt || state.ownsShelter)) {
+    return Math.max(state.fatigue, NIGHT_REST_SCORE);
+  }
+
+  return state.fatigue;
 }
 
 // Ambition already chose to set out. While their needs are quiet they walk
@@ -471,15 +496,17 @@ export const actionDefinitions: readonly ActionDefinition[] = [
   },
   {
     id: 'rest',
-    score: (state) => state.fatigue,
+    score: (state) => restScore(state),
     requiresLife: true,
     // Prefer a free shelter spot. If none are reachable, rest on any land
-    // (no outdoor penalty yet).
-    ready: (state) => !state.onWater && state.fatigue > FATIGUE_RESUME_AT
+    // (no outdoor penalty yet). A held night bed can be resumed after a need trip.
+    ready: (state) => !state.onWater
+      && (state.fatigue > state.restAt || (state.bedtime && state.ownsShelter))
       && (state.onShelter || !state.canReachShelter),
     // A claimed spot must stay underfoot; outdoor fallback only needs land.
     holds: (state) => !state.onWater && (state.ownsShelter ? state.onShelter : true),
-    sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT,
+    // Day naps end when fatigue recovers. Night sleep holds until dawn.
+    sustain: (state) => state.fatigue > FATIGUE_RECOVERED_AT || state.bedtime,
     // Only urgent where rest can start. Otherwise an exhausted walk to shelter
     // is interrupted forever and move cools down without arriving.
     urgent: (state) => !state.onWater && state.fatigue >= state.urgentAt
@@ -734,6 +761,9 @@ function needState(input: {
   canReachCamp?: boolean;
   canReachNode?: boolean;
   canReachShelter?: boolean;
+  restAt?: number;
+  fatigueQuietAt?: number;
+  bedtime?: boolean;
   canReachCompanion?: boolean;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
@@ -788,6 +818,9 @@ function needState(input: {
     // supplied (tests and outdoor fallback). The live loop sets this from the
     // free-spot field.
     canReachShelter: input.canReachShelter ?? false,
+    restAt: input.restAt ?? FATIGUE_REST_AT,
+    fatigueQuietAt: input.fatigueQuietAt ?? FATIGUE_REST_AT,
+    bedtime: input.bedtime ?? false,
     canReachCompanion: input.canReachCompanion ?? false,
     hasRecipientNeighbor: input.hasRecipientNeighbor ?? false,
     canReachRecipient: input.canReachRecipient ?? false,
@@ -843,6 +876,10 @@ export function actionUtilities(input: {
   greed?: number;
   questMeeting?: boolean;
   questSite?: 'camp' | 'node';
+  restAt?: number;
+  fatigueQuietAt?: number;
+  bedtime?: boolean;
+  ownsShelter?: boolean;
 }): Record<ActionId, number> {
   const state = needState(input);
   const utilities = emptyCooldowns();
@@ -932,6 +969,9 @@ export function actionAvailability(input: {
   canReachCamp?: boolean;
   canReachNode?: boolean;
   canReachShelter?: boolean;
+  restAt?: number;
+  fatigueQuietAt?: number;
+  bedtime?: boolean;
   canReachCompanion?: boolean;
   hasRecipientNeighbor?: boolean;
   canReachRecipient?: boolean;
@@ -1149,6 +1189,17 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
   const occupancy = buildOccupancy(world);
   const corpses = buildCorpseOccupancy(world);
   const hasCorpses = corpses.size > 0;
+  const clock = circadianAt(world.elapsedSeconds);
+
+  // Dawn ends a held bed for anyone who is not still asleep.
+  if (!clock.bedtime) {
+    for (const owner of [...world.shelterOccupancy.values()]) {
+      const eid = world.entityIds.get(owner);
+      // A claim whose character is gone is left for removal to clear. A living
+      // sleeper keeps the bed until rest ends.
+      if (eid !== undefined && Condition.resting[eid] !== 1) releaseShelter(world, owner);
+    }
+  }
 
   for (const eid of entities) {
     tickCooldowns(eid, deltaSeconds);
@@ -1204,7 +1255,10 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
     const campRoute = nearestTerrainTile(world.map, Position.x[eid], Position.y[eid], 'camp');
     const nodeRoute = nearestNodeTile(world, Position.x[eid], Position.y[eid]);
     const questTargetId = questMeetingTarget(world, characterId);
-    const shelterRoute = nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]);
+    const ownedBed = ownedShelterTile(world, characterId);
+    const shelterRoute = ownedBed
+      ? routeToTile(world.map, Position.x[eid], Position.y[eid], ownedBed.x, ownedBed.y)
+      : nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]);
     const bias = cachedBias(world, characterId);
     const state = needState({
       hunger: Needs.hunger[eid],
@@ -1229,6 +1283,9 @@ export function updateActions(world: SimulationWorld, deltaSeconds: number): voi
       canReachCamp: campRoute !== undefined && campRoute.distance > 0,
       canReachNode: nodeRoute !== undefined && nodeRoute.distance > 0,
       canReachShelter: shelterRoute !== undefined,
+      restAt: clock.restAt,
+      fatigueQuietAt: clock.fatigueQuietAt,
+      bedtime: clock.bedtime,
       hasRecipientNeighbor: recipientId !== undefined,
       hasNeighbor: neighborId !== undefined,
       hasKnownNeighbor: knownId !== undefined,
@@ -1378,7 +1435,11 @@ function committedState(world: SimulationWorld, eid: number): NeedState {
     ownsShelter: ownsShelter(world, id),
     lingering: usableShelterAt(world, Position.x[eid], Position.y[eid], id)
       && (world.shelterLingerUntil.get(id) ?? 0) > world.elapsedSeconds,
-    canReachShelter: nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]) !== undefined,
+    canReachShelter: ownedShelterTile(world, id) !== undefined
+      || nearestFreeShelterTile(world, Position.x[eid], Position.y[eid]) !== undefined,
+    restAt: circadianAt(world.elapsedSeconds).restAt,
+    fatigueQuietAt: circadianAt(world.elapsedSeconds).fatigueQuietAt,
+    bedtime: circadianAt(world.elapsedSeconds).bedtime,
     canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
     urgentAt: urgentLineFor(world, id),
     heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
@@ -1438,7 +1499,11 @@ function noteEnding(
         world.elapsedSeconds + world.shelterLingerSeconds,
       );
     }
-    releaseShelter(world, id);
+    const holdBed = result === 'interrupted'
+      && circadianAt(world.elapsedSeconds).bedtime
+      && ownsShelter(world, id);
+
+    if (!holdBed) releaseShelter(world, id);
   }
 
   writeActionOutcome(eid, action, result);

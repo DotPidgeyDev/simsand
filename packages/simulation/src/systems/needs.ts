@@ -87,17 +87,18 @@ export function updateNeeds(world: SimulationWorld, deltaSeconds: number): void 
       tuning.fatigueRecoveryPerSecond,
       deltaSeconds,
     );
+    const restGain = Condition.resting[eid] === 1 ? tuning.restNeedGainMultiplier : 1;
     Needs.hunger[eid] = applyNeed(
       Needs.hunger[eid],
       Condition.eating[eid],
-      tuning.hungerGainPerSecond,
+      tuning.hungerGainPerSecond * restGain,
       tuning.hungerRecoveryPerSecond,
       deltaSeconds,
     );
     Needs.thirst[eid] = applyNeed(
       Needs.thirst[eid],
       Condition.drinking[eid],
-      tuning.thirstGainPerSecond,
+      tuning.thirstGainPerSecond * restGain,
       tuning.thirstRecoveryPerSecond,
       deltaSeconds,
     );

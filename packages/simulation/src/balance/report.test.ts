@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { formatBalanceReport, runBalanceReport } from './report.js';
 
 // Soft floors from the Milestone 09 “healthy loop” ranges (20 characters,
-// 10 simulated minutes). They catch a collapse back into need-care stall
-// without flaking on seed-to-seed noise inside the healthy band.
+// 10 simulated minutes). Daytime quiet now includes fatigue up to 0.8, so
+// the quiet ceiling is higher than the old 0.3-line band.
 const SEEDS = [12345, 7, 99] as const;
 
 describe('needs balance report', () => {
@@ -15,7 +15,7 @@ describe('needs balance report', () => {
       console.log(formatBalanceReport(report));
 
       expect(report.quietShare).toBeGreaterThanOrEqual(0.2);
-      expect(report.quietShare).toBeLessThanOrEqual(0.6);
+      expect(report.quietShare).toBeLessThanOrEqual(0.85);
       expect(report.completions.labour).toBeGreaterThanOrEqual(5);
       expect(report.completions.social).toBeGreaterThanOrEqual(10);
       expect(report.completions.questStarted).toBeGreaterThanOrEqual(3);

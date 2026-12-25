@@ -98,6 +98,7 @@ connectToSimulation((message) => {
       renderer.replaceReturning(message.data.returning);
       renderer.replaceShelters(message.data.shelters);
       renderer.replaceEntities(message.data.entities);
+      renderer.setElapsed(message.data.elapsedSeconds);
       panel?.replaceCharacters(message.data.entities);
       break;
 
@@ -106,6 +107,7 @@ connectToSimulation((message) => {
       rememberEntities(message.data.entities);
       renderer.removeEntities(message.data.removed);
       renderer.updateEntities(message.data.entities);
+      renderer.setElapsed(message.data.elapsedSeconds);
       panel?.removeCharacters(message.data.removed);
       panel?.updateCharacters(message.data.entities);
       if (message.data.nodes) {

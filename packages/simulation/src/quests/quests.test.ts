@@ -171,6 +171,21 @@ describe('small quests', () => {
     expect(assignQuest(world, 'ada', 'greet', ADMIN)).toMatchObject({ reason: 'character_dead' });
   });
 
+  it('refuses a new quest at night and lets one already under way finish', () => {
+    const world = strip();
+    person(world, 'ada', 1);
+    person(world, 'bob', 9, false);
+
+    world.elapsedSeconds = 12 * 60;
+    expect(assignQuest(world, 'ada', 'greet', ADMIN).status).toBe('applied');
+    world.elapsedSeconds = 15 * 60;
+    person(world, 'cyn', 4);
+    expect(assignQuest(world, 'cyn', 'greet', ADMIN)).toMatchObject({ status: 'rejected', reason: 'night' });
+    expect(world.quests.has('ada')).toBe(true);
+    updateQuests(world, 0.1);
+    expect(world.quests.has('ada')).toBe(true);
+  });
+
   it('gives up when the person is gone or the time runs out', () => {
     for (const reason of ['target_lost', 'expired'] as const) {
       const world = strip();

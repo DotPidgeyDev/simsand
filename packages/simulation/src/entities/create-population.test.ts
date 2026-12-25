@@ -47,18 +47,16 @@ describe('createPopulation', () => {
   });
 
   it('produces identical worlds after running the same seed', () => {
-    const runners = [populate(20, 12345), populate(20, 12345)].map((world) =>
-      createSimulationRunner(world, createSimulationClock()),
-    );
+    // bitECS component arrays are shared across worlds, so the second world
+    // is created only after the first has finished ticking.
+    const run = () => {
+      const runner = createSimulationRunner(populate(20, 12345), createSimulationClock());
 
-    for (let i = 0; i < 500; i++) {
-      runners.forEach(tickSimulation);
-    }
+      for (let i = 0; i < 500; i++) tickSimulation(runner);
 
-    const [a, b] = runners.map((runner) =>
-      createWorldSnapshot(runner.world, runner.clock.tick, runner.clock.elapsedSeconds),
-    );
+      return createWorldSnapshot(runner.world, runner.clock.tick, runner.clock.elapsedSeconds);
+    };
 
-    expect(a).toEqual(b);
+    expect(run()).toEqual(run());
   });
 });

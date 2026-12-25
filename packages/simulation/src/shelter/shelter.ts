@@ -86,11 +86,22 @@ export function usableShelterAt(
 }
 
 export function ownsShelter(world: SimulationWorld, characterId: string): boolean {
-  for (const owner of world.shelterOccupancy.values()) {
-    if (owner === characterId) return true;
+  return ownedShelterTile(world, characterId) !== undefined;
+}
+
+// The tile this character still claims, including while they are away
+// eating or drinking. Missing when they hold no bed.
+export function ownedShelterTile(
+  world: SimulationWorld,
+  characterId: string,
+): { x: number; y: number } | undefined {
+  for (const [key, owner] of world.shelterOccupancy) {
+    if (owner !== characterId) continue;
+
+    return { x: key % world.map.width, y: Math.floor(key / world.map.width) };
   }
 
-  return false;
+  return undefined;
 }
 
 export function claimShelter(

@@ -1,9 +1,9 @@
 # Milestone 17 notes — Social depth
 
 **Written:** 2026-12-14, during Milestone 11 deep dive  
-**Updated:** 2026-12-23, still blocked until Circadian sleep is Done  
+**Updated:** 2026-12-25, unblocked; Circadian sleep is Done  
 **Use when:** assessing and extending the social system after Circadian sleep
-(hard gate after Milestone 16 — see `15-circadian.md`)
+(see `17-from-circadian.md`)
 
 ## Carry-forward from Quest tiers (Milestone 16)
 
@@ -79,19 +79,18 @@ piling on verbs.
   tint (familiarity / valence) once phase 2 state can reach the client
   — keep cream for neutral talk; do not colour from behaviour traits.
 - **Shelter (15):** increases proximity; makes richer social more visible.
-- **Circadian sleep (hard gate):** **Required before this milestone.**
-  Day/night sync + rest-time need rates + stream cue
-  (`15-circadian.md`). That pass is open as of 2026-12-23; do not start
-  Social depth until its DoD is checked.
+- **Circadian sleep:** Done 2026-12-25. Day/night sync, half rest-time
+  hunger and thirst gain, and the stream wash are live. Hand-off:
+  `17-from-circadian.md`. Assess against the night peak and dawn linger.
 - **Measured (2026-12-17):** shelter + post-wake linger raise social
   completions clearly (`15-shelter.md`). Softening vital drain rates does
   **not** — quieter maps wander apart; need hubs are the meetup engine
   (`12-from-11.md` needs follow-up). Phase 1 assessment should assume
-  concentration mechanics (including circadian peaks once shipped), not
+  concentration mechanics, including the circadian night peak, not
   global need-rate retunes, as the density dial.
 - **Quest tiers (16):** small “first greet” quests reuse the graph;
-  prefer phase 2 state if quests should care who likes whom. Finish 16,
-  then circadian, then this.
+  prefer phase 2 state if quests should care who likes whom. Circadian
+  sleep is closed; this pass is next.
 
 ## Carry-in from Milestone 14 — GroupEvent (thin pyre → deep system)
 

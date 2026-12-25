@@ -116,6 +116,7 @@ export function createWorldDelta(
 
   const delta: WorldDelta = {
     tick: current.tick,
+    elapsedSeconds: current.elapsedSeconds,
     entities: changedEntities,
     removed,
   };

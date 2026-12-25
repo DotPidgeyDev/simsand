@@ -17,6 +17,9 @@ export const tuningDefaults = {
   hungerRecoveryPerSecond: 0.02,
   thirstGainPerSecond: 0.0032,
   thirstRecoveryPerSecond: 0.02,
+  // Hunger and thirst gain while resting, as a share of the daytime rate.
+  // Half the daytime rate. Circadian A/B (2026-12-24) kept this default.
+  restNeedGainMultiplier: 0.5,
 };
 
 export const tuning = { ...tuningDefaults };
@@ -30,6 +33,7 @@ const RATE_ENV = {
   hungerRecoveryPerSecond: 'SIMSAND_HUNGER_RECOVERY_PER_SECOND',
   thirstGainPerSecond: 'SIMSAND_THIRST_GAIN_PER_SECOND',
   thirstRecoveryPerSecond: 'SIMSAND_THIRST_RECOVERY_PER_SECOND',
+  restNeedGainMultiplier: 'SIMSAND_REST_NEED_GAIN_MULTIPLIER',
 } as const;
 
 export function applyTuning(env: Record<string, string | undefined> = process.env): void {

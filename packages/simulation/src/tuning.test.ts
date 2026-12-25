@@ -17,6 +17,7 @@ describe('applyTuning', () => {
     expect(tuning.hungerGainPerSecond).toBe(0.0032);
     expect(tuning.thirstRecoveryPerSecond).toBe(0.02);
     expect(tuning.corpseSeconds).toBe(10 * 60);
+    expect(tuning.restNeedGainMultiplier).toBe(0.5);
   });
 
   it('reads a lifespan and a need rate from the environment', () => {

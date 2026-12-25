@@ -76,6 +76,8 @@ export interface WorldSnapshot {
 
 export interface WorldDelta {
   tick: number;
+  // World time, so a client can follow the day without waiting for a snapshot.
+  elapsedSeconds: number;
   entities: EntitySnapshot[];
   removed: string[];
   // Present when any pile changed. Replaces the full cached list.
@@ -926,7 +928,8 @@ export type CommandRejectionReason =
   | 'tile_unavailable'
   | 'on_cooldown'
   | 'quest_active'
-  | 'no_quest_target';
+  | 'no_quest_target'
+  | 'night';
 
 export type CommandResult =
   | {
@@ -1083,6 +1086,19 @@ export type WorkerToServerMessage =
         message: string;
       };
     };
+
+export {
+  CYCLE_SECONDS,
+  DAWN_SECONDS,
+  DAY_SECONDS,
+  DUSK_SECONDS,
+  NIGHT_SECONDS,
+  circadianAt,
+  cycleSecondsAt,
+  dayPhaseLabel,
+  dayWashStrength,
+} from './circadian.js';
+export type { CircadianState, DayPhase } from './circadian.js';
 
 export {
   AGE_BAND_CUTS,

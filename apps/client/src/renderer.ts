@@ -1,6 +1,6 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
 
-import { TERRAIN_TYPES } from '@simsand/shared';
+import { circadianAt, dayPhaseLabel, dayWashStrength, TERRAIN_TYPES } from '@simsand/shared';
 import type { EntitySnapshot, ItemId, ResourceNode, SpriteId, TerrainType, WorldMapData } from '@simsand/shared';
 
 const MAX_BUBBLES = 5;
@@ -31,6 +31,10 @@ const PILE_COLORS: Record<ItemId, number> = {
 
 // Matches the director's hubris floor so a curse for hoarding is readable.
 const HOARD_AT = 12;
+
+// Cool night wash. Strength 1 is a readable dim over ground and characters.
+const NIGHT_WASH_COLOR = 0x1a2744;
+const NIGHT_WASH_ALPHA = 0.34;
 
 export async function createRenderer(container: HTMLElement) {
   const app = new Application();
@@ -93,6 +97,60 @@ export async function createRenderer(container: HTMLElement) {
 
   let currentMap: WorldMapData | undefined;
 
+  // Screen wash and phase word sit on the stage, so the camera can pan
+  // the map without moving the stream cue.
+  const dayWash = new Graphics();
+  app.stage.addChild(dayWash);
+
+  const phaseMark = new Container();
+  const phasePlate = new Graphics();
+  const phaseText = new Text({
+    text: '',
+    style: {
+      fontFamily: 'Georgia, "Times New Roman", serif',
+      fontSize: 14,
+      fill: 0xfff4d6,
+    },
+  });
+  phaseMark.addChild(phasePlate, phaseText);
+  phaseMark.position.set(10, 8);
+  phaseMark.visible = false;
+  app.stage.addChild(phaseMark);
+
+  let elapsedSeconds: number | undefined;
+
+  function paintDay(): void {
+    dayWash.clear();
+
+    if (elapsedSeconds === undefined) {
+      phaseMark.visible = false;
+      return;
+    }
+
+    const strength = dayWashStrength(elapsedSeconds);
+    const phase = circadianAt(elapsedSeconds).phase;
+
+    if (strength > 0) {
+      dayWash
+        .rect(0, 0, app.screen.width, app.screen.height)
+        .fill({ color: NIGHT_WASH_COLOR, alpha: NIGHT_WASH_ALPHA * strength });
+    }
+
+    const label = dayPhaseLabel(phase);
+    if (phaseText.text !== label) {
+      phaseText.text = label;
+      const padX = 6;
+      const padY = 3;
+      phasePlate.clear();
+      phasePlate
+        .roundRect(0, 0, phaseText.width + padX * 2, phaseText.height + padY * 2, 3)
+        .fill({ color: 0x1b211c, alpha: 0.72 });
+      phaseText.position.set(padX, padY);
+    }
+
+    phaseMark.visible = true;
+  }
+
   // Terrain is static, so it is only redrawn when a snapshot brings a
   // different map.
   function setMap(map: WorldMapData): void {
@@ -108,6 +166,7 @@ export async function createRenderer(container: HTMLElement) {
     if (app.screen.width !== pixelWidth || app.screen.height !== pixelHeight) {
       app.renderer.resize(pixelWidth, pixelHeight);
       fitCanvasToContainer();
+      paintDay();
     }
 
     terrain.clear();
@@ -647,6 +706,10 @@ export async function createRenderer(container: HTMLElement) {
   }
 
   return {
+    setElapsed: (seconds: number) => {
+      elapsedSeconds = seconds;
+      paintDay();
+    },
     setMap,
     updateEntities,
     removeEntities,

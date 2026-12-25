@@ -68,7 +68,7 @@ Cross-ref Milestone 17 assessment in `17-social.md`.
 
 | Addendum | Status | Notes |
 | --- | --- | --- |
-| **Circadian sleep** (day/night bias, rest slows hunger/thirst, stream cue) | **Active** | Opened 2026-12-23, the day Milestone 16 closed; **blocks Milestone 17**. Full brief in `15-circadian.md`. Hand-off: `circadian-from-16.md`. |
+| **Circadian sleep** (day/night bias, rest slows hunger/thirst, stream cue) | **Done** | Closed 2026-12-25. Night peak, half rest-time gain, and stream wash shipped. Hand-off: `17-from-circadian.md`. |
 | Sleeping outside | Deferred | First pass allows outdoor rest with no recovery hit. Thin version may ship under circadian if sync needs it. |
 | Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Wait for Social depth (17) relationship state if valence should drive it. |
 
@@ -79,9 +79,9 @@ Cross-ref Milestone 17 assessment in `17-social.md`.
   prefers short walks to camp and water (village sense); grass/rock
   constraints may still isolate it.
 - **Interaction goal.** Overlap still depends on fatigue rhythm; linger
-  covers the post-wake beat. Evening / day-night sync is the **Active**
-  circadian pass in `15-circadian.md` (blocks 17). Measured: hubs beat
-  need-rate easing for social completions.
+  covers the post-wake beat. Day-night sync shipped in the circadian
+  pass (`15-circadian.md`). Measured: hubs beat need-rate easing for
+  social completions.
 - **Needs balancing (Feedback).** Shelter travel raises urgent share; linger
   trades some labour completions for social. Drain defaults left alone
   after the 2026-12-17 A/B — see hub vs vitals above.

@@ -105,6 +105,19 @@ describe('updateNeeds', () => {
     expect(Condition.drinking[eid]).toBe(1);
   });
 
+  it('slows hunger and thirst while resting', () => {
+    const { world, eid } = character(5, 0.5);
+    Needs.hunger[eid] = 0.4;
+    Needs.thirst[eid] = 0.4;
+    Condition.resting[eid] = 1;
+
+    updateNeeds(world, 1);
+
+    expect(Needs.hunger[eid]).toBeCloseTo(0.4 + HUNGER_GAIN_PER_SECOND * 0.5);
+    expect(Needs.thirst[eid]).toBeCloseTo(0.4 + THIRST_GAIN_PER_SECOND * 0.5);
+    expect(Needs.fatigue[eid]).toBeCloseTo(0.5 - FATIGUE_RECOVERY_PER_SECOND);
+  });
+
   it('does not start a recovery when a need crosses the old threshold', () => {
     const { world, eid } = character(5, FATIGUE_REST_AT);
     Needs.hunger[eid] = HUNGER_EAT_AT;

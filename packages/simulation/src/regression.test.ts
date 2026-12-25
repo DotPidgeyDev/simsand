@@ -33,7 +33,9 @@ import { isAway } from './effects/effects.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
 import { populationDefaults, updatePopulation } from './population/population.js';
+import { CYCLE_SECONDS, DAY_SECONDS, circadianAt } from './circadian/circadian.js';
 import { placeGeneratedShelters } from './shelter/shelter.js';
+import { tuning } from './tuning.js';
 import { createWorldSnapshot } from './systems/snapshot.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
@@ -1681,7 +1683,7 @@ describe('milestone 15 shelter', () => {
     });
     Needs.hunger[eid] = 0.1;
     Needs.thirst[eid] = 0.1;
-    Needs.fatigue[eid] = 0.5;
+    Needs.fatigue[eid] = 0.85;
     Personality.curiosity[eid] = 0;
     Action.elapsed[eid] = 0;
     updateActions(world, 0.1);
@@ -1778,5 +1780,66 @@ describe('milestone 16 quest tiers', () => {
 
     const restored = restorePersistedWorld(structuredClone(capturePersistedWorld(world, runner.clock, world.seed))).world;
     expect(restored.renown.get('ada')).toBe(1);
+  });
+});
+
+// Circadian sleep close-out. The clock is derived from elapsedSeconds, which
+// is already saved. Night gathers rest, slows hunger and thirst, and holds
+// new quests. The detailed cases are in the circadian, action, need, and
+// quest tests.
+describe('circadian sleep', () => {
+  it('starts at morning, reaches night, and restores the same phase', () => {
+    expect(circadianAt(0).phase).toBe('dawn');
+    expect(circadianAt(DAY_SECONDS).phase).toBe('night');
+    expect(circadianAt(CYCLE_SECONDS).phase).toBe('dawn');
+    expect(tuning.restNeedGainMultiplier).toBe(0.5);
+
+    const world = createSimulationWorld(createWorldMap(8, 8, 'grass'), 12345);
+    const clock = createSimulationClock();
+    clock.elapsedSeconds = DAY_SECONDS + 30;
+    world.elapsedSeconds = clock.elapsedSeconds;
+
+    const restored = restorePersistedWorld(
+      structuredClone(capturePersistedWorld(world, clock, world.seed)),
+    );
+    expect(restored.world.elapsedSeconds).toBe(DAY_SECONDS + 30);
+    expect(circadianAt(restored.world.elapsedSeconds).phase).toBe('night');
+  });
+
+  it('sends a night sleeper to shelter and refuses a new quest until dawn', () => {
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 3);
+    placeGeneratedShelters(world);
+    const spot = [...world.shelters][0]!;
+    const eid = createCharacter(world, {
+      id: 'nightowl',
+      x: (spot % map.width) + 0.5,
+      y: Math.floor(spot / map.width) + 0.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    Needs.hunger[eid] = 0.2;
+    Needs.thirst[eid] = 0.2;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+    world.elapsedSeconds = DAY_SECONDS;
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+
+    const hunger = Needs.hunger[eid]!;
+    Condition.resting[eid] = 1;
+    updateNeeds(world, 10);
+    const restedGain = Needs.hunger[eid]! - hunger;
+    expect(restedGain).toBeCloseTo(tuning.hungerGainPerSecond * tuning.restNeedGainMultiplier * 10);
+
+    expect(assignQuest(world, 'nightowl', 'explore', { source: 'admin', id: 'ops' })).toMatchObject({
+      status: 'rejected',
+      reason: 'night',
+    });
   });
 });

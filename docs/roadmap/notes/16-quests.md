@@ -4,9 +4,9 @@
 **Updated:** 2026-12-23, milestone closed  
 **Use when:** expanding quests into small local errands and higher leave-the-village quests
 
-Milestone 16 is Complete. Circadian sleep is the open hard gate; see
-`circadian-from-16.md`. Explore tuning waits for Milestone 20. Tale
-rewards wait for Milestone 19.
+Milestone 16 is Complete. Circadian sleep closed 2026-12-25; Social
+depth is next (`17-from-circadian.md`). Explore tuning waits for
+Milestone 20. Tale rewards wait for Milestone 19.
 
 ## Split with Feedback
 

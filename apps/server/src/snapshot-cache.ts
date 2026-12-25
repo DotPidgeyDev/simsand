@@ -22,6 +22,7 @@ export function applyDeltaToSnapshot(
   return {
     ...snapshot,
     tick: delta.tick,
+    elapsedSeconds: delta.elapsedSeconds,
     entities,
     nodes: delta.nodes ?? snapshot.nodes,
     returning: delta.returning ?? snapshot.returning,

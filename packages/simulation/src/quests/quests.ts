@@ -32,7 +32,8 @@ import { nodeKey } from '../economy/nodes.js';
 import { recordLifecycleEvent } from '../log/events.js';
 import { pairKey } from '../social/relationships.js';
 import { relationshipsFor } from '../history/records.js';
-import { FATIGUE_RESUME_AT, HUNGER_RECOVERED_AT, HUNGER_RESUME_AT, THIRST_RECOVERED_AT, THIRST_RESUME_AT } from '../systems/needs.js';
+import { circadianAt } from '../circadian/circadian.js';
+import { HUNGER_RECOVERED_AT, HUNGER_RESUME_AT, THIRST_RECOVERED_AT, THIRST_RESUME_AT } from '../systems/needs.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 const CAMP = TERRAIN_TYPES.indexOf('camp');
@@ -273,10 +274,14 @@ function markUsed(world: SimulationWorld, characterId: string, site: number): vo
   else world.usedSites.set(characterId, new Set([site]));
 }
 
-function quiet(eid: number): boolean {
+function quiet(world: SimulationWorld, eid: number): boolean {
   return Needs.hunger[eid] <= HUNGER_RESUME_AT
     && Needs.thirst[eid] <= THIRST_RESUME_AT
-    && Needs.fatigue[eid] <= FATIGUE_RESUME_AT;
+    && Needs.fatigue[eid] <= circadianAt(world.elapsedSeconds).fatigueQuietAt;
+}
+
+function bedtime(world: SimulationWorld): boolean {
+  return circadianAt(world.elapsedSeconds).bedtime;
 }
 
 function canSetOut(world: SimulationWorld, eid: number, id: string): boolean {
@@ -285,7 +290,8 @@ function canSetOut(world: SimulationWorld, eid: number, id: string): boolean {
     && !world.quests.has(id)
     && !isShunned(world, id)
     && (world.questCooldowns.get(id) ?? 0) <= world.elapsedSeconds
-    && quiet(eid);
+    && quiet(world, eid)
+    && !bedtime(world);
 }
 
 // A camp at least QUEST_MIN_STEPS walking steps away, picked from the world
@@ -684,6 +690,8 @@ function awayCount(world: SimulationWorld): number {
 // One ambitious character leaves the village. They vanish from it until the
 // stretch drawn for them is over.
 function startExpeditions(world: SimulationWorld): void {
+  if (bedtime(world)) return;
+
   const cap = Math.min(EXPEDITION_MAX_AWAY, Math.max(1, Math.floor(livingCount(world) * EXPEDITION_AWAY_SHARE)));
 
   if (awayCount(world) >= cap) return;
@@ -811,6 +819,8 @@ function kindsFor(eid: number): SmallQuestKind[] {
 }
 
 function startSmallQuests(world: SimulationWorld): void {
+  if (bedtime(world)) return;
+
   const cap = Math.max(1, Math.floor(livingCount(world) * SMALL_QUEST_ACTIVE_SHARE));
   let active = activeSmallQuests(world);
   let started = 0;
@@ -820,7 +830,7 @@ function startSmallQuests(world: SimulationWorld): void {
     const id = Identity.id[eid];
 
     if (Lifecycle.state[eid] === DEAD || world.quests.has(id) || isShunned(world, id)) continue;
-    if ((world.questCooldowns.get(id) ?? 0) > world.elapsedSeconds || !quiet(eid)) continue;
+    if ((world.questCooldowns.get(id) ?? 0) > world.elapsedSeconds || !quiet(world, eid)) continue;
     if (kindsFor(eid).length === 0) continue;
 
     ready.push({ eid, id, order: hashOf(world.seed ^ SMALL_QUEST_SALT, `turn:${id}@${world.tick}`) });
@@ -868,6 +878,10 @@ export function assignQuest(
 
   if (world.quests.has(characterId)) {
     return { status: 'rejected', reason: 'quest_active', message: `Character ${characterId} is already on a quest` };
+  }
+
+  if (bedtime(world)) {
+    return { status: 'rejected', reason: 'night', message: `Character ${characterId} cannot start a quest at night` };
   }
 
   const restUntil = world.questCooldowns.get(characterId) ?? 0;

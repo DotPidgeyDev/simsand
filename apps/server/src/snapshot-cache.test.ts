@@ -21,6 +21,7 @@ describe('applyDeltaToSnapshot', () => {
   it('keeps the cached world current for a client that connects later', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 12,
+      elapsedSeconds: 1.2,
       entities: [
         { id: 'character-0001', x: 8, y: 9, color: 1, sprite: 'wanderer', name: 'Test', profession: 'worker', action: 'idle', viewerId: null, resting: false, eating: false, drinking: false, working: false, lifecycle: 'alive', inventory: [], destination: null, personality: { aggression: 0.5, sociability: 0.5, greed: 0.5, ambition: 0.5, loyalty: 0.5, curiosity: 0.5, courage: 0.5, honesty: 0.5, industriousness: 0.5, empathy: 0.5 }, ageBand: 'adult' },
       ],
@@ -28,7 +29,7 @@ describe('applyDeltaToSnapshot', () => {
     });
 
     expect(updated.tick).toBe(12);
-    expect(updated.elapsedSeconds).toBe(1);
+    expect(updated.elapsedSeconds).toBe(1.2);
     expect(updated.map).toBe(snapshot.map);
     expect(updated.nodes).toBe(snapshot.nodes);
     expect(updated.entities).toEqual([
@@ -49,6 +50,7 @@ describe('applyDeltaToSnapshot', () => {
 
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 11,
+      elapsedSeconds: 1.1,
       entities: [created],
       removed: [],
     });
@@ -59,6 +61,7 @@ describe('applyDeltaToSnapshot', () => {
   it('drops removed entities so later clients do not see them', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 11,
+      elapsedSeconds: 1.1,
       entities: [],
       removed: ['character-0001'],
     });
@@ -69,6 +72,7 @@ describe('applyDeltaToSnapshot', () => {
   it('replaces piles when the delta carries a new node list', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 11,
+      elapsedSeconds: 1.1,
       entities: [],
       removed: [],
       nodes: [{ x: 1, y: 1, item: 'material', quantity: 1 }],
@@ -81,6 +85,7 @@ describe('applyDeltaToSnapshot', () => {
   it('replaces waiting sites when the delta carries a returning list', () => {
     const updated = applyDeltaToSnapshot(snapshot, {
       tick: 11,
+      elapsedSeconds: 1.1,
       entities: [],
       removed: [],
       returning: [{ x: 2, y: 3 }],

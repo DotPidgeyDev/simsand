@@ -717,7 +717,7 @@ describe('updateActions', () => {
 
     Needs.hunger[eid] = 0.1;
     Needs.thirst[eid] = 0.1;
-    Needs.fatigue[eid] = 0.5;
+    Needs.fatigue[eid] = 0.85;
     Personality.curiosity[eid] = 0;
     Action.elapsed[eid] = 0;
 
@@ -774,7 +774,7 @@ describe('updateActions', () => {
 
     Needs.hunger[eid] = 0.1;
     Needs.thirst[eid] = 0.1;
-    Needs.fatigue[eid] = 0.5;
+    Needs.fatigue[eid] = 0.85;
     Personality.curiosity[eid] = 0;
     Action.elapsed[eid] = 0;
 
@@ -861,7 +861,7 @@ describe('updateActions', () => {
 
     Needs.hunger[eid] = 0.1;
     Needs.thirst[eid] = 0.1;
-    Needs.fatigue[eid] = 0.5;
+    Needs.fatigue[eid] = 0.85;
     Personality.curiosity[eid] = 0;
     Action.elapsed[eid] = 0;
 
@@ -870,5 +870,118 @@ describe('updateActions', () => {
     expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
     expect(world.shelters.has(shelterKey(map.width, 0, 0))).toBe(false);
     expect([...world.shelterOccupancy.values()].includes('outdoors')).toBe(false);
+  });
+
+  it('does not send a daytime nap to shelter at fatigue 0.5', () => {
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 3);
+    placeGeneratedShelters(world);
+    const eid = createCharacter(world, {
+      id: 'daywalker',
+      x: 0.5,
+      y: 0.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Personality.industriousness[eid] = 0;
+    Action.elapsed[eid] = 0;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).not.toBe('rest');
+    expect(world.shelterOccupancy.size).toBe(0);
+  });
+
+  it('rests at night once fatigue is above the quiet line, and holds the bed until dawn', () => {
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 3);
+    placeGeneratedShelters(world);
+    const spot = [...world.shelters][0]!;
+    const eid = createCharacter(world, {
+      id: 'nightowl',
+      x: (spot % map.width) + 0.5,
+      y: Math.floor(spot / map.width) + 0.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    world.elapsedSeconds = 15 * 60;
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+    expect([...world.shelterOccupancy.values()]).toEqual(['nightowl']);
+
+    Needs.fatigue[eid] = 0;
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('rest');
+    expect([...world.shelterOccupancy.values()]).toEqual(['nightowl']);
+
+    world.elapsedSeconds = 20 * 60;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).not.toBe('rest');
+    expect(world.shelterOccupancy.size).toBe(0);
+  });
+
+  it('holds a night bed while an urgent need is handled, then walks back', () => {
+    const map = createWorldMap(16, 16, 'grass');
+    map.tiles[1 * 16 + 1] = TERRAIN_TYPES.indexOf('camp');
+    map.tiles[0] = TERRAIN_TYPES.indexOf('water');
+    const world = createSimulationWorld(map, 3);
+    placeGeneratedShelters(world);
+    const spot = [...world.shelters][0]!;
+    const eid = createCharacter(world, {
+      id: 'thirsty',
+      x: (spot % map.width) + 0.5,
+      y: Math.floor(spot / map.width) + 0.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+
+    world.elapsedSeconds = 15 * 60;
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0.5;
+    Personality.curiosity[eid] = 0;
+    Action.elapsed[eid] = 0;
+    updateActions(world, 0.1);
+    expect([...world.shelterOccupancy.values()]).toEqual(['thirsty']);
+
+    Needs.hunger[eid] = 0.9;
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).not.toBe('rest');
+    expect([...world.shelterOccupancy.values()]).toEqual(['thirsty']);
+
+    Position.x[eid] = 0.5;
+    Position.y[eid] = 0.5;
+    Needs.hunger[eid] = 0;
+    Action.elapsed[eid] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(ACTION_IDS[Action.kind[eid]]).toBe('move');
+    expect([...world.shelterOccupancy.values()]).toEqual(['thirsty']);
   });
 });

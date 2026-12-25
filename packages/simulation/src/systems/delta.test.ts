@@ -75,6 +75,7 @@ describe('createWorldDelta', () => {
     const delta = createWorldDelta(previous, current);
 
     expect(delta.tick).toBe(11);
+    expect(delta.elapsedSeconds).toBe(1.1);
     expect(delta.entities).toHaveLength(1);
     expect(delta.entities[0]!.id).toBe('character-0001');
     expect(delta.nodes).toBeUndefined();
@@ -218,6 +219,7 @@ describe('createWorldDelta', () => {
       elapsedSeconds: 1.1,
     });
 
+    expect(delta.elapsedSeconds).toBe(1.1);
     expect(delta.entities).toHaveLength(0);
     expect(delta.removed).toHaveLength(0);
     expect(delta.nodes).toBeUndefined();
