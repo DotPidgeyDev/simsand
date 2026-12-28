@@ -121,6 +121,40 @@ describe('CommandGateway', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('accepts customized expedition parameters and refuses invalid ones', async () => {
+    const { gateway, sent } = setup();
+    const request = (params: Record<string, unknown>) => ({
+      protocolVersion: 1,
+      command: { type: 'quest.assign', params: { characterId: 'ada', ...params } },
+    });
+    const expedition = {
+      id: 'dragon',
+      difficulty: 'hard',
+      durationSeconds: 30,
+      successChance: 0.4,
+      rewards: [{ item: 'goods', quantity: 3 }],
+      renown: 2,
+      failureLoss: 0.5,
+    };
+
+    expect(await gateway.submit(request({ kind: 'expedition', expedition }), { source: 'streamer', id: 'stream' }))
+      .toMatchObject({ status: 'applied' });
+    expect(sent).toMatchObject([{ type: 'quest.assign', params: { characterId: 'ada', kind: 'expedition', expedition } }]);
+
+    for (const params of [
+      { kind: 'greet', expedition },
+      { expedition },
+      { kind: 'expedition', expedition: { id: 'nowhere' } },
+      { kind: 'expedition', expedition: { successChance: 2 } },
+      { kind: 'expedition', expedition: { rewards: [{ item: 'food', quantity: 1 }, { item: 'food', quantity: 1 }] } },
+      { kind: 'expedition', expedition: { unknown: true } },
+    ]) {
+      expect(await gateway.submit(request(params), admin)).toMatchObject({ status: 'rejected', reason: 'invalid_command' });
+    }
+
+    expect(sent).toHaveLength(1);
+  });
+
   it('lets a viewer join the queue and refuses removal', async () => {
     const { gateway, sent } = setup();
     const viewer = { source: 'viewer' as const, id: 'viewer-1' };

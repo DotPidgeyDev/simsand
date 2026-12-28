@@ -1,6 +1,6 @@
 import { createWorld } from 'bitecs';
 
-import type { ProfessionId, BeliefRecord, EffectRecord, GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import type { ExpeditionHistory, ProfessionId, BeliefRecord, EffectRecord, GatheringRecord, InventoryRecord, JoinQueueEntry, MemoryRecord, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import type { WorldMap } from './map.js';
 import { createWorldMap } from './map.js';
@@ -92,6 +92,8 @@ export interface SimulationWorld {
   hauling: Map<string, string>;
   // Sparse: completed visits at other professions' jobs since the last change.
   otherPractice: Map<string, Partial<Record<ProfessionId, number>>>;
+  // Sparse: returned expeditions, by character.
+  expeditionHistory: Map<string, ExpeditionHistory>;
   // After a completed shelter rest, stay put until this elapsed time (social window).
   shelterLingerUntil: Map<string, number>;
   // Seconds to linger after waking in shelter. 0 disables. Defaults at create.
@@ -156,6 +158,7 @@ export function createSimulationWorld(
     shelterOccupancy: new ShelterOccupancy(),
     hauling: new Map(),
     otherPractice: new Map(),
+    expeditionHistory: new Map(),
     shelterLingerUntil: new Map(),
     shelterLingerSeconds: SHELTER_LINGER_SECONDS,
     population: { lastArrivalAt: null },

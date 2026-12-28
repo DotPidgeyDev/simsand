@@ -1,5 +1,8 @@
-import { COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES } from '@simsand/shared';
+import { COMMAND_PROTOCOL_VERSION, EXPEDITIONS, EXPEDITION_IDS, INTERVENTION_COMMAND_TYPES, ITEM_IDS, expeditionAssignmentError } from '@simsand/shared';
 import type {
+  ExpeditionAssignment,
+  ExpeditionDifficulty,
+  ExpeditionId,
   BasicNeed,
   CommandRequest,
   CommandResult,
@@ -314,6 +317,81 @@ export function createStreamerPanel(
   if (bountyHint) {
     bountyHint.textContent = 'Bounty: filled piles or hollow waiting sites';
   }
+
+  const expeditionId = field<HTMLSelectElement>(form, 'expeditionId');
+  const expeditionDifficulty = field<HTMLSelectElement>(form, 'expeditionDifficulty');
+  const customRewards = field<HTMLInputElement>(form, 'expeditionCustomRewards');
+  const rewardFields = form.querySelector<HTMLElement>('#expedition-rewards')!;
+
+  for (const id of EXPEDITION_IDS) {
+    const definition = EXPEDITIONS[id];
+    expeditionId.add(new Option(`${definition.name} (${definition.difficulty})`, id));
+  }
+
+  customRewards.addEventListener('change', () => {
+    rewardFields.hidden = !customRewards.checked;
+  });
+
+  const sendExpedition = form.querySelector<HTMLButtonElement>('[data-expedition="send"]')!;
+
+  sendExpedition.addEventListener('click', () => {
+    const characterId = chosen();
+
+    if (!characterId) return;
+
+    const expedition: ExpeditionAssignment = {};
+
+    if (expeditionId.value) expedition.id = expeditionId.value as ExpeditionId;
+    if (expeditionDifficulty.value) expedition.difficulty = expeditionDifficulty.value as ExpeditionDifficulty;
+
+    const numeric = (name: string): number | undefined => {
+      const input = field<HTMLInputElement>(form, name);
+      return input.value.trim() === '' ? undefined : Number(input.value);
+    };
+
+    const duration = numeric('expeditionDuration');
+    const success = numeric('expeditionSuccess');
+    const renown = numeric('expeditionRenown');
+    const loss = numeric('expeditionLoss');
+
+    if (duration !== undefined) expedition.durationSeconds = duration;
+    if (success !== undefined) expedition.successChance = success / 100;
+    if (renown !== undefined) expedition.renown = renown;
+    if (loss !== undefined) expedition.failureLoss = loss / 100;
+
+    if (customRewards.checked) {
+      expedition.rewards = [];
+
+      for (const itemId of ITEM_IDS) {
+        const input = form.elements.namedItem(`expedition${itemId[0]!.toUpperCase()}${itemId.slice(1)}`);
+
+        if (!(input instanceof HTMLInputElement)) continue;
+
+        const quantity = input.value.trim() === '' ? 0 : Number(input.value);
+
+        if (quantity !== 0) expedition.rewards.push({ item: itemId, quantity });
+      }
+    }
+
+    const error = expeditionAssignmentError(expedition);
+
+    if (error) {
+      show(error, true);
+      return;
+    }
+
+    sendExpedition.disabled = true;
+    void send({
+      type: 'quest.assign',
+      params: {
+        characterId,
+        kind: 'expedition',
+        ...(Object.keys(expedition).length > 0 ? { expedition } : {}),
+      },
+    }).finally(() => {
+      sendExpedition.disabled = false;
+    });
+  });
 
   const directorEnabled = field<HTMLInputElement>(form, 'directorEnabled');
   const ruleMercy = field<HTMLInputElement>(form, 'ruleMercy');

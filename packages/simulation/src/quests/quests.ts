@@ -1,8 +1,22 @@
 import { query } from 'bitecs';
 
-import { ENCOUNTER_KINDS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, SMALL_QUEST_KINDS, TERRAIN_TYPES } from '@simsand/shared';
+import {
+  ENCOUNTER_KINDS,
+  EXPEDITIONS,
+  EXPEDITION_DIFFICULTY_RULES,
+  EXPEDITION_TALES,
+  ITEM_IDS,
+  LIFECYCLE_STATES,
+  SMALL_QUEST_KINDS,
+  TERRAIN_TYPES,
+  copyExpeditionPlan,
+  expeditionAssignmentError,
+  expeditionRewards,
+} from '@simsand/shared';
 import type {
   AssignableQuestKind,
+  ExpeditionAssignment,
+  ExpeditionPlan,
   CommandIssuer,
   ExpeditionOutcome,
   ExpeditionTale,
@@ -26,7 +40,10 @@ import { routeToTile, routesToward } from '../core/map.js';
 import type { TerrainRoute, WorldMap } from '../core/map.js';
 import { createRandom } from '../core/random.js';
 import type { SimulationWorld } from '../core/world.js';
-import { clearInventory, grantItem } from '../economy/inventory.js';
+import { clearInventory, grantItem, inventoryFor, spendItem } from '../economy/inventory.js';
+import { Profession } from '../components/profession.js';
+import { isSkilled } from '../economy/skill.js';
+import { chooseExpedition, rememberExpedition } from './expeditions.js';
 import { applyEffect, isAway, isShunned } from '../effects/effects.js';
 import { releaseShelter } from '../shelter/shelter.js';
 import { nodeKey } from '../economy/nodes.js';
@@ -533,6 +550,7 @@ function abandonQuest(world: SimulationWorld, eid: number, quest: QuestRecord, r
     kind: quest.kind,
     destination: { x: quest.x, y: quest.y },
     ...(quest.targetId === undefined ? {} : { target: quest.targetId }),
+    ...(quest.expedition ? { expedition: { id: quest.expedition.id, difficulty: quest.expedition.difficulty } } : {}),
     reason,
   }));
   endQuest(world, quest);
@@ -714,16 +732,33 @@ function depart(
   eid: number,
   id: string,
   assignedBy?: CommandIssuer,
+  custom?: ExpeditionAssignment,
 ): { quest: QuestRecord; event: LifecycleLogEvent } {
   const random = createRandom(hashOf(world.seed ^ EXPEDITION_SALT, `${id}@${world.tick}`));
-  const span = EXPEDITION_MIN_SECONDS + random() * (EXPEDITION_MAX_SECONDS - EXPEDITION_MIN_SECONDS);
-  const expiresAt = world.elapsedSeconds + Math.round(span);
+  const expeditionId = custom?.id ?? chooseExpedition(world, eid, id, custom?.difficulty);
+  const difficulty = custom?.difficulty ?? EXPEDITIONS[expeditionId].difficulty;
+  const rules = EXPEDITION_DIFFICULTY_RULES[difficulty];
+  const span = rules.minSeconds + random() * (rules.maxSeconds - rules.minSeconds);
+  const expiresAt = world.elapsedSeconds + (custom?.durationSeconds ?? Math.round(span));
+  const plan: ExpeditionPlan = {
+    id: expeditionId,
+    difficulty,
+    successChance: custom?.successChance ?? rules.successChance,
+    ...(custom?.successChance === undefined ? {} : { fixedSuccessChance: true }),
+    rewards: custom?.rewards
+      ? custom.rewards.map(({ item, quantity }) => ({ item, quantity }))
+      : expeditionRewards(expeditionId, difficulty),
+    renown: custom?.renown ?? rules.renown,
+    failureLoss: custom?.failureLoss ?? rules.failureLoss,
+  };
   const tile = tileOf(world, eid);
   const event = recordLifecycleEvent(world, 'quest.started', id, { x: Position.x[eid], y: Position.y[eid] }, (eventId) => ({
     questId: eventId,
     kind: 'expedition',
     destination: { ...tile },
     expiresAt,
+    expedition: { id: expeditionId, difficulty },
+    expeditionPlan: copyExpeditionPlan(plan),
     ...(assignedBy ? { assignedBy: { ...assignedBy } } : {}),
   }));
   const quest: QuestRecord = {
@@ -734,6 +769,7 @@ function depart(
     y: tile.y,
     startedAt: world.elapsedSeconds,
     expiresAt,
+    expedition: plan,
   };
 
   // They leave behind any bed and any walk they were on. An assigned
@@ -765,18 +801,54 @@ export function expeditionTale(seed: number, questId: string, outcome: Expeditio
   return tales[Math.floor(random() * tales.length)]!;
 }
 
+// A skilled villager in the expedition's profession has a small advantage.
+// Read on return, so the current profession is the one that counts.
+export const EXPEDITION_SKILL_BONUS = 0.05;
+
+export function expeditionSuccessChance(eid: number, plan: ExpeditionPlan): number {
+  if (plan.fixedSuccessChance) return plan.successChance;
+
+  const skilled = Profession.id[eid] === EXPEDITIONS[plan.id].profession && isSkilled(eid);
+
+  return Math.min(1, plan.successChance + (skilled ? EXPEDITION_SKILL_BONUS : 0));
+}
+
+export function plannedExpeditionOutcome(seed: number, questId: string, successChance: number): ExpeditionOutcome {
+  return createRandom(hashOf(seed ^ EXPEDITION_SALT, `outcome:${questId}`))() < successChance ? 'success' : 'failure';
+}
+
 function returnFromExpedition(world: SimulationWorld, eid: number, quest: QuestRecord): void {
   const id = quest.characterId;
-  const outcome = expeditionOutcome(world.seed, quest.questId);
+  const plan = quest.expedition;
+  const successChance = plan ? expeditionSuccessChance(eid, plan) : 0.5;
+  const outcome = plan
+    ? plannedExpeditionOutcome(world.seed, quest.questId, successChance)
+    : expeditionOutcome(world.seed, quest.questId);
+  const tale = plan ? EXPEDITIONS[plan.id][outcome] : expeditionTale(world.seed, quest.questId, outcome);
+  const rewards = plan ? plan.rewards.map((stack) => ({ ...stack })) : ITEM_IDS.map((item) => ({ item, quantity: EXPEDITION_HAUL }));
+  let lost: Array<{ item: ItemId; quantity: number }> = [];
   let renown = world.renown.get(id) ?? 0;
 
   if (outcome === 'success') {
-    for (const item of ITEM_IDS) grantItem(world, id, item, EXPEDITION_HAUL);
+    for (const stack of rewards) grantItem(world, id, stack.item, stack.quantity);
 
-    renown += 1;
+    renown += plan ? plan.renown : 1;
     applyEffect(world, id, 'blessed', EXPEDITION_EFFECT_SECONDS);
   } else {
-    clearInventory(world, id);
+    const loss = plan ? plan.failureLoss : 1;
+
+    if (loss >= 1) {
+      lost = clearInventory(world, id);
+    } else {
+      for (const stack of inventoryFor(world, id)) {
+        const quantity = Math.round(stack.quantity * loss);
+
+        if (quantity > 0 && spendItem(world, id, stack.item, quantity)) {
+          lost.push({ item: stack.item, quantity });
+        }
+      }
+    }
+
     renown = Math.max(0, renown - EXPEDITION_RENOWN_LOSS);
     applyEffect(world, id, 'burdened', EXPEDITION_EFFECT_SECONDS);
     applyEffect(world, id, 'shunned', EXPEDITION_EFFECT_SECONDS);
@@ -790,9 +862,20 @@ function returnFromExpedition(world: SimulationWorld, eid: number, quest: QuestR
     kind: 'expedition',
     destination: { x: quest.x, y: quest.y },
     outcome,
-    tale: expeditionTale(world.seed, quest.questId, outcome),
+    tale,
     renown,
+    ...(plan
+      ? {
+          expedition: { id: plan.id, difficulty: plan.difficulty },
+          expeditionResult: {
+            rewards: outcome === 'success' ? rewards.map((stack) => ({ ...stack })) : [],
+            lost,
+            successChance,
+          },
+        }
+      : {}),
   }));
+  rememberExpedition(world, id, outcome, tale, plan?.difficulty);
   endQuest(world, quest);
 }
 
@@ -873,7 +956,18 @@ export function assignQuest(
   characterId: string,
   kind: AssignableQuestKind | undefined,
   issuer: CommandIssuer,
+  custom?: ExpeditionAssignment,
 ): AssignQuestOutcome {
+  if (custom !== undefined) {
+    if (kind !== 'expedition') {
+      return { status: 'rejected', reason: 'invalid_command', message: 'Expedition parameters require an expedition' };
+    }
+
+    const error = expeditionAssignmentError(custom);
+
+    if (error) return { status: 'rejected', reason: 'invalid_command', message: error };
+  }
+
   const eid = world.entityIds.get(characterId);
 
   if (eid === undefined) {
@@ -901,7 +995,7 @@ export function assignQuest(
   }
 
   if (kind === 'expedition') {
-    return { status: 'applied', ...depart(world, eid, characterId, issuer) };
+    return { status: 'applied', ...depart(world, eid, characterId, issuer, custom) };
   }
 
   const started = startSmallQuest(world, eid, characterId, kind ? [kind] : SMALL_QUEST_KINDS, issuer);

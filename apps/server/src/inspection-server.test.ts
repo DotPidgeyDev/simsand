@@ -46,6 +46,7 @@ const entity: EntityInspection = {
   otherPractice: [],
   skilled: false,
   quest: null,
+  expeditionHistory: null,
   renown: 0,
   away: false,
   effects: [],

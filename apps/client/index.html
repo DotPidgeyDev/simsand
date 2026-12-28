@@ -180,6 +180,33 @@
         width: 100%;
       }
 
+      #streamer .expedition {
+        display: grid;
+        gap: 6px;
+      }
+
+      #streamer .expedition details {
+        font-size: 12px;
+        color: #9aa894;
+      }
+
+      #streamer .expedition summary {
+        cursor: pointer;
+        margin-bottom: 6px;
+      }
+
+      #streamer .expedition details .row {
+        margin-top: 6px;
+      }
+
+      #streamer .expedition .row[hidden] {
+        display: none;
+      }
+
+      #streamer .expedition select {
+        width: 100%;
+      }
+
       #camera-hint {
         margin: 0 0 8px;
         font-size: 12px;
@@ -245,6 +272,39 @@
             <button type="button" data-demo="spawn-corpse">Spawn corpse</button>
             <button type="button" data-demo="begin-rite">Begin rite</button>
           </div>
+          <fieldset id="expedition" class="director expedition">
+            <legend>Expedition</legend>
+            <label>Expedition<select name="expeditionId"><option value="">Villager's choice</option></select></label>
+            <label>Difficulty
+              <select name="expeditionDifficulty">
+                <option value="">Default</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+              </select>
+            </label>
+            <details>
+              <summary>Customize parameters</summary>
+              <div class="row">
+                <label>Duration (s)<input name="expeditionDuration" type="number" min="1" max="3600" step="1" placeholder="Default" /></label>
+                <label>Success (%)<input name="expeditionSuccess" type="number" min="0" max="100" step="1" placeholder="Default" /></label>
+              </div>
+              <div class="row">
+                <label>Renown<input name="expeditionRenown" type="number" min="0" max="5" step="1" placeholder="Default" /></label>
+                <label>Loss on failure (%)<input name="expeditionLoss" type="number" min="0" max="100" step="1" placeholder="Default" /></label>
+              </div>
+              <label class="check"><input type="checkbox" name="expeditionCustomRewards" /> Custom rewards</label>
+              <div class="row" id="expedition-rewards" hidden>
+                <label>Goods<input name="expeditionGoods" type="number" min="0" max="10" step="1" value="0" /></label>
+                <label>Material<input name="expeditionMaterial" type="number" min="0" max="10" step="1" value="0" /></label>
+                <label>Food<input name="expeditionFood" type="number" min="0" max="10" step="1" value="0" /></label>
+              </div>
+            </details>
+            <div class="row">
+              <span style="flex: 1"></span>
+              <button type="button" data-expedition="send">Send</button>
+            </div>
+          </fieldset>
           <fieldset id="director" class="director">
             <legend>Director</legend>
             <label class="check"><input type="checkbox" name="directorEnabled" /> Enabled</label>

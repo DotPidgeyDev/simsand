@@ -29,3 +29,18 @@ those goods can move.
 
 Economy depth closed on 2026-12-28. See `19-from-18.md` for the current
 economy contract and its effect on quest rewards.
+
+## Implemented (2026-12-28)
+
+- Fifteen named expeditions in `packages/shared/src/expeditions.ts` are
+  chosen at departure. Each pairs one existing success tale with one failure
+  tale and pays an explicit reward.
+- Personality leads early choices. By 4 renown, renown and history lead,
+  then missing inventory rewards, then profession and skill, then personality.
+- Difficulty changes success chance, rewards and renown, duration, and
+  failure loss, in that order of importance.
+- `quest.assign` and the streamer panel can send a manual expedition with
+  customized parameters.
+- Save format 43 adds `expeditionHistory`. Expeditions under way in older
+  saves finish under the old rules.
+- Tests: `packages/simulation/src/quests/expeditions.test.ts`.

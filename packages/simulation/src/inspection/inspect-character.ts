@@ -1,4 +1,5 @@
-import { ACTION_IDS, LIFECYCLE_STATES } from '@simsand/shared';
+import { ACTION_IDS, LIFECYCLE_STATES, copyExpeditionPlan } from '@simsand/shared';
+import { copyExpeditionHistory } from '../quests/expeditions.js';
 import type { ChronicleEntry, EntityInspection, SimulationLogEvent } from '@simsand/shared';
 
 import { readCharacterProfile } from '../characters/profile.js';
@@ -82,7 +83,10 @@ export function inspectCharacter(
     practice: Profession.practice[eid],
     otherPractice: otherPracticeRecords(world, id).map(({ profession, count }) => ({ profession, count })),
     skilled: isSkilled(eid),
-    quest: quest ? { ...quest } : null,
+    quest: quest
+      ? { ...quest, ...(quest.expedition ? { expedition: copyExpeditionPlan(quest.expedition) } : {}) }
+      : null,
+    expeditionHistory: world.expeditionHistory.has(id) ? copyExpeditionHistory(world.expeditionHistory.get(id)!) : null,
     renown: world.renown.get(id) ?? 0,
     away: isAway(world, id),
     effects: effectsFor(world, id),

@@ -1,7 +1,7 @@
 import { query } from 'bitecs';
 
-import { ACTION_IDS, PERSISTED_WORLD_VERSION } from '@simsand/shared';
-import type { ActionId, CharacterProfile, InventoryRecord, MemoryRecord, PersistedEntity, PersistedWorld, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import { ACTION_IDS, EXPEDITION_HISTORY_LIMIT, PERSISTED_WORLD_VERSION, copyExpeditionPlan, expeditionForTale } from '@simsand/shared';
+import type { ActionId, CharacterProfile, ExpeditionHistory, InventoryRecord, MemoryRecord, PersistedEntity, PersistedWorld, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import { generateCharacterProfile, professionFor, readCharacterProfile, spriteIdFor, startingAgeSeconds } from '../characters/profile.js';
 import { Action } from '../components/action.js';
@@ -59,7 +59,11 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV41 = Omit<PersistedWorld, 'version' | 'otherPractice'> & {
+export type PersistedWorldV42 = Omit<PersistedWorld, 'version' | 'expeditionHistory'> & {
+  version: 42;
+};
+
+export type PersistedWorldV41 = Omit<PersistedWorldV42, 'version' | 'otherPractice'> & {
   version: 41;
 };
 
@@ -303,6 +307,7 @@ export type UpgradeableWorld =
   | PersistedWorldV39
   | PersistedWorldV40
   | PersistedWorldV41
+  | PersistedWorldV42
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -368,7 +373,7 @@ export function capturePersistedWorld(
       hungrySince: [...world.director.hungrySince].map(([characterId, since]) => ({ characterId, since })),
       cursedHoldings: [...world.director.cursedHoldings].map(([characterId, total]) => ({ characterId, total })),
     },
-    quests: [...world.quests.values()].map((quest) => ({ ...quest })),
+    quests: [...world.quests.values()].map(copyQuest),
     questCooldowns: [...world.questCooldowns].map(([characterId, until]) => ({ characterId, until })),
     renown: [...world.renown]
       .map(([characterId, renown]) => ({ characterId, renown }))
@@ -380,6 +385,9 @@ export function capturePersistedWorld(
       .sort((left, right) => left.characterId.localeCompare(right.characterId) || left.kind.localeCompare(right.kind)),
     gatherings: [...world.gatherings.values()].map((gathering) => ({ ...gathering })),
     otherPractice: otherPracticeRecords(world),
+    expeditionHistory: [...world.expeditionHistory.values()]
+      .map(copyExpeditionHistory)
+      .sort((left, right) => left.characterId.localeCompare(right.characterId)),
     hauling: [...world.hauling.entries()]
       .map(([haulerId, corpseId]) => ({ haulerId, corpseId }))
       .sort((left, right) => left.haulerId.localeCompare(right.haulerId)),
@@ -907,14 +915,56 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 41) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 42 as const,
+      otherPractice: [],
+    });
+  }
+
+  if (persisted.version === 42) {
+    // Expeditions under way keep no plan, so they finish under the old rules.
+    // History comes from the returns the log still holds.
+    const ids = new Set((persisted.entities ?? []).map((entity) => entity.id));
+    const history = new Map<string, ExpeditionHistory>();
+
+    for (const event of persisted.log ?? []) {
+      if (event.type !== 'quest.completed' || event.payload.kind !== 'expedition') continue;
+
+      const characterId = event.participants[0];
+      const { outcome, tale } = event.payload;
+
+      if (characterId === undefined || !ids.has(characterId) || outcome === undefined || tale === undefined) continue;
+
+      const id = expeditionForTale(tale);
+
+      if (id === undefined) continue;
+
+      const entry = history.get(characterId) ?? { characterId, successes: 0, failures: 0, recent: [] };
+
+      if (outcome === 'success') entry.successes += 1;
+      else entry.failures += 1;
+
+      entry.recent = [...entry.recent, { id, outcome, tale }].slice(-EXPEDITION_HISTORY_LIMIT);
+      history.set(characterId, entry);
+    }
+
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      otherPractice: [],
+      expeditionHistory: [...history.values()].sort((left, right) => left.characterId.localeCompare(right.characterId)),
     };
   }
 
   return persisted as PersistedWorld;
+}
+
+function copyQuest(quest: QuestRecord): QuestRecord {
+  return quest.expedition ? { ...quest, expedition: copyExpeditionPlan(quest.expedition) } : { ...quest };
+}
+
+function copyExpeditionHistory(history: ExpeditionHistory): ExpeditionHistory {
+  return { ...history, recent: history.recent.map((entry) => ({ ...entry })) };
 }
 
 function nextIdFrom(ids: string[], prefix: string): number {
@@ -995,7 +1045,10 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
     hungrySince: new Map(persisted.director.hungrySince.map((entry) => [entry.characterId, entry.since])),
     cursedHoldings: new Map(persisted.director.cursedHoldings.map((entry) => [entry.characterId, entry.total])),
   };
-  world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, { ...quest }]));
+  world.quests = new Map(persisted.quests.map((quest) => [quest.characterId, copyQuest(quest)]));
+  world.expeditionHistory = new Map(
+    (persisted.expeditionHistory ?? []).map((history) => [history.characterId, copyExpeditionHistory(history)]),
+  );
   world.questCooldowns = new Map(persisted.questCooldowns.map((entry) => [entry.characterId, entry.until]));
   world.renown = new Map(persisted.renown.map((entry) => [entry.characterId, entry.renown]));
   world.usedSites = new Map(persisted.usedSites.map((entry) => [entry.characterId, new Set(entry.tiles)]));

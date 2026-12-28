@@ -192,8 +192,10 @@ The current simulation includes:
 
 - Runs after movement. A journey still under way ends when they step onto its camp.
 - Every 5 simulated seconds an ambitious character with quiet needs may leave on an expedition, if fewer than three and fewer than 15% of the living are already away. They are hidden until a stretch of 300–600 seconds ends. Small errands use the same check. From dusk through night no new expedition or small quest starts. One already under way may finish. `quest.assign` refuses with `night`.
-- Returning writes `quest.completed` with the outcome and a saved tale. Success grants one of each item, renown and a blessing. Failure clears inventory, lowers renown, and applies a burden and shunning. Death while away writes `quest.abandoned`. Any ending starts the quest rest.
-- Expeditions, effects and the rests are saved. A journey left in an older save still finishes or expires.
+- At departure the villager chooses one of fifteen named expeditions in `EXPEDITIONS`, each with a difficulty and a success and a failure tale. Early choices follow personality. By 4 renown, renown and expedition history lead, followed by the rewards missing from the inventory, then profession and skill, then personality. The chosen plan is saved with the quest.
+- Easy expeditions succeed 80% of the time, pay 2 items and 1 renown, last 300–400 seconds, and lose a quarter of each stack on failure. Medium ones succeed 50%, pay 4 items and 2 renown, last 400–500 seconds, and lose half. Hard ones succeed 25%, pay 6 items and 3 renown, last 500–600 seconds, and lose everything. Losses are rounded per stack. A skilled villager whose current profession matches on return gains 5 percentage points of success chance, unless an operator fixed that chance.
+- Returning writes `quest.completed` with the outcome, the saved tale, the difficulty, and the items gained or lost. Success applies a blessing. Failure lowers renown and applies a burden and shunning. Death while away writes `quest.abandoned`. Any ending starts the quest rest.
+- Expeditions, expedition history, effects and the rests are saved. An expedition saved before version 43 finishes under the earlier rules: a 50% chance, one of each item on success, and the whole inventory lost on failure. A journey left in an older save still finishes or expires.
 
 Positions were originally clamped at the edge with velocity unchanged. In a long-running world that pinned every moving character in a corner. A movement test now runs 20 characters for 30,000 ticks to check that none end up in a corner.
 

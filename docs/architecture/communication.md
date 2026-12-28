@@ -277,7 +277,9 @@ The command types are:
 | `intervention.bounty` | `x`, `y` (integer tile), optional `quantity` 1–5 (default 3) | admin, streamer, system |
 | `intervention.gift` | `characterId`, `item`, `quantity` 1–5 | admin, streamer, system |
 | `director.configure` | Optional `enabled`, `rules`, and threshold numbers | admin, streamer, system |
-| `quest.assign` | `characterId`, optional `kind` (`greet`, `explore`, `visit`, `expedition`) | admin, streamer, system |
+| `quest.assign` | `characterId`, optional `kind` (`greet`, `explore`, `visit`, `expedition`), optional `expedition` overrides (see below) | admin, streamer, system |
+
+With `kind: 'expedition'`, `quest.assign` accepts an optional `expedition` object: `id`, `difficulty` (`easy`, `medium`, `hard`), `durationSeconds` (1–3600), `successChance` (0–1), `rewards` (distinct items, 1–10 each), `renown` (0–5), and `failureLoss` (0–1). Omitted fields use the villager's choice and the selected difficulty's defaults. The streamer panel exposes these controls.
 
 The world director issues interventions as `{ source: 'system', id: 'world-director' }` from inside the simulation, through `executeCommand` rather than the gateway. Only it sets the command's `reason`; the gateway schema has no such field. `director.configure` changes the running settings only; process restart reloads `SIMSAND_DIRECTOR*`.
 

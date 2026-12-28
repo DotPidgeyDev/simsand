@@ -65,6 +65,7 @@ function world(tick: number): PersistedWorld {
     shelterOccupancy: [],
     hauling: [],
     otherPractice: [],
+    expeditionHistory: [],
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: [],
@@ -522,6 +523,71 @@ describe('WorldStore', () => {
         { characterId: 'character-0001', kind: 'blessed', until: 20 },
       ],
     }))).toThrow('effects have an invalid entry');
+  });
+
+  it('restores a named expedition and its history, and refuses inconsistent records', () => {
+    const store = new WorldStore(new DatabaseSync(':memory:'));
+    const expedition = {
+      id: 'dragon' as const,
+      difficulty: 'hard' as const,
+      successChance: 0.25,
+      rewards: [{ item: 'goods' as const, quantity: 4 }],
+      renown: 3,
+      failureLoss: 1,
+    };
+    const quest = { questId: 'log-1', characterId: 'character-0001', kind: 'expedition' as const, x: 1, y: 1, startedAt: 0, expiresAt: 400, expedition };
+    const expeditionHistory = [{
+      characterId: 'character-0001',
+      successes: 1,
+      failures: 0,
+      recent: [{ id: 'tourney' as const, difficulty: 'hard' as const, outcome: 'success' as const, tale: 'tourney_won' as const }],
+    }];
+
+    store.save({ ...world(1), quests: [quest], expeditionHistory });
+    expect(store.loadLatest()).toMatchObject({ quests: [quest], expeditionHistory });
+
+    const returned = (tale: 'dragon_slain' | 'tourney_won'): SimulationLogEvent => ({
+      eventId: 'log-2',
+      type: 'quest.completed',
+      tick: 1,
+      elapsedSeconds: 0.1,
+      participants: ['character-0001'],
+      location: { x: 1, y: 1 },
+      payload: {
+        questId: 'log-1',
+        kind: 'expedition',
+        destination: { x: 1, y: 1 },
+        outcome: 'success',
+        tale,
+        renown: 3,
+        expedition: { id: 'dragon', difficulty: 'hard' },
+        expeditionResult: { rewards: expedition.rewards, lost: [], successChance: 0.25 },
+      },
+    });
+
+    store.save({ ...world(2), log: [returned('dragon_slain')] });
+    expect(() => store.save({ ...world(3), log: [{ ...returned('tourney_won'), eventId: 'log-3' }] }))
+      .toThrow('tale does not match its expedition');
+    expect(() => parsePersistedWorld(JSON.stringify({
+      ...world(2),
+      quests: [{ ...quest, expedition: { ...expedition, successChance: 3 } }],
+    }))).toThrow('invalid expedition');
+    expect(() => parsePersistedWorld(JSON.stringify({
+      ...world(2),
+      expeditionHistory: [{ ...expeditionHistory[0], characterId: 'nobody' }],
+    }))).toThrow('expedition history has an invalid entry');
+
+    const older: Record<string, unknown> = {
+      ...world(2),
+      version: 42,
+      quests: [{ questId: 'log-1', characterId: 'character-0001', kind: 'expedition', x: 1, y: 1, startedAt: 0, expiresAt: 400 }],
+    };
+    delete older.expeditionHistory;
+    const upgraded = parsePersistedWorld(JSON.stringify(older));
+
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.quests[0]?.expedition).toBeUndefined();
+    expect(upgraded.expeditionHistory).toEqual([]);
   });
 
   it('refuses a saved world whose director memory is malformed', () => {

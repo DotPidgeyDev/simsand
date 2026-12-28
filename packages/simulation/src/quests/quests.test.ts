@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, EXPEDITION_TALES, LIFECYCLE_STATES, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
 import type { SimulationCommand } from '@simsand/shared';
 
 import { Action } from '../components/action.js';
@@ -29,9 +29,9 @@ import {
   SMALL_QUEST_LIMIT_SECONDS,
   SMALL_QUEST_REST_SECONDS,
   assignQuest,
-  expeditionOutcome,
-  expeditionTale,
+  expeditionSuccessChance,
   noteMeeting,
+  plannedExpeditionOutcome,
   rewardFor,
   updateQuests,
 } from './quests.js';
@@ -312,20 +312,22 @@ describe('expeditions', () => {
     world.elapsedSeconds = quest.expiresAt;
     updateQuests(world, 0.1);
 
-    const ended = expeditionOutcome(world.seed, quest.questId);
-    const tale = expeditionTale(world.seed, quest.questId, ended);
+    const plan = quest.expedition!;
+    const ended = plannedExpeditionOutcome(world.seed, quest.questId, expeditionSuccessChance(eid, plan));
+    const tale = EXPEDITIONS[plan.id][ended];
     expect(world.log.at(-1)).toMatchObject({ type: 'quest.completed', payload: { kind: 'expedition', outcome: ended, tale } });
     expect(EXPEDITION_TALES[ended]).toContain(tale);
     expect(inspectCharacter(world, 'ada')?.away).toBe(false);
 
     if (ended === 'success') {
-      expect(heldQuantity(world, 'ada', 'food')).toBe(3);
-      expect(heldQuantity(world, 'ada', 'goods')).toBe(1);
-      expect(heldQuantity(world, 'ada', 'material')).toBe(1);
-      expect(world.renown.get('ada')).toBe(1);
+      for (const item of ITEM_IDS) {
+        const paid = plan.rewards.find((stack) => stack.item === item)?.quantity ?? 0;
+        expect(heldQuantity(world, 'ada', item)).toBe((item === 'food' ? 2 : 0) + paid);
+      }
+      expect(world.renown.get('ada')).toBe(plan.renown);
       expect(inspectCharacter(world, 'ada')?.effects).toMatchObject([{ kind: 'blessed', until: world.elapsedSeconds + EXPEDITION_EFFECT_SECONDS }]);
     } else {
-      expect(heldQuantity(world, 'ada', 'food')).toBe(0);
+      expect(heldQuantity(world, 'ada', 'food')).toBe(2 - Math.round(2 * plan.failureLoss));
       expect(world.renown.has('ada')).toBe(false);
       expect(inspectCharacter(world, 'ada')?.effects.map((effect) => effect.kind).sort()).toEqual(['burdened', 'shunned']);
     }
@@ -341,7 +343,7 @@ describe('expeditions', () => {
       const quest = world.quests.get('ada')!;
       world.elapsedSeconds = quest.expiresAt;
       updateQuests(world, 0.1);
-      seen.add(expeditionOutcome(seed, quest.questId));
+      seen.add(plannedExpeditionOutcome(seed, quest.questId, quest.expedition!.successChance));
 
       const saved = capturePersistedWorld(world, createSimulationClock(), seed);
       const { world: restored } = restorePersistedWorld(structuredClone(saved));

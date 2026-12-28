@@ -173,7 +173,8 @@ are minor and stay out of the feed. Arriving is notable, and the
 encounter at the end is significant ("…found a cache of 3 food",
 "…met a traveller who shared a meal"). An expedition return names the
 tale saved on the fact ("…returned after slaying the dragon that was
-harassing the local lord…"). Bringing food is a transfer, and
+harassing the local lord…") and the items recorded on that return.
+A departure names the chosen expedition and its difficulty. Bringing food is a transfer, and
 its summary says "brought" rather than "gave".
 
 Do not invent a second event model for stream stories. Do not drive
@@ -187,7 +188,9 @@ from `expressionLineFor` (`eventId` hashes the choice). Social, give,
 and burning-rite (`character.burned`) lines follow the speaker→listener
 **age band** pair (youth / adult / elder on an ordered lifespan fraction
 scale — cuts leave room for finer bands later). Trade and labour (work /
-gather / craft / dine) lines are **profession-first**. Labour stays on
+gather / craft / dine) lines are **profession-first**. A villager returning
+from an expedition speaks a success or failure line according to their own
+age band; other completed quests stay quiet. Labour stays on
 `action.ended` as chronicle **minor** — bubble-only, sampled and
 cooldown-throttled so the map is not spammed. Personality traits and
 sprite looks do not colour speech; sprite `keeper` is a silhouette name

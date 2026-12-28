@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -28,7 +28,7 @@ import { removeCharacter } from './entities/remove-character.js';
 import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
 import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
-import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, assignQuest, expeditionOutcome, expeditionTale, startQuest, updateQuests } from './quests/quests.js';
+import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, assignQuest, expeditionSuccessChance, plannedExpeditionOutcome, startQuest, updateQuests } from './quests/quests.js';
 import { isAway } from './effects/effects.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
@@ -1445,7 +1445,8 @@ describe('milestone 09 behaviour', () => {
     world.elapsedSeconds = quest.expiresAt;
     updateQuests(world, 0.1);
 
-    const outcome = expeditionOutcome(world.seed, quest.questId);
+    const plan = quest.expedition!;
+    const outcome = plannedExpeditionOutcome(world.seed, quest.questId, expeditionSuccessChance(eid, plan));
     const facts = world.log.filter((event) => event.type.startsWith('quest.'));
 
     expect(facts.map((event) => event.type)).toEqual(['quest.started', 'quest.completed']);
@@ -1453,8 +1454,8 @@ describe('milestone 09 behaviour', () => {
     expect(isAway(world, 'ada')).toBe(false);
     expect(world.questCooldowns.get('ada')).toBe(world.elapsedSeconds + QUEST_REST_SECONDS);
     if (outcome === 'success') {
-      expect(ITEM_IDS.every((item) => heldQuantity(world, 'ada', item) >= 1)).toBe(true);
-      expect(world.renown.get('ada')).toBe(1);
+      expect(plan.rewards.every((stack) => heldQuantity(world, 'ada', stack.item) >= stack.quantity)).toBe(true);
+      expect(world.renown.get('ada')).toBe(plan.renown);
       expect(inspectCharacter(world, 'ada')?.effects).toMatchObject([{ kind: 'blessed' }]);
     } else {
       expect(heldQuantity(world, 'ada', 'food') + heldQuantity(world, 'ada', 'goods') + heldQuantity(world, 'ada', 'material')).toBe(0);
@@ -1764,8 +1765,9 @@ describe('milestone 16 quest tiers', () => {
     world.elapsedSeconds = quest.expiresAt;
     updateQuests(world, 0.1);
 
-    const outcome = expeditionOutcome(world.seed, quest.questId);
-    const tale = expeditionTale(world.seed, quest.questId, outcome);
+    const plan = quest.expedition!;
+    const outcome = plannedExpeditionOutcome(world.seed, quest.questId, expeditionSuccessChance(eid, plan));
+    const tale = EXPEDITIONS[plan.id][outcome];
     expect(world.log.at(-1)).toMatchObject({ type: 'quest.completed', payload: { kind: 'expedition', outcome, tale } });
     expect(inspectCharacter(world, 'ada')?.away).toBe(false);
     expect(inspectCharacter(world, 'ada')?.effects.length).toBeGreaterThan(0);

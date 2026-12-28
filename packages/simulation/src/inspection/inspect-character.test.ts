@@ -40,6 +40,7 @@ describe('inspectCharacter', () => {
       practice: 0,
       skilled: false,
       quest: null,
+      expeditionHistory: null,
       renown: 0,
       away: false,
       effects: [],

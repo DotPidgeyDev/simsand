@@ -280,8 +280,8 @@ export function executeCommand(
     case 'quest.assign': {
       world.tick = clock.tick;
       world.elapsedSeconds = clock.elapsedSeconds;
-      const { characterId, kind } = command.params;
-      const outcome = assignQuest(world, characterId, kind, command.issuer);
+      const { characterId, kind, expedition } = command.params;
+      const outcome = assignQuest(world, characterId, kind, command.issuer, expedition);
 
       if (outcome.status === 'rejected') return rejected(command, outcome.reason, outcome.message);
 

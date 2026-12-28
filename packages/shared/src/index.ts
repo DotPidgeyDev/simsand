@@ -1,4 +1,5 @@
 import type { DayPhase } from './circadian.js';
+import type { ExpeditionAssignment, ExpeditionHistory, ExpeditionPlan, ExpeditionReference, ExpeditionResult } from './expeditions.js';
 
 export const PROJECT_NAME = 'simsand';
 
@@ -88,7 +89,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 42;
+export const PERSISTED_WORLD_VERSION = 43;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -431,6 +432,9 @@ export interface QuestRecord {
   targetId?: string;
   startedAt: number;
   expiresAt: number;
+  // Chosen at departure. Missing on expeditions saved before Milestone 19,
+  // which finish under the earlier rules.
+  expedition?: ExpeditionPlan;
 }
 
 // How an action ended, and what it moved or claimed.
@@ -514,6 +518,8 @@ interface QuestCause {
   outcome?: ExpeditionOutcome;
   // The tale chosen for that return. Missing on returns written before tales.
   tale?: ExpeditionTale;
+  // The named expedition and its difficulty.
+  expedition?: ExpeditionReference;
 }
 
 // What a small quest paid out on completion. Renown is their new total.
@@ -527,8 +533,8 @@ export interface LifecycleLogPayloads {
   'character.died': { cause: DeathCause; ageSeconds: number };
   // Body removed after corpseSeconds. Any stacks still on it vanish with it.
   'character.decayed': { cause: DecayCause; ageSeconds: number; diedAt: number };
-  'quest.started': QuestCause & { expiresAt: number };
-  'quest.completed': QuestCause & QuestReward;
+  'quest.started': QuestCause & { expiresAt: number; expeditionPlan?: ExpeditionPlan };
+  'quest.completed': QuestCause & QuestReward & { expeditionResult?: ExpeditionResult };
   'quest.abandoned': QuestCause & { reason: QuestAbandonReason };
   // A cache names what was found. A traveller shares a meal and water.
   'character.encountered': { questId: string; encounter: EncounterKind; item?: ItemId; quantity?: number };
@@ -634,6 +640,8 @@ export interface ChronicleEntry {
   // Set for labour `action.ended` facts so expression can key lines without
   // a second event model. Absent on social and lifecycle chronicle rows.
   action?: ActionId;
+  // Set when an expedition returns, so the villager can speak of its outcome.
+  expeditionOutcome?: ExpeditionOutcome;
   // Speech-bubble warmth from the pair. Absent when the fact is not between two people.
   tint?: 'warm' | 'cool';
 }
@@ -779,6 +787,8 @@ export interface PersistedWorld {
   hauling: Array<{ haulerId: string; corpseId: string }>;
   // Completed visits at another profession's job since the last change.
   otherPractice: OtherPracticeRecord[];
+  // Returned expeditions, by character. Sparse.
+  expeditionHistory: ExpeditionHistory[];
   population: PersistedPopulation;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];
@@ -886,7 +896,7 @@ export type CommandRequest =
       // Send a character on a small errand. Without a kind the world picks one
       // that can work for them.
       type: 'quest.assign';
-      params: { characterId: string; kind?: AssignableQuestKind };
+      params: { characterId: string; kind?: AssignableQuestKind; expedition?: ExpeditionAssignment };
     }
   | {
       // Patch the running director. Omitted fields stay as they are. Startup
@@ -1112,6 +1122,7 @@ export interface EntityInspection extends CharacterProfile {
   // Completed visits toward another profession.
   otherPractice: Array<{ profession: ProfessionId; count: number }>;
   quest: QuestRecord | null;
+  expeditionHistory: ExpeditionHistory | null;
   // Small quests completed.
   renown: number;
   // Away on an expedition, and so not in the village.
@@ -1268,3 +1279,5 @@ export type {
   ExpressionSpeaker,
   LabourExpressionAction,
 } from './expression.js';
+
+export * from './expeditions.js';

@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
 import { PROFESSION_IDS, EFFECT_KINDS, EXPEDITION_OUTCOMES, EXPEDITION_TALES, ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import { EXPEDITIONS, EXPEDITION_HISTORY_LIMIT, isExpeditionDifficulty, isExpeditionId, isExpeditionPlan, isInventoryStacks } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, OverviewSample, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -1118,7 +1119,60 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
 
   if (payload.outcome !== undefined && !(EXPEDITION_OUTCOMES as readonly unknown[]).includes(payload.outcome)) fail('names an unknown outcome');
 
+  if (payload.expedition !== undefined) {
+    const expedition = payload.expedition as { id?: unknown; difficulty?: unknown } | null;
+
+    if (
+      payload.kind !== 'expedition'
+      || typeof expedition !== 'object'
+      || expedition === null
+      || !isExpeditionId(expedition.id)
+      || !isExpeditionDifficulty(expedition.difficulty)
+    ) {
+      fail('names an unknown expedition');
+    }
+  }
+
+  if (payload.expeditionPlan !== undefined) {
+    const expedition = payload.expedition as { id?: unknown; difficulty?: unknown } | undefined;
+    const plan = payload.expeditionPlan;
+
+    if (
+      event.type !== 'quest.started'
+      || !isExpeditionPlan(plan)
+      || !expedition
+      || expedition.id !== plan.id
+      || expedition.difficulty !== plan.difficulty
+    ) {
+      fail('expedition plan is invalid');
+    }
+  }
+
   if (event.type === 'quest.completed') {
+    const expedition = payload.expedition as { id: keyof typeof EXPEDITIONS } | undefined;
+    const result = payload.expeditionResult as { rewards?: unknown; lost?: unknown; successChance?: unknown } | null | undefined;
+
+    if (expedition !== undefined || result !== undefined) {
+      if (
+        expedition === undefined
+        || typeof result !== 'object'
+        || result === null
+        || !isInventoryStacks(result.rewards)
+        || !isInventoryStacks(result.lost)
+        || !isFiniteNumber(result.successChance)
+        || result.successChance < 0
+        || result.successChance > 1
+      ) {
+        fail('expedition result is invalid');
+      }
+
+      if (payload.outcome === 'success' || payload.outcome === 'failure') {
+        if (payload.tale !== EXPEDITIONS[expedition!.id][payload.outcome]) fail('tale does not match its expedition');
+      }
+
+      if (payload.outcome === 'success' && (result!.lost as unknown[]).length > 0) fail('successful expedition lost items');
+      if (payload.outcome === 'failure' && (result!.rewards as unknown[]).length > 0) fail('failed expedition has rewards');
+    }
     if (payload.renown !== undefined && (!Number.isInteger(payload.renown) || (payload.renown as number) < 0)) fail('renown is invalid');
 
     if (payload.kind === 'expedition' && payload.outcome === undefined) fail('has no outcome');
@@ -1294,6 +1348,10 @@ function assertQuests(world: Record<string, unknown>): void {
       || quest.expiresAt < quest.startedAt
     ) {
       throw new Error('World quests have an invalid entry');
+    }
+
+    if (quest.expedition !== undefined && (quest.kind !== 'expedition' || !isExpeditionPlan(quest.expedition))) {
+      throw new Error('World quests have an invalid expedition');
     }
 
     travellers.add(characterId);
@@ -1845,6 +1903,41 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
         throw new Error('World other practice has an invalid entry');
       }
       seen.add(key);
+    }
+  }
+
+  if (Number(world.version) >= 43) {
+    if (!Array.isArray(world.expeditionHistory)) {
+      throw new Error('World expedition history is missing');
+    }
+
+    const ids = new Set((world.entities as PersistedEntity[]).map((entity) => entity.id));
+    const seen = new Set<string>();
+
+    for (const entry of world.expeditionHistory as Array<Record<string, unknown> | null>) {
+      const count = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 0;
+
+      if (
+        !entry
+        || typeof entry.characterId !== 'string'
+        || !ids.has(entry.characterId)
+        || seen.has(entry.characterId)
+        || !count(entry.successes)
+        || !count(entry.failures)
+        || !Array.isArray(entry.recent)
+        || entry.recent.length > EXPEDITION_HISTORY_LIMIT
+        || !(entry.recent as Array<Record<string, unknown> | null>).every((recent) => {
+          if (!recent || !isExpeditionId(recent.id)) return false;
+          if (recent.difficulty !== undefined && !isExpeditionDifficulty(recent.difficulty)) return false;
+          if (recent.outcome !== 'success' && recent.outcome !== 'failure') return false;
+
+          return recent.tale === EXPEDITIONS[recent.id][recent.outcome];
+        })
+      ) {
+        throw new Error('World expedition history has an invalid entry');
+      }
+
+      seen.add(entry.characterId);
     }
   }
 

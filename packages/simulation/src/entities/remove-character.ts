@@ -26,6 +26,7 @@ export function removeCharacter(
   world.quests.delete(id);
   world.questCooldowns.delete(id);
   world.renown.delete(id);
+  world.expeditionHistory.delete(id);
   world.usedSites.delete(id);
   world.effects.delete(id);
   world.walkTargets.delete(id);

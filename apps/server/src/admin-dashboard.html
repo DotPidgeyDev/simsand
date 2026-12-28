@@ -780,7 +780,9 @@
             <h3>Inventory</h3>
             <p>${entity.inventory.length ? entity.inventory.map((stack) => `${stack.quantity} ${stack.item}`).join(', ') : 'Empty'}</p>
             <h3>Quest / effects</h3>
-            <p>${entity.quest ? `${entity.quest.kind} until ${Math.round(entity.quest.expiresAt)}s` : 'No quest'} · ${entity.effects.length ? entity.effects.map((effect) => effect.kind).join(', ') : 'no effects'}</p>
+            <p>${entity.quest ? `${entity.quest.expedition ? `${entity.quest.expedition.difficulty} expedition: ${entity.quest.expedition.id.replaceAll('_', ' ')}` : entity.quest.kind} until ${Math.round(entity.quest.expiresAt)}s` : 'No quest'} · ${entity.effects.length ? entity.effects.map((effect) => effect.kind).join(', ') : 'no effects'}</p>
+            ${entity.quest?.expedition ? `<p class="muted">Success reward: ${entity.quest.expedition.rewards.length ? entity.quest.expedition.rewards.map((stack) => `${stack.quantity} ${stack.item}`).join(', ') : 'none'} · ${entity.quest.expedition.renown} renown · base success ${Math.round(entity.quest.expedition.successChance * 100)}%</p>` : ''}
+            ${entity.expeditionHistory ? `<p class="muted">Expeditions returned: ${entity.expeditionHistory.successes} successful, ${entity.expeditionHistory.failures} failed${entity.expeditionHistory.recent.length ? ` · last tale: ${entity.expeditionHistory.recent.at(-1).tale.replaceAll('_', ' ')}` : ''}</p>` : ''}
             <h3>Relationships</h3>
             ${rel.length === 0 ? '<p class="muted">None yet.</p>' : `<table><thead><tr><th>Other</th><th class="num">Met</th><th class="num">Valence</th><th class="num">Trust</th></tr></thead><tbody>${
               rel.map((row) => `<tr><td>${names.get(row.otherId) ?? row.otherId}</td><td class="num">${row.meetings}</td><td class="num">${row.valence.toFixed(2)}</td><td class="num">${row.trust.toFixed(2)}</td></tr>`).join('')

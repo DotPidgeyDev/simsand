@@ -1,6 +1,6 @@
 # Implementation Roadmap
 
-**Status:** Milestone 18 complete — Milestone 19 Quest depth is next  
+**Status:** Milestone 18 complete — Milestone 19 Quest depth is in progress  
 **Version:** 1.37  
 **Last updated:** 2026-12-28  
 **Next:** Milestone 19 Quest depth (`docs/roadmap/notes/19-from-18.md`). Milestone 22 Village specialization and external trade can also start, since it depends only on Milestone 18.
@@ -1338,7 +1338,7 @@ Milestone 20.
 
 ## Milestone 19 — Quest depth
 
-**Status: Planned — after Milestone 18**
+**Status: In progress — implemented, awaiting close-out**
 
 Elaborate expeditions and their tales. Milestone 16 gave each return one of thirty saved lines, chosen apart from the outcome. This pass makes the tale matter.
 
@@ -1357,9 +1357,9 @@ Start from `docs/roadmap/notes/19-quests.md` and the hand-off in `docs/roadmap/n
 
 ### Definition of done
 
-- [ ] A return's reward and difficulty follow its tale.
-- [ ] Expedition choice uses more than the Milestone 16 gates.
-- [ ] Saves, inspection, and the chronicle still agree on the tale.
+- [x] A return's reward and difficulty follow its tale.
+- [x] Expedition choice uses more than the Milestone 16 gates.
+- [x] Saves, inspection, and the chronicle still agree on the tale.
 - [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---

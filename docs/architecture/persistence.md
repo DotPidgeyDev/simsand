@@ -217,7 +217,10 @@ model incrementally as simulation systems become real.
     `platform_identities`, version 6 gains `moderation_actions`, and
     version 7 gains `inspection_samples` for the dashboard graphs.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **42** (current `PERSISTED_WORLD_VERSION`): same as 41, with
+    **43** (current `PERSISTED_WORLD_VERSION`): same as 42, with
+    `expeditionHistory` and a saved plan on each new expedition. A version
+    42 save rebuilds history from its retained log, and its expeditions
+    under way finish under the earlier rules. Version **42**: same as 41, with
     `otherPractice`, the completed visits toward another profession. A
     version 41 save gains an empty list. Version **41**: same as 40, with a
     stamped `burial` ground, `haul` and `bury` cooldowns, and `hauling`.

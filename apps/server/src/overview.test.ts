@@ -58,6 +58,7 @@ function world(): PersistedWorld {
     shelterOccupancy: [],
     hauling: [],
     otherPractice: [],
+    expeditionHistory: [],
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: [],

@@ -3,6 +3,7 @@ import {
   type ActionId,
   type AgeBand,
   type ChronicleEntry,
+  type ExpeditionOutcome,
   type ProfessionId,
   type SimulationLogType,
 } from './index.js';
@@ -43,10 +44,17 @@ export function isLabourExpressionEntry(
   return entry.type === 'action.ended' && isLabourExpressionAction(entry.action);
 }
 
-export function isExpressionEntry(
-  entry: Pick<ChronicleEntry, 'type' | 'action'>,
+export function isExpeditionExpressionEntry(
+  entry: Pick<ChronicleEntry, 'type' | 'expeditionOutcome'>,
 ): boolean {
-  return isExpressionLogType(entry.type) || isLabourExpressionEntry(entry);
+  return entry.type === 'quest.completed'
+    && (entry.expeditionOutcome === 'success' || entry.expeditionOutcome === 'failure');
+}
+
+export function isExpressionEntry(
+  entry: Pick<ChronicleEntry, 'type' | 'action' | 'expeditionOutcome'>,
+): boolean {
+  return isExpressionLogType(entry.type) || isLabourExpressionEntry(entry) || isExpeditionExpressionEntry(entry);
 }
 
 // About one in three labour completions may show a bubble (before cooldowns).
@@ -234,14 +242,32 @@ const LABOUR_BY_PROFESSION: Record<
   },
 };
 
+// A returning villager speaks to the village; tone follows their own age.
+const EXPEDITION_RETURN: Record<ExpeditionOutcome, Record<AgeBand, readonly string[]>> = {
+  success: {
+    youth: ['I did it!', 'Home, and victorious!', 'What a grand adventure!'],
+    adult: ['Home with good fortune.', 'The road favoured me.', 'A journey well won.'],
+    elder: ['Fortune brought me home.', 'A fine tale for home.', 'The old road was kind.'],
+  },
+  failure: {
+    youth: ['That went all wrong!', 'I will try again!', 'What a dreadful journey!'],
+    adult: ['The road turned against me.', 'A bitter journey home.', 'Fortune failed me today.'],
+    elder: ['Even old roads betray us.', 'A hard lesson, this.', 'Not every road is kind.'],
+  },
+};
+
 const FALLBACK_PAIR: AgePairKey = 'adult:adult';
 
 /** Deterministic line for one chronicle moment, or null when expression skips it. */
 export function expressionLineFor(
-  entry: Pick<ChronicleEntry, 'eventId' | 'type' | 'action'>,
+  entry: Pick<ChronicleEntry, 'eventId' | 'type' | 'action' | 'expeditionOutcome'>,
   speaker: ExpressionSpeaker,
   listener?: ExpressionSpeaker | null,
 ): string | null {
+  if (isExpeditionExpressionEntry(entry) && entry.expeditionOutcome) {
+    return pick(EXPEDITION_RETURN[entry.expeditionOutcome][speaker.ageBand], entry.eventId);
+  }
+
   if (isLabourExpressionEntry(entry) && isLabourExpressionAction(entry.action)) {
     return pick(LABOUR_BY_PROFESSION[entry.action][speaker.profession], entry.eventId);
   }

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { z } from 'zod';
 
-import { BASIC_NEEDS, COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES, ITEM_IDS, QUEST_COMMAND_TYPES, ASSIGNABLE_QUEST_KINDS } from '@simsand/shared';
+import { EXPEDITION_CUSTOM_MAX_ITEMS, EXPEDITION_CUSTOM_MAX_RENOWN, EXPEDITION_CUSTOM_MAX_SECONDS, EXPEDITION_DIFFICULTIES, EXPEDITION_IDS, BASIC_NEEDS, COMMAND_PROTOCOL_VERSION, INTERVENTION_COMMAND_TYPES, ITEM_IDS, QUEST_COMMAND_TYPES, ASSIGNABLE_QUEST_KINDS } from '@simsand/shared';
 import type {
   CommandIssuer,
   CommandRejectionReason,
@@ -84,7 +84,28 @@ const commandRequestSchema = z.strictObject({
     }),
     z.strictObject({
       type: z.literal('quest.assign'),
-      params: z.strictObject({ characterId, kind: z.enum(ASSIGNABLE_QUEST_KINDS).optional() }),
+      params: z.strictObject({
+        characterId,
+        kind: z.enum(ASSIGNABLE_QUEST_KINDS).optional(),
+        expedition: z.strictObject({
+          id: z.enum(EXPEDITION_IDS).optional(),
+          difficulty: z.enum(EXPEDITION_DIFFICULTIES).optional(),
+          durationSeconds: z.number().int().min(1).max(EXPEDITION_CUSTOM_MAX_SECONDS).optional(),
+          successChance: z.number().finite().min(0).max(1).optional(),
+          rewards: z.array(z.strictObject({
+            item,
+            quantity: z.number().int().min(1).max(EXPEDITION_CUSTOM_MAX_ITEMS),
+          })).max(ITEM_IDS.length).refine(
+            (rewards) => new Set(rewards.map((reward) => reward.item)).size === rewards.length,
+            'Expedition rewards must name distinct items',
+          ).optional(),
+          renown: z.number().int().min(0).max(EXPEDITION_CUSTOM_MAX_RENOWN).optional(),
+          failureLoss: z.number().finite().min(0).max(1).optional(),
+        }).optional(),
+      }).refine(
+        (params) => params.expedition === undefined || params.kind === 'expedition',
+        'Expedition parameters require kind expedition',
+      ),
     }),
     z.strictObject({
       type: z.literal('director.configure'),
