@@ -50,10 +50,10 @@ Milestone 18 group in `packages/simulation/src/regression.test.ts`.
   need either character entities or their own holder records.
 - `lootRoute` searches every item in `ITEM_IDS`, so its cost grows with the
   catalog. Loot takes the first catalog item still on the body.
-- Quest caches, small quests, and expeditions in
-  `packages/simulation/src/quests/quests.ts` draw rewards from all of
-  `ITEM_IDS`. Appending items would change those rewards unless they get an
-  explicit reward list.
+- Quest caches and small quests draw rewards from `ITEM_IDS`. Expedition
+  rewards are explicit stacks in `packages/shared/src/expeditions/catalog.ts`.
+  Appending items would change cache and small-quest rewards unless they get
+  an explicit reward list. Existing expedition payouts stay as written.
 - Profession change counts work, gather, and craft by action. Multiple
   recipes under one craft action must still map to a profession.
 - Free `eat` feeds hungry villagers, and villagers drink directly from water.

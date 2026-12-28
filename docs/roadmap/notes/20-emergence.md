@@ -43,6 +43,14 @@ each gap that stayed flat. A gap names the later milestone that owns it,
 or says the limit is accepted. Social model gaps that need directed
 bonds, replies, or dated beliefs belong to Milestone 21.
 
+## From Milestone 19 close-out
+
+See `20-from-19.md`. Named expeditions, tale rewards, and personal follow-ons
+are live. Save format is **44**. A follow-on forces the next departure, so
+expedition counts in a soak are not free choices alone. The away cap of three
+and 15% of the living is a tuning value for this milestone. Faction contracts
+and LLM-authored quest text stay deferred.
+
 ## From Milestone 18 close-out
 
 - After stack routing, buy fired on all three 40-minute seeds. In the final

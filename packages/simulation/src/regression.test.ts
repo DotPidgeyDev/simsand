@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LEGACY_EXPEDITION_TALES, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITIONS, EXPEDITION_DIFFICULTY_RULES, EXPEDITION_IDS, EXPEDITION_TALES, ITEM_IDS, LEGACY_EXPEDITION_TALES, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, expeditionRewards, requiredExpedition } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -29,6 +29,7 @@ import { FOOD_PRICE, grantItem, heldQuantity } from './economy/inventory.js';
 import { economyViolations } from './economy/invariants.js';
 import { SKILLED_AT, SKILLED_YIELD } from './economy/skill.js';
 import { CACHE_QUANTITY, EXPEDITION_EFFECT_SECONDS, EXPEDITION_MAX_SECONDS, EXPEDITION_MIN_SECONDS, QUEST_AMBITION, QUEST_LIMIT_SECONDS, QUEST_REST_SECONDS, assignQuest, expeditionSuccessChance, plannedExpeditionOutcome, startQuest, updateQuests } from './quests/quests.js';
+import { chooseExpedition, expeditionWeights } from './quests/expeditions/choice.js';
 import { isAway } from './effects/effects.js';
 import { PILE_RETURN_SECONDS, nearestNodeTile, nodeAt, nodeKey, renewPiles, takeResource } from './economy/nodes.js';
 import { createPopulation } from './entities/create-population.js';
@@ -2296,5 +2297,97 @@ describe('milestone 18 economy depth', () => {
     expect(isAway(world, 'ada')).toBe(true);
     expect(world.hauling.size).toBe(0);
     expect(world.entityIds.has('bod')).toBe(true);
+  });
+});
+
+// Milestone 19 close-out. Named expeditions pay the tale's reward, choice
+// reads more than the Milestone 16 gates, and a success unlocks the next
+// expedition only for that villager. Detailed cases stay in the expedition tests.
+describe('milestone 19 quest depth', () => {
+  const admin = { source: 'admin', id: 'ops' } as const;
+
+  function villager(world: SimulationWorld, id: string, x: number) {
+    const eid = createCharacter(world, {
+      id, x, y: 1.5, velocityX: 0, velocityY: 0,
+      color: 0xffffff, sprite: 'wanderer', profession: 'gatherer',
+    });
+    Needs.hunger[eid] = 0.1;
+    Needs.thirst[eid] = 0.1;
+    Needs.fatigue[eid] = 0;
+    for (const trait of PERSONALITY_TRAITS) Personality[trait][eid] = 0.5;
+    return eid;
+  }
+
+  function finish(world: SimulationWorld, id: string) {
+    world.elapsedSeconds = world.quests.get(id)!.expiresAt;
+    updateQuests(world, 0.1);
+    world.elapsedSeconds = 0;
+    world.questCooldowns.delete(id);
+  }
+
+  it('keeps named expeditions, difficulty rules, and save format 44', () => {
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(44);
+    expect(EXPEDITION_IDS.length).toBeGreaterThanOrEqual(16);
+    expect(EXPEDITION_IDS).toContain('old_mine');
+    expect(EXPEDITION_IDS).toContain('collapsed_shaft');
+    expect(expeditionRewards('old_mine', 'medium')).toEqual([{ item: 'material', quantity: 4 }]);
+    expect(EXPEDITION_DIFFICULTY_RULES.easy.successChance).toBeGreaterThan(EXPEDITION_DIFFICULTY_RULES.medium.successChance);
+    expect(EXPEDITION_DIFFICULTY_RULES.medium.successChance).toBeGreaterThan(EXPEDITION_DIFFICULTY_RULES.hard.successChance);
+    expect(expeditionWeights(0).personality).toBeGreaterThan(expeditionWeights(0).experience);
+    expect(expeditionWeights(4).experience).toBeGreaterThan(expeditionWeights(4).personality);
+  });
+
+  it('returns the saved tale, the difficulty, and that tale reward', () => {
+    const world = createSimulationWorld(createWorldMap(12, 4, 'grass'), 12345);
+    villager(world, 'ada', 1.5);
+    expect(assignQuest(world, 'ada', 'expedition', admin, { id: 'old_mine', successChance: 1 }).status).toBe('applied');
+    const quest = world.quests.get('ada')!;
+    finish(world, 'ada');
+
+    expect(world.log.at(-1)).toMatchObject({
+      type: 'quest.completed',
+      payload: {
+        outcome: 'success',
+        tale: 'mine_mapped',
+        expedition: { id: 'old_mine', difficulty: 'medium' },
+        expeditionResult: { rewards: [{ item: 'material', quantity: 4 }] },
+      },
+    });
+    expect(heldQuantity(world, 'ada', 'material')).toBe(4);
+    expect(chronicleEntryFromEvent(world.log.at(-1)!, { world })?.summary).toContain('mapping the old mine');
+
+    const restored = restorePersistedWorld(structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed))).world;
+    expect(restored.expeditionHistory.get('ada')?.completed).toEqual(['old_mine']);
+    expect(inspectCharacter(restored, 'ada')?.details.requiredExpedition).toBe('collapsed_shaft');
+    expect(quest.expedition?.id).toBe('old_mine');
+  });
+
+  it('requires the follow-on only for the villager who succeeded, and keeps it after a failure', () => {
+    const world = createSimulationWorld(createWorldMap(12, 4, 'grass'), 12345);
+    const ada = villager(world, 'ada', 1.5);
+
+    expect(assignQuest(world, 'ada', 'expedition', admin, { id: 'collapsed_shaft', successChance: 1 }).status).toBe('applied');
+    finish(world, 'ada');
+    expect(requiredExpedition(world.expeditionHistory.get('ada')!.completed)).toBeUndefined();
+
+    expect(assignQuest(world, 'ada', 'expedition', admin, { id: 'old_mine', successChance: 1 }).status).toBe('applied');
+    finish(world, 'ada');
+    expect(chooseExpedition(world, ada, 'ada')).not.toBe('collapsed_shaft');
+
+    const again = createSimulationWorld(createWorldMap(12, 4, 'grass'), 7);
+    const miner = villager(again, 'ada', 1.5);
+    villager(again, 'bob', 3.5);
+    expect(assignQuest(again, 'ada', 'expedition', admin, { id: 'old_mine', successChance: 1 }).status).toBe('applied');
+    finish(again, 'ada');
+    expect(chooseExpedition(again, miner, 'ada')).toBe('collapsed_shaft');
+    expect(chooseExpedition(again, again.entityIds.get('bob')!, 'bob')).not.toBe('collapsed_shaft');
+
+    expect(assignQuest(again, 'ada', 'expedition', admin, { id: 'dragon', successChance: 1 }).status).toBe('applied');
+    finish(again, 'ada');
+    expect(chooseExpedition(again, miner, 'ada')).toBe('collapsed_shaft');
+
+    expect(assignQuest(again, 'ada', 'expedition', admin, { id: 'collapsed_shaft', successChance: 0 }).status).toBe('applied');
+    finish(again, 'ada');
+    expect(chooseExpedition(again, miner, 'ada')).toBe('collapsed_shaft');
   });
 });

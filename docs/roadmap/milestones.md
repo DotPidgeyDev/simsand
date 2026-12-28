@@ -1,9 +1,9 @@
 # Implementation Roadmap
 
-**Status:** Milestone 18 complete — Milestone 19 Quest depth is in progress  
-**Version:** 1.37  
-**Last updated:** 2026-12-28  
-**Next:** Milestone 19 Quest depth (`docs/roadmap/notes/19-from-18.md`). Milestone 22 Village specialization and external trade can also start, since it depends only on Milestone 18.
+**Status:** Milestone 19 complete — Milestone 20 Emergence trials is next  
+**Version:** 1.38  
+**Last updated:** 2026-12-29  
+**Next:** Milestone 20 Emergence trials (`docs/roadmap/notes/20-from-19.md`). Milestone 22 Village specialization and external trade can also start, since it depends only on Milestone 18.
 
 ## Guiding approach
 
@@ -1338,7 +1338,7 @@ Milestone 20.
 
 ## Milestone 19 — Quest depth
 
-**Status: In progress — implemented, awaiting close-out**
+**Status: Complete**
 
 Elaborate expeditions and their tales. Milestone 16 gave each return one of thirty saved lines, chosen apart from the outcome. This pass makes the tale matter.
 
@@ -1352,7 +1352,9 @@ Start from `docs/roadmap/notes/19-quests.md` and the hand-off in `docs/roadmap/n
 
 ### Out of scope
 
-- Quest chains, faction contracts, and LLM-authored text.
+- Faction contracts, LLM-authored text, and chains that mix small quests
+  with expeditions. A personal expedition follow-on landed after the first
+  pass; those broader forms stay deferred and have no milestone yet.
 - Reopening Circadian sleep, Social depth, or Economy depth to do this.
 
 ### Definition of done
@@ -1360,7 +1362,19 @@ Start from `docs/roadmap/notes/19-quests.md` and the hand-off in `docs/roadmap/n
 - [x] A return's reward and difficulty follow its tale.
 - [x] Expedition choice uses more than the Milestone 16 gates.
 - [x] Saves, inspection, and the chronicle still agree on the tale.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/`.
+  See `docs/roadmap/notes/20-from-19.md`.
+
+### What shipped (2026-12-29)
+
+Named expeditions in `packages/shared/src/expeditions/catalog.ts` carry the
+difficulty, rewards, tales, and arrival messages. A return pays that tale.
+Choice starts from personality and later follows history, missing rewards,
+profession, and skill. A success at the old mine unlocks the collapsed shaft
+for that villager only, and their next departure takes it. Save format **44**.
+Close-out locks are the Milestone 19 group in
+`packages/simulation/src/regression.test.ts`. Faction contracts, LLM-authored
+text, and small-quest chains remain deferred.
 
 ---
 
@@ -1370,7 +1384,7 @@ Start from `docs/roadmap/notes/19-quests.md` and the hand-off in `docs/roadmap/n
 
 A long tuning pass. Change one set of values at a time, run the same seeded worlds, and keep what moves the village toward emergent behaviour. The goal is characters whose needs, traits, work, company, and quests produce different stories without a script. The pass also writes down what tuning cannot fix, and which missing system that gap belongs to.
 
-Start from `docs/roadmap/notes/20-emergence.md`. Use the balance harness in `packages/simulation/src/balance/`. Circadian sleep, Social depth, Economy depth, and Quest depth should already be in the loop, or the numbers will be measuring a village those milestones are about to change.
+Start from `docs/roadmap/notes/20-emergence.md` and the hand-off in `docs/roadmap/notes/20-from-19.md`. Use the balance harness in `packages/simulation/src/balance/`. Circadian sleep, Social depth, Economy depth, and Quest depth should already be in the loop, or the numbers will be measuring a village those milestones are about to change.
 
 ### In scope
 

@@ -32,7 +32,7 @@ economy contract and its effect on quest rewards.
 
 ## Implemented (2026-12-28)
 
-- Fifteen named expeditions in `packages/shared/src/expeditions/catalog.ts` are
+- Named expeditions in `packages/shared/src/expeditions/catalog.ts` are
   chosen at departure. Each entry holds its difficulty, preferences, rewards,
   success and failure tales, and optional arrival messages. Add new
   expeditions to that file only. Simulation logic is in
@@ -46,3 +46,13 @@ economy contract and its effect on quest rewards.
 - Save format 43 adds `expeditionHistory`. Expeditions under way in older
   saves finish under the old rules.
 - Tests: `packages/simulation/src/quests/expeditions.test.ts`.
+
+## Closed (2026-12-29)
+
+- A success at the old mine unlocks the collapsed shaft for that villager
+  only. Their next departure takes the shaft. A failure leaves it required.
+  `quest.assign` may still send a locked follow-on.
+- Save format 44 stores completed expeditions. Close-out locks are the
+  Milestone 19 group in `packages/simulation/src/regression.test.ts`.
+- Hand-off to Emergence trials: `docs/roadmap/notes/20-from-19.md`.
+- Faction contracts, LLM-authored text, and small-quest chains stay deferred.
