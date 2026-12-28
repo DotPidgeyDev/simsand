@@ -1,4 +1,4 @@
-import { ACTION_IDS, LIFECYCLE_STATES, ageBandFor, copyExpeditionPlan } from '@simsand/shared';
+import { ACTION_IDS, LIFECYCLE_STATES, ageBandFor, copyExpeditionPlan, requiredExpedition } from '@simsand/shared';
 import { expeditionWeights } from '../quests/expeditions/choice.js';
 import { SKILLED_AT } from '../economy/skill.js';
 import { ownedShelterTile } from '../shelter/shelter.js';
@@ -223,6 +223,7 @@ function characterDetails(world: SimulationWorld, id: string, eid: number): Char
       .sort((left, right) => left.listenerId.localeCompare(right.listenerId)),
     actionBias: { ...actionBias(world.seed, id) },
     expeditionWeights: expeditionWeights(world.renown.get(id) ?? 0),
+    requiredExpedition: requiredExpedition(world.expeditionHistory.get(id)?.completed ?? []) ?? null,
     director: {
       targetedAt: world.director.targeted.get(id) ?? null,
       hungrySince: world.director.hungrySince.get(id) ?? null,

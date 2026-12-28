@@ -1,7 +1,7 @@
 import { query } from 'bitecs';
 
-import { ACTION_IDS, EXPEDITION_HISTORY_LIMIT, PERSISTED_WORLD_VERSION, copyExpeditionPlan, expeditionForTale } from '@simsand/shared';
-import type { ActionId, CharacterProfile, ExpeditionHistory, InventoryRecord, MemoryRecord, PersistedEntity, PersistedWorld, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
+import { ACTION_IDS, EXPEDITION_HISTORY_LIMIT, PERSISTED_WORLD_VERSION, copyExpeditionPlan, expeditionForTale, isExpeditionId } from '@simsand/shared';
+import type { ActionId, CharacterProfile, ExpeditionHistory, ExpeditionId, InventoryRecord, MemoryRecord, PersistedEntity, PersistedWorld, QuestRecord, RelationshipRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 
 import { generateCharacterProfile, professionFor, readCharacterProfile, spriteIdFor, startingAgeSeconds } from '../characters/profile.js';
 import { Action } from '../components/action.js';
@@ -59,7 +59,12 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV42 = Omit<PersistedWorld, 'version' | 'expeditionHistory'> & {
+export type PersistedWorldV43 = Omit<PersistedWorld, 'version' | 'expeditionHistory'> & {
+  version: 43;
+  expeditionHistory: Array<Omit<ExpeditionHistory, 'completed'> & { completed?: ExpeditionId[] }>;
+};
+
+export type PersistedWorldV42 = Omit<PersistedWorldV43, 'version' | 'expeditionHistory'> & {
   version: 42;
 };
 
@@ -308,6 +313,7 @@ export type UpgradeableWorld =
   | PersistedWorldV40
   | PersistedWorldV41
   | PersistedWorldV42
+  | PersistedWorldV43
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -940,7 +946,9 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
 
       if (id === undefined) continue;
 
-      const entry = history.get(characterId) ?? { characterId, successes: 0, failures: 0, recent: [] };
+      const entry = history.get(characterId) ?? { characterId, successes: 0, failures: 0, recent: [], completed: [] };
+
+      if (outcome === 'success' && !entry.completed.includes(id)) entry.completed.push(id);
 
       if (outcome === 'success') entry.successes += 1;
       else entry.failures += 1;
@@ -949,10 +957,42 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
       history.set(characterId, entry);
     }
 
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 43 as const,
+      expeditionHistory: [...history.values()].sort((left, right) => left.characterId.localeCompare(right.characterId)),
+    });
+  }
+
+  if (persisted.version === 43) {
+    const completed = new Map<string, ExpeditionId[]>();
+
+    for (const event of persisted.log ?? []) {
+      if (event.type !== 'quest.completed' || event.payload.kind !== 'expedition' || event.payload.outcome !== 'success') continue;
+
+      const characterId = event.participants[0];
+      const id = event.payload.expedition?.id ?? (event.payload.tale === undefined ? undefined : expeditionForTale(event.payload.tale));
+
+      if (characterId === undefined || id === undefined || !isExpeditionId(id)) continue;
+
+      const done = completed.get(characterId) ?? [];
+
+      if (!done.includes(id)) done.push(id);
+      completed.set(characterId, done);
+    }
+
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      expeditionHistory: [...history.values()].sort((left, right) => left.characterId.localeCompare(right.characterId)),
+      expeditionHistory: (persisted.expeditionHistory ?? []).map((history) => {
+        const done = [...(completed.get(history.characterId) ?? history.completed ?? [])];
+
+        for (const entry of history.recent) {
+          if (entry.outcome === 'success' && !done.includes(entry.id)) done.push(entry.id);
+        }
+
+        return { ...history, recent: history.recent.map((entry) => ({ ...entry })), completed: done };
+      }),
     };
   }
 
@@ -964,7 +1004,11 @@ function copyQuest(quest: QuestRecord): QuestRecord {
 }
 
 function copyExpeditionHistory(history: ExpeditionHistory): ExpeditionHistory {
-  return { ...history, recent: history.recent.map((entry) => ({ ...entry })) };
+  return {
+    ...history,
+    recent: history.recent.map((entry) => ({ ...entry })),
+    completed: [...(history.completed ?? [])],
+  };
 }
 
 function nextIdFrom(ids: string[], prefix: string): number {

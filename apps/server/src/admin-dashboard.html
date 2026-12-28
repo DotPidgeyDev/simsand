@@ -931,6 +931,10 @@
             <p class="muted">${expeditions
               ? `Expeditions returned: ${esc(expeditions.successes)} successful, ${esc(expeditions.failures)} failed`
               : 'No expeditions returned yet.'}</p>
+            ${facts([
+              ['Completed', expeditions?.completed?.length ? expeditions.completed.map((id) => esc(id.replaceAll('_', ' '))).join(', ') : 'None'],
+              ['Next required', d?.requiredExpedition ? esc(d.requiredExpedition.replaceAll('_', ' ')) : 'None'],
+            ])}
             ${expeditions?.recent.length ? dataTable(['Expedition', 'Difficulty', 'Outcome', 'Tale'], [...expeditions.recent].reverse().map((entry) => [
               esc(entry.id.replaceAll('_', ' ')), esc(entry.difficulty ?? '—'), esc(entry.outcome), esc(entry.tale.replaceAll('_', ' ')),
             ])) : ''}

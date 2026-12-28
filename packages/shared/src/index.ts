@@ -89,7 +89,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 43;
+export const PERSISTED_WORLD_VERSION = 44;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -1098,6 +1098,8 @@ export interface CharacterInspectionDetails {
   beliefsAbout: BeliefRecord[];
   actionBias: Record<ActionId, number>;
   expeditionWeights: { experience: number; inventory: number; profession: number; personality: number };
+  // Follow-on this villager must take on their next departure. Null when none is waiting.
+  requiredExpedition: ExpeditionId | null;
   director: {
     targetedAt: number | null;
     hungrySince: number | null;

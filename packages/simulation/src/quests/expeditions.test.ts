@@ -9,6 +9,8 @@ import {
   EXPEDITION_IDS,
   EXPEDITION_TALES,
   ITEM_IDS,
+  expeditionCatalogError,
+  requiredExpedition,
   expressionLineFor,
   isExpressionEntry,
   isInventoryStacks,
@@ -68,6 +70,12 @@ function finish(world: SimulationWorld) {
   if (event.type !== 'quest.completed') throw new Error('No return');
 
   return event;
+}
+
+// Several returns in one test would otherwise walk the clock into dusk.
+function readyAgain(world: SimulationWorld, characterId = 'ada') {
+  world.elapsedSeconds = 0;
+  world.questCooldowns.delete(characterId);
 }
 
 describe('milestone 19 quest depth', () => {
@@ -157,6 +165,93 @@ describe('milestone 19 quest depth', () => {
 
     removeCharacter(again, 'ada');
     expect(again.expeditionHistory.has('ada')).toBe(false);
+  });
+
+  it('unlocks a follow-on only for the villager who succeeded, and retries it after a failure', () => {
+    const { world, eid } = setup();
+
+    expect(chooseExpedition(world, eid, 'ada')).not.toBe('collapsed_shaft');
+    expect(assignQuest(world, 'ada', 'expedition', ADMIN, { id: 'collapsed_shaft', successChance: 1 }).status).toBe('applied');
+    finish(world);
+    readyAgain(world);
+    expect(world.expeditionHistory.get('ada')?.completed).toEqual(['collapsed_shaft']);
+
+    send(world, { id: 'old_mine', successChance: 1 });
+    finish(world);
+    readyAgain(world);
+    expect(requiredExpedition(world.expeditionHistory.get('ada')!.completed)).toBeUndefined();
+
+    const again = setup();
+    send(again.world, { id: 'old_mine', successChance: 1 });
+    finish(again.world);
+    readyAgain(again.world);
+    const other = createCharacter(again.world, {
+      id: 'bob', x: 2.5, y: 1.5, velocityX: 0, velocityY: 0,
+      color: 0xffffff, sprite: 'wanderer', profession: 'gatherer',
+    });
+
+    expect(chooseExpedition(again.world, again.eid, 'ada')).toBe('collapsed_shaft');
+    expect(chooseExpedition(again.world, other, 'bob')).not.toBe('collapsed_shaft');
+    expect(inspectCharacter(again.world, 'ada')?.details.requiredExpedition).toBe('collapsed_shaft');
+    expect(inspectCharacter(again.world, 'bob')?.details.requiredExpedition).toBeNull();
+
+    expect(assignQuest(again.world, 'ada', 'expedition', ADMIN, { id: 'dragon', successChance: 1 }).status).toBe('applied');
+    finish(again.world);
+    readyAgain(again.world);
+    expect(chooseExpedition(again.world, again.eid, 'ada')).toBe('collapsed_shaft');
+
+    send(again.world, { id: 'collapsed_shaft', successChance: 0 });
+    finish(again.world);
+    readyAgain(again.world);
+    expect(again.world.expeditionHistory.get('ada')?.completed).toEqual(['old_mine', 'dragon']);
+    expect(chooseExpedition(again.world, again.eid, 'ada')).toBe('collapsed_shaft');
+
+    send(again.world, { id: 'collapsed_shaft', successChance: 1 });
+    finish(again.world);
+    readyAgain(again.world);
+    expect(requiredExpedition(again.world.expeditionHistory.get('ada')!.completed)).toBeUndefined();
+    expect(chooseExpedition(again.world, again.eid, 'ada')).not.toBe('collapsed_shaft');
+
+    const saved = capturePersistedWorld(again.world, createSimulationClock(), again.world.seed);
+    const restored = restorePersistedWorld(structuredClone(saved)).world;
+    expect(restored.expeditionHistory.get('ada')?.completed).toEqual(['old_mine', 'dragon', 'collapsed_shaft']);
+
+    const older = structuredClone(saved) as unknown as Record<string, unknown>;
+    older.version = 43;
+    for (const entry of older.expeditionHistory as Array<Record<string, unknown>>) delete entry.completed;
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(44);
+    expect(upgraded.expeditionHistory.find((entry) => entry.characterId === 'ada')?.completed).toEqual(
+      expect.arrayContaining(['old_mine', 'collapsed_shaft', 'dragon']),
+    );
+  });
+
+  it('keeps a required follow-on waiting when the away cap is full, and still lets an assignment send it', () => {
+    const { world, eid } = setup();
+    Personality.ambition[eid] = 1;
+    const bob = createCharacter(world, {
+      id: 'bob', x: 2.5, y: 1.5, velocityX: 0, velocityY: 0,
+      color: 0xffffff, sprite: 'wanderer', profession: 'gatherer',
+    });
+    for (const trait of PERSONALITY_TRAITS) Personality[trait][bob] = 0.2;
+    Needs.hunger[bob] = 0.1;
+    Needs.thirst[bob] = 0.1;
+    Needs.fatigue[bob] = 0;
+
+    send(world, { id: 'old_mine', successChance: 1 });
+    finish(world);
+    readyAgain(world);
+    expect(chooseExpedition(world, eid, 'ada')).toBe('collapsed_shaft');
+
+    expect(assignQuest(world, 'bob', 'expedition', ADMIN, { id: 'dragon' }).status).toBe('applied');
+    Personality.sociability[eid] = 0.2;
+    Personality.curiosity[eid] = 0.2;
+    world.tick = 0;
+    updateQuests(world, 0.1);
+
+    expect(world.quests.get('ada')).toBeUndefined();
+    expect(assignQuest(world, 'ada', 'expedition', ADMIN, { id: 'collapsed_shaft' }).status).toBe('applied');
+    expect(world.quests.get('ada')?.expedition?.id).toBe('collapsed_shaft');
   });
 
   it('lets personality lead early choices and experience lead later ones', () => {
@@ -317,6 +412,7 @@ describe('milestone 19 quest depth', () => {
       successes: 1,
       failures: 0,
       recent: [{ id: 'tourney', outcome: 'success', tale: 'tourney_won' }],
+      completed: ['tourney'],
     }]);
   });
 
@@ -405,6 +501,7 @@ describe('milestone 19 quest depth', () => {
     }
 
     expect(new Set(tales).size).toBe(tales.length);
+    expect(expeditionCatalogError()).toBeUndefined();
 
     for (const outcome of ['success', 'failure'] as const) {
       for (const age of ['youth', 'adult', 'elder'] as const) {

@@ -541,6 +541,7 @@ describe('WorldStore', () => {
       successes: 1,
       failures: 0,
       recent: [{ id: 'tourney' as const, difficulty: 'hard' as const, outcome: 'success' as const, tale: 'tourney_won' as const }],
+      completed: ['tourney' as const],
     }];
 
     store.save({ ...world(1), quests: [quest], expeditionHistory });

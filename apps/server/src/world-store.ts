@@ -1933,6 +1933,11 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
           return recent.tale === EXPEDITIONS[recent.id][recent.outcome];
         })
+        || (Number(world.version) >= 44 && (
+          !Array.isArray(entry.completed)
+          || new Set(entry.completed).size !== entry.completed.length
+          || !(entry.completed as unknown[]).every((id) => isExpeditionId(id))
+        ))
       ) {
         throw new Error('World expedition history has an invalid entry');
       }

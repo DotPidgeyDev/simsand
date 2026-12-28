@@ -189,6 +189,8 @@ export interface ExpeditionHistory {
   failures: number;
   // Oldest first, bounded.
   recent: ExpeditionHistoryEntry[];
+  // Expeditions this character has succeeded, in the order of the first success.
+  completed: ExpeditionId[];
 }
 
 export const EXPEDITION_HISTORY_LIMIT = 5;
@@ -206,6 +208,61 @@ export function isExpeditionDifficulty(value: unknown): value is ExpeditionDiffi
 
 export function expeditionForTale(tale: ExpeditionTale): ExpeditionId | undefined {
   return EXPEDITION_IDS.find((id) => EXPEDITIONS[id].success === tale || EXPEDITIONS[id].failure === tale);
+}
+
+export function expeditionRequires(id: ExpeditionId): ExpeditionId | undefined {
+  const entry: ExpeditionCatalogEntry = EXPEDITION_CATALOG[id];
+  const requires = entry.requires;
+
+  return requires !== undefined && isExpeditionId(requires) ? requires : undefined;
+}
+
+// Open when it has no prerequisite, or this character has succeeded at that prerequisite.
+export function expeditionOpen(id: ExpeditionId, completed: readonly ExpeditionId[]): boolean {
+  const requires = expeditionRequires(id);
+
+  return requires === undefined || completed.includes(requires);
+}
+
+// The follow-on this character must take next. Undefined when none is waiting.
+export function requiredExpedition(completed: readonly ExpeditionId[]): ExpeditionId | undefined {
+  const done = new Set(completed);
+
+  return EXPEDITION_IDS.find((id) => {
+    const requires = expeditionRequires(id);
+
+    return requires !== undefined && done.has(requires) && !done.has(id);
+  });
+}
+
+// What is wrong with the requires links, or undefined when the catalog is sound.
+export function expeditionCatalogError(): string | undefined {
+  const claimed = new Map<ExpeditionId, ExpeditionId>();
+
+  for (const id of EXPEDITION_IDS) {
+    const entry: ExpeditionCatalogEntry = EXPEDITION_CATALOG[id];
+    const raw = entry.requires;
+
+    if (raw === undefined) continue;
+    if (!isExpeditionId(raw)) return `${id} requires an unknown expedition`;
+    if (raw === id) return `${id} requires itself`;
+    if (claimed.has(raw)) return `${claimed.get(raw)} and ${id} both require ${raw}`;
+
+    claimed.set(raw, id);
+  }
+
+  for (const id of EXPEDITION_IDS) {
+    const seen = new Set<ExpeditionId>();
+    let current: ExpeditionId | undefined = id;
+
+    while (current !== undefined) {
+      if (seen.has(current)) return `${id} is part of a requires cycle`;
+      seen.add(current);
+      current = expeditionRequires(current);
+    }
+  }
+
+  return undefined;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

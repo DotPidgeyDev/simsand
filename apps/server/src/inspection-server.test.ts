@@ -96,6 +96,7 @@ const entity: EntityInspection = {
     beliefsAbout: [],
     actionBias: emptyCooldowns(),
     expeditionWeights: { experience: 0.1, inventory: 0.2, profession: 0.05, personality: 0.65 },
+    requiredExpedition: null,
     director: { targetedAt: null, hungrySince: null, cursedHoldings: null },
   },
 };

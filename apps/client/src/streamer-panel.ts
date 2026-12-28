@@ -1,4 +1,4 @@
-import { COMMAND_PROTOCOL_VERSION, EXPEDITIONS, EXPEDITION_IDS, INTERVENTION_COMMAND_TYPES, ITEM_IDS, expeditionAssignmentError } from '@simsand/shared';
+import { COMMAND_PROTOCOL_VERSION, EXPEDITIONS, EXPEDITION_IDS, INTERVENTION_COMMAND_TYPES, ITEM_IDS, expeditionAssignmentError, expeditionRequires } from '@simsand/shared';
 import type {
   ExpeditionAssignment,
   ExpeditionDifficulty,
@@ -325,7 +325,9 @@ export function createStreamerPanel(
 
   for (const id of EXPEDITION_IDS) {
     const definition = EXPEDITIONS[id];
-    expeditionId.add(new Option(`${definition.name} (${definition.difficulty})`, id));
+    const requires = expeditionRequires(id);
+    const gate = requires ? ` — after ${EXPEDITIONS[requires].name}` : '';
+    expeditionId.add(new Option(`${definition.name} (${definition.difficulty})${gate}`, id));
   }
 
   customRewards.addEventListener('change', () => {

@@ -217,7 +217,11 @@ model incrementally as simulation systems become real.
     `platform_identities`, version 6 gains `moderation_actions`, and
     version 7 gains `inspection_samples` for the dashboard graphs.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **43** (current `PERSISTED_WORLD_VERSION`): same as 42, with
+    **44** (current `PERSISTED_WORLD_VERSION`): same as 43, with each
+    expedition history holding the expeditions that character has
+    succeeded. A version 43 save rebuilds those completions from
+    successful returns in its retained log and recent history. Version
+    **43**: same as 42, with
     `expeditionHistory` and a saved plan on each new expedition. A version
     42 save rebuilds history from its retained log, and its expeditions
     under way finish under the earlier rules. Version **42**: same as 41, with

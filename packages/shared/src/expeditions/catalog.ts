@@ -11,6 +11,11 @@ import type { AgeBand, InventoryStack, PersonalityTrait, ProfessionId } from '..
 // - profession: 'worker', 'gatherer' or 'crafter'.
 // - traits: two personality traits that favour this expedition.
 // - rewards: one or two distinct items ('goods', 'material', 'food').
+// - requires (optional): expedition id this villager must already have
+//     succeeded. A success unlocks the follow-on only for that villager.
+//     Their next departure takes it before any other expedition. A failure
+//     leaves it required, so they can try again. At most one expedition
+//     may require a given id.
 // - success / failure:
 //     id: unique tale ID saved on return.
 //     text: chronicle text following "returned after".
@@ -75,6 +80,9 @@ export interface ExpeditionCatalogEntry {
   profession: ProfessionId;
   traits: readonly [PersonalityTrait, PersonalityTrait];
   rewards: readonly [InventoryStack] | readonly [InventoryStack, InventoryStack];
+  // Earlier expedition this villager must have succeeded. Missing when the
+  // expedition is open from the start.
+  requires?: string;
   success: { id: string; text: string };
   failure: { id: string; text: string };
   arrivalMessages?: ExpeditionArrivalMessages;
@@ -163,6 +171,18 @@ export const EXPEDITION_CATALOG = defineExpeditions({
     rewards: [{ item: 'material', quantity: 4 }],
     success: { id: 'mine_mapped', text: 'mapping the old mine the surveyors had lost' },
     failure: { id: 'mine_collapsed', text: 'finding the old mine collapsed and empty' },
+  },
+
+  collapsed_shaft: {
+    name: 'The collapsed shaft',
+    purpose: 'to open the collapsed shaft',
+    difficulty: 'medium',
+    profession: 'gatherer',
+    traits: ['industriousness', 'courage'],
+    rewards: [{ item: 'material', quantity: 3 }, { item: 'goods', quantity: 1 }],
+    requires: 'old_mine',
+    success: { id: 'shaft_opened', text: 'opening the collapsed shaft the old mine map revealed' },
+    failure: { id: 'shaft_flooded', text: 'finding the collapsed shaft flooded and impassable' },
   },
 
   south_blight: {

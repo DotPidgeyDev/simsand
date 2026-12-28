@@ -4,7 +4,9 @@ import {
   EXPEDITION_HISTORY_LIMIT,
   EXPEDITION_IDS,
   expeditionForTale,
+  expeditionOpen,
   expeditionRewards,
+  requiredExpedition,
 } from '@simsand/shared';
 import type {
   ExpeditionDifficulty,
@@ -62,7 +64,11 @@ function choiceRandom(seed: number, text: string): number {
 }
 
 export function copyExpeditionHistory(history: ExpeditionHistory): ExpeditionHistory {
-  return { ...history, recent: history.recent.map((entry) => ({ ...entry })) };
+  return {
+    ...history,
+    recent: history.recent.map((entry) => ({ ...entry })),
+    completed: [...(history.completed ?? [])],
+  };
 }
 
 export function rememberExpedition(
@@ -76,10 +82,12 @@ export function rememberExpedition(
 
   if (id === undefined) return;
 
-  const history = world.expeditionHistory.get(characterId) ?? { characterId, successes: 0, failures: 0, recent: [] };
+  const history = world.expeditionHistory.get(characterId) ?? { characterId, successes: 0, failures: 0, recent: [], completed: [] };
 
-  if (outcome === 'success') history.successes += 1;
-  else history.failures += 1;
+  if (outcome === 'success') {
+    history.successes += 1;
+    if (id !== undefined && !history.completed.includes(id)) history.completed = [...history.completed, id];
+  } else history.failures += 1;
 
   history.recent = [
     ...history.recent,
@@ -151,11 +159,21 @@ export function chooseExpedition(
   characterId: string,
   difficulty?: ExpeditionDifficulty,
 ): ExpeditionId {
+  const completed = world.expeditionHistory.get(characterId)?.completed ?? [];
+  const required = requiredExpedition(completed);
+
+  // A success leaves this villager one follow-on. Their next departure takes it,
+  // unless an operator asked for a different difficulty.
+  if (required !== undefined && (difficulty === undefined || EXPEDITIONS[required].difficulty === difficulty)) {
+    return required;
+  }
+
   let best: ExpeditionId | undefined;
   let bestScore = -Infinity;
 
   for (const id of EXPEDITION_IDS) {
     if (difficulty !== undefined && EXPEDITIONS[id].difficulty !== difficulty) continue;
+    if (!expeditionOpen(id, completed)) continue;
 
     const score = expeditionScore(world, eid, characterId, id)
       + CHOICE_VARIATION * choiceRandom(world.seed, `${characterId}@${world.tick}:${id}`);
