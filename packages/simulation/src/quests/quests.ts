@@ -16,6 +16,7 @@ import type {
   SmallQuestKind,
 } from '@simsand/shared';
 
+import { followHauler } from '../burial/burial.js';
 import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
@@ -700,6 +701,8 @@ function startExpeditions(world: SimulationWorld): void {
     const id = Identity.id[eid];
 
     if (!canSetOut(world, eid, id)) continue;
+    // Finish the burial before choosing to leave the village.
+    if (world.hauling.has(id)) continue;
 
     depart(world, eid, id);
     return;
@@ -733,7 +736,12 @@ function depart(
     expiresAt,
   };
 
-  // They leave behind any bed and any walk they were on.
+  // They leave behind any bed and any walk they were on. An assigned
+  // expedition also leaves a carried body where they depart.
+  if (world.hauling.has(id)) {
+    followHauler(world, id);
+    world.hauling.delete(id);
+  }
   releaseShelter(world, id);
   world.shelterLingerUntil.delete(id);
   world.walkTargets.delete(id);

@@ -90,8 +90,9 @@ taken while building it:
   which walks to whoever was met most.
 - The quest target wins the social pick when adjacent, and the quest action
   gets a score boost so it happens once the character arrives.
-- Reward: +1 renown and one seeded item. Renown has no behaviour reader
-  until Milestone 17 (standing).
+- Reward: +1 renown and one seeded item. Milestone 17 added a small
+  social-score pull toward a renowned neighbour. Personality still
+  chooses the verb.
 - Limit 360s, rest 300s, retry 60s, 2 starts per 5s, cap a quarter of the
   living. Journeys keep their own rules and look first.
 

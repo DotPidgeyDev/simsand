@@ -13,7 +13,8 @@
 | --- | --- |
 | Forced time decay | **Milestone 12 — Feedback** (landed) |
 | Burn in place + mood + thin pyre gathering | **This milestone** |
-| Haul / burial sites / loot | **Milestone 18** |
+| Loot | **Landed in Milestone 18** — one unit from a body; leftovers vanish with burn, decay, or burial |
+| Haul / burial sites | **Landed in Milestone 18** — haul to a burial ground; burn-in-place stays the rite |
 
 ## Landed
 
@@ -31,9 +32,9 @@
 
 ## Deferred
 
-- Haul / burial sites → Milestone 18.
-- Deeper GroupEvent (invite rules, valence, festivals) → Milestone 17
-  (`17-social.md` carry-in).
+- Haul / burial sites landed in Milestone 18. Burn-in-place stays the rite.
+- Milestone 17 kept a quiet stranger from seeking an open pyre. Full
+  RSVP, festivals, and new gathering kinds stay later.
 
 ## Expression
 

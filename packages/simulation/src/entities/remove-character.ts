@@ -1,6 +1,7 @@
 import { removeEntity } from 'bitecs';
 
 import type { SimulationWorld } from '../core/world.js';
+import { dropHaul } from '../burial/burial.js';
 import { releaseShelter } from '../shelter/shelter.js';
 import { dropBeliefsFor } from '../social/beliefs.js';
 
@@ -16,6 +17,8 @@ export function removeCharacter(
   }
 
   releaseShelter(world, id);
+  dropHaul(world, id);
+  world.otherPractice.delete(id);
   world.shelterLingerUntil.delete(id);
   removeEntity(world.ecs, eid);
   world.entityIds.delete(id);

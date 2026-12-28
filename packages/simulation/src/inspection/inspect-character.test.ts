@@ -74,6 +74,7 @@ describe('inspectCharacter', () => {
         cooldowns: emptyCooldowns(),
       }),
       outcome: null,
+      otherPractice: [],
       actionTarget: null,
       relationships: [],
       beliefs: [],
@@ -122,6 +123,9 @@ describe('inspectCharacter', () => {
       buy: false,
       bring: false,
       burn: false,
+      loot: false,
+      haul: false,
+      bury: false,
     });
   });
 

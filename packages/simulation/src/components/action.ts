@@ -25,6 +25,9 @@ export const Action = {
     buy: [] as number[],
     bring: [] as number[],
     burn: [] as number[],
+    loot: [] as number[],
+    haul: [] as number[],
+    bury: [] as number[],
   } satisfies Record<ActionId, number[]>,
   // Stable ID of the other character during a social action. Empty otherwise.
   target: [] as string[],

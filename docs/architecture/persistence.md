@@ -217,7 +217,14 @@ model incrementally as simulation systems become real.
     `platform_identities`, version 6 gains `moderation_actions`, and
     version 7 gains `inspection_samples` for the dashboard graphs.
 -   **Snapshot format:** `PersistedWorld` in `packages/shared`, version
-    **39** (current `PERSISTED_WORLD_VERSION`): same as 38, with listener
+    **42** (current `PERSISTED_WORLD_VERSION`): same as 41, with
+    `otherPractice`, the completed visits toward another profession. A
+    version 41 save gains an empty list. Version **41**: same as 40, with a
+    stamped `burial` ground, `haul` and `bury` cooldowns, and `hauling`.
+    A version 40 save gains those cooldowns at 0, an empty hauling list,
+    and a burial ground if the map has none. Version **40**: same as 39,
+    with a `loot` cooldown. A version 39 save gains `cooldowns.loot` of 0.
+    Version **39**: same as 38, with listener
     `beliefs` from confide and believed bluffs. A version 38 save gains
     an empty list. Version **38**: pair `valence` and `trust`. A version
     37 save fills those with 0 and 0.5. Version **37**: same as 36, with timed

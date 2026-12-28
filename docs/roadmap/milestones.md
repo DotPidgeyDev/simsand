@@ -1,9 +1,9 @@
 # Implementation Roadmap
 
-**Status:** Active — Milestone 17 Social depth  
-**Version:** 1.34  
-**Last updated:** 2026-12-25  
-**Next:** Milestone 17 close-out (`docs/roadmap/closeout.md`). Foundation reads are live; the milestone stays open.
+**Status:** Milestone 18 complete — Milestone 19 Quest depth is next  
+**Version:** 1.37  
+**Last updated:** 2026-12-28  
+**Next:** Milestone 19 Quest depth (`docs/roadmap/notes/19-from-18.md`). Milestone 22 Village specialization and external trade can also start, since it depends only on Milestone 18.
 
 ## Guiding approach
 
@@ -999,7 +999,7 @@ When characters greet, comfort, keep, confide, bluff, give, trade, or finish lab
 
 - **Simulation remains authoritative.** Social and labour outcomes stay the Milestone 04/05 log events (`character.greeted`, transfers, `action.ended` labour, and so on). Expression does not choose actions or change relationships.
 - **Storytelling already scores those events.** Chronicle tiers gate the HTML feed and camera; labour completions are **minor** (bubble-only, sampled + cooldown). Ordinary idle/move completions stay quiet.
-- **Presentation inputs.** Age band (ordered lifespan fraction), profession, and listener age for social pairs. Behaviour traits are not double-dipped into line text. **Gender** remains absent. **Relationship / meeting tint** is parked on **Milestone 17**.
+- **Presentation inputs.** Age band (ordered lifespan fraction), profession, and listener age for social pairs. Behaviour traits are not double-dipped into line text. **Gender** remains absent. Milestone 17 tints a speech bubble from the pair: warm, cool, or cream.
 - **Prefer deterministic presentation over a second truth.** Template lines hashed from `eventId` keep every client in sync without an LLM in the tick loop.
 - **Client owns the ephemeral chrome.** Speech bubbles and short gestures live in PixiJS; cream pills for neutral talk (conflict red tint waits until conflict exists). Do not persist bubble text in the world save.
 - **Keep one fact, many views.** Debug history stays the full log; the chronicle stays the scored window; expression is a third, short-lived view over the same event.
@@ -1014,7 +1014,7 @@ When characters greet, comfort, keep, confide, bluff, give, trade, or finish lab
 ### Out of scope (trimmed or later)
 
 - Free-form multi-turn conversation; LLM in the tick loop; combat banter; dialog history replacing the chronicle.
-- Relationship-aware line tint → **Milestone 17**. Gender → when dialog needs it. Conflict red bubbles → when conflict is mapped.
+- Relationship-aware line tint shipped in Milestone 17. Gender → when dialog needs it. Conflict red bubbles → when conflict is mapped.
 
 ### Definition of done
 
@@ -1051,7 +1051,7 @@ Death leaves a body that matters for a while: it occupies space, holds or drops 
 - Full afterlife, religion, or faction funeral politics.
 - Inheritance / family claims on the body's stacks (wait for families).
 - Combat death variants before combat exists (old-age bodies are enough to start).
-- Haul / burial sites → **Milestone 18**. Deeper GroupEvent → **Milestone 17**.
+- Haul / burial sites → **Milestone 18**. Milestone 17 kept a quiet stranger from seeking an open pyre. Full RSVP, festivals, and new gathering kinds stay later.
 - Bury as a second rite verb (burn-only first pass).
 
 ### Definition of done
@@ -1087,7 +1087,7 @@ When fatigue calls for rest, characters travel to shelter and occupy a free slee
 
 - **Circadian sleep (day/night + rest-time need rates + stream cue)** — **Done** 2026-12-25. Notes: `docs/roadmap/notes/15-circadian.md`. Hand-off: `docs/roadmap/notes/17-from-circadian.md`.
 - **Downsides to sleeping outside** — deferred (`15-shelter.md`). Circadian sleep closed without an outdoor penalty.
-- **Preferences for sleeping arrangements** — deferred (prefer after Social depth relationship state).
+- **Preferences for sleeping arrangements** — deferred. Milestone 17 stored valence and did not take this.
 
 ### Out of scope for the first pass
 
@@ -1220,7 +1220,9 @@ Close-out locks are the circadian group in `regression.test.ts`.
 
 ## Milestone 17 — Social depth
 
-**Status: Active**
+**Status: Complete**
+
+Closed 2026-12-25. Hand-off: `docs/roadmap/notes/18-from-17.md`.
 
 Flesh out the social system beyond “met + meetings.” Work in order: assess what today’s verbs and graph actually do, grow **relationship state** so pairs carry meaning, then add dimensions and verbs that write into that state. Keep the strong spine (pair graph, shared log, social cooldowns, seek-known-person routing).
 
@@ -1263,34 +1265,49 @@ Start from `docs/roadmap/notes/17-social.md` and the hand-off in `docs/roadmap/n
 - [x] At least one former weak verb gains a real consequence, or is explicitly presentation-only.
 - [x] Belonging (or an agreed substitute / explicit “not needed”) is resolved per phase 1.
 - [x] New verbs/dimensions, if any, are gated on relationship state.
-- [ ] Regression covers relationship updates; notes for whatever follows are written.
+- [x] Regression covers relationship updates; notes for whatever follows are written.
+
+### What shipped (2026-12-25)
+
+Pairs store valence and trust. Every social completion writes that
+state, including give, buy, bring, and a keep that lasted. A bluff
+cools the pair. Listeners keep confide and believed-bluff reports.
+Comfort eases the neighbour’s worst need. Quiet loneliness walks
+toward company. Speech tints from the pair. Companion walk prefers
+warmth; keep, confide, and give prefer trust; comfort and bring can
+read a belief. Save format **39**. Close-out locks are the Milestone
+17 group in `regression.test.ts`. Directed bonds stay Milestone 21.
 
 ---
 
 ## Milestone 18 — Economy depth
 
-**Status: Planned**
+**Status: Complete**
+
+Closed 2026-12-28. Hand-off: `docs/roadmap/notes/19-from-18.md`.
 
 Enrich the goods / material / food loop the way Milestone 17 enriches social: assess what is already meaningful, land logistics that M09 left open, then grow catalog, jobs, and trade. Keep the strong spine (sparse inventories, pile renewal, profession labour order, skill yield, invariant checker).
 
-Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing first so labour visibility is measured fairly. Coordinate corpse inventory with Feedback decay and Milestone 14 rites.
+Start from `docs/roadmap/notes/18-economy.md` and the hand-off in `docs/roadmap/notes/18-from-17.md`. Phase 1 is agreed: the 2026-12-25 soak stands, targets are qualitative, and Phase 2 starts with stack routing, then loot. Prefer Feedback needs-balancing first so labour visibility is measured fairly. Coordinate corpse inventory with Feedback decay and Milestone 14 rites.
 
 ### Phase 1 — Assess
 
 - Measure how often work/gather/craft/dine/give/buy/bring fire vs free `eat`, and how profession/skill show up in seeded worlds.
 - Decide what is “real but shallow” vs under-used; set targets for a healthier economic loop on stream.
+- Agreed 2026-12-26: keep the existing soak; qualitative targets; stack routing before loot. See `docs/roadmap/notes/18-economy.md`.
 
 ### Phase 2 — Logistics spine
 
-- **Route to a stack** (and/or haul goals) so characters can seek items, not only tiles and people.
-- **Taking from a body** (loot) aligned with death, decay, and rites — one coherent rule for stacks on corpses.
+- **Route to a stack** (and/or haul goals) so characters can seek items, not only tiles and people. This lands first. `stackRoute` landed 2026-12-26; buy walks to a known living food holder.
+- **Taking from a body** (loot) aligned with death, decay, and rites — one coherent rule for stacks on corpses. This follows stack routing. `loot` landed 2026-12-26: one unit from a body, save **40**, leftovers vanish with burn or decay.
 - Persist and inspect any new goal/loot state; keep `economyViolations` honest.
+- **Haul and burial sites** share that corpse-inventory story. Landed 2026-12-27: stamped burial ground, `haul` and `bury`, save **41**. Burn-in-place stays the rite when empathy beats the haul or the map has no burial ground.
 
 ### Phase 3 — Enrichment
 
-- **Changing profession** (and any specialization beyond 2× own-job yield).
-- **Advanced trade** beyond adjacent 2-goods-for-1-food (prices, stock goals, longer-range exchange — without requiring full settlements).
-- Optional catalog growth (new items) only when logistics can move them.
+- **Changing profession** (and any specialization beyond 2× own-job yield). Landed 2026-12-27: five productive visits at another job change the profession and reset practice, save **42**. Further specialization is not included.
+- **Advanced trade** beyond adjacent 2-goods-for-1-food (prices, stock goals, longer-range exchange — without requiring full settlements). Phase 3 remeasured trade: buy fired on all three seeds, so existing trade was kept under the agreed conditional decision. Deferred to **Milestone 22** on 2026-12-28.
+- Optional catalog growth (new items) only when logistics can move them. Deferred to **Milestone 22**.
 
 ### Out of scope
 
@@ -1300,11 +1317,22 @@ Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing f
 
 ### Definition of done
 
-- [ ] Phase 1 assessment is written into the notes and agreed.
-- [ ] Route-to-stack (or agreed substitute) and body loot policy are implemented and saved.
-- [ ] Profession change and/or advanced trade landed, or explicitly deferred with a named follow-on.
-- [ ] Economy invariants and regression cover the new paths.
-- [ ] Notes for whatever follows are written under `docs/roadmap/notes/`.
+- [x] Phase 1 assessment is written into the notes and agreed. The soak, qualitative targets, and agreed decisions are in `docs/roadmap/notes/18-economy.md`.
+- [x] Route-to-stack (or agreed substitute) and body loot policy are implemented and saved. Haul and burial sites landed with that corpse-inventory story on 2026-12-27.
+- [x] Profession change and/or advanced trade landed, or explicitly deferred with a named follow-on. Profession change landed 2026-12-27.
+- [x] Economy invariants and regression cover the new paths.
+- [x] Notes for whatever follows are written under `docs/roadmap/notes/`.
+
+### What shipped (2026-12-28)
+
+Characters seek a named stack held by another character. They loot one unit
+from a body, or haul a body to a burial ground and bury it. A carried body is
+reserved for burial until dropped. Five productive visits at another
+profession's job change a character's profession and reset practice. Save
+format **42**. Close-out locks are the Milestone 18 group in
+`packages/simulation/src/regression.test.ts`. Advanced trade and catalog
+growth moved to Milestone 22; bring visibility and needs pacing moved to
+Milestone 20.
 
 ---
 
@@ -1314,7 +1342,7 @@ Start from `docs/roadmap/notes/18-economy.md`. Prefer Feedback needs-balancing f
 
 Elaborate expeditions and their tales. Milestone 16 gave each return one of thirty saved lines, chosen apart from the outcome. This pass makes the tale matter.
 
-Start from `docs/roadmap/notes/19-quests.md`. Economy logistics from Milestone 18 should be in place first, so a tale can pay in goods the village can actually move.
+Start from `docs/roadmap/notes/19-quests.md` and the hand-off in `docs/roadmap/notes/19-from-18.md`. Economy logistics from Milestone 18 should be in place first, so a tale can pay in goods the village can actually move.
 
 ### In scope
 
@@ -1402,6 +1430,66 @@ Characters can hold a different view of the same pair, a listener can answer or 
 - [ ] A stale or contradicted belief no longer drives comfort or bring.
 - [ ] The 1,000-entity tick stays within the current budget.
 - [ ] Regression covers the migrated social contract; notes for whatever follows are written.
+
+---
+
+## Milestone 22 — Village specialization and external trade
+
+**Status: Planned — requires Milestone 18**
+
+Villages use their seeded resources to gather low-tier goods, craft higher-tier goods, and trade for what they lack. A metal-rich village with little food exports metal goods for food. A food-rich village exports surplus food or water for wood and metal, crafts useful items, and sells those products.
+
+Start from `docs/roadmap/notes/22-external-trade.md`. This milestone takes over the advanced trade deferred from Milestone 18. It is numbered 22 to keep the existing milestone numbers; it depends only on Milestone 18.
+
+### Extends Milestone 18
+
+- Append resources and crafted items to the sparse inventory catalog, and add data-defined recipes beside the existing work, gather, and craft actions.
+- Extend renewable piles with seed-dependent resource abundance.
+- Reuse `stackRoute`, atomic item transfers, profession labour order, skill yield, and profession change.
+- Apply the existing loot, burn, decay, and burial rules to new items.
+- Keep local buy, give, and bring between villagers.
+- Extend saves, inspection, the log, the chronicle, and `economyViolations` to the trader and communal storage.
+
+### In scope
+
+1. Define a small catalog of raw resources and crafted goods, and generate villages with different resource abundances.
+2. Add a visible trader who visits a specific point each day with limited stock and a limited demand for certain items. Villagers trade from their own inventories at fixed ratios, and the trader leaves.
+3. Add communal storage, with explicit deposit and withdrawal rules, that villagers can use to trade with the trader.
+4. Give crafted goods local uses and add sinks so items do not accumulate indefinitely.
+
+### Later
+
+- A dynamic market that responds to supply and demand and is consistent across simulations.
+- Trade of goods between simulation instances.
+
+### Potential pitfalls
+
+- Free eating and drinking can make imported food and exported water unimportant.
+- Items accumulate without consumption, spoilage, or wear.
+- Trade loops can create value without labour; integer barter leaves remainders.
+- Barter can fail when the trader lacks what a villager needs, and early arrivals can exhaust limited stock.
+- Communal storage needs clear ownership and access rules.
+- A daily visit can pull the whole village away from labour.
+- Villagers may all switch to the most profitable profession.
+- Some seeds may be unable to obtain essential goods.
+- The external trader may crowd out trade between villagers.
+- More item types increase routing costs against the 10 ms, 1,000-entity tick budget.
+- Saves must restore a visit in progress and account for imports and exports.
+- Dynamic prices can oscillate, and trade between instances can duplicate or lose goods when worlds pause or restore saves.
+
+### Out of scope
+
+- Full settlements, factions, wages, and territory.
+- Retuning needs or free eating; that stays with Feedback / Milestone 20.
+- The directed social model of Milestone 21.
+
+### Definition of done
+
+- [ ] Different seeds produce visibly different resources, crafting, and exports.
+- [ ] A visible daily trader arrives, trades at fixed ratios from personal inventories and communal storage, and leaves.
+- [ ] Trader visits and communal storage survive a save, appear in inspection, and satisfy the economy invariants.
+- [ ] Existing local trade and the 1,000-entity tick budget still hold.
+- [ ] Regression covers the new paths, and notes for whatever follows are written under `docs/roadmap/notes/`.
 
 ---
 

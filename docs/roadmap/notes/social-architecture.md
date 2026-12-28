@@ -10,8 +10,9 @@ Keep the fixed tick and the log spine. Replace the Milestone 17 shared
 pair record with directed bonds, social intents, and a short listener
 interaction. Do not add a general event bus.
 
-Milestone 17 close-out locks the current contract. This milestone is
-scheduled after Milestone 20.
+Milestone 17 close-out locked the current contract. This milestone is
+scheduled after Milestone 20. Economy depth does not need a reply or a
+one-sided bond, so this pass stays after the emergence trials.
 
 ## What ships before this milestone
 

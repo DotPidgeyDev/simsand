@@ -70,7 +70,7 @@ Cross-ref Milestone 17 assessment in `17-social.md`.
 | --- | --- | --- |
 | **Circadian sleep** (day/night bias, rest slows hunger/thirst, stream cue) | **Done** | Closed 2026-12-25. Night peak, half rest-time gain, and stream wash shipped. Hand-off: `17-from-circadian.md`. |
 | Sleeping outside | Deferred | Circadian sleep closed without an outdoor penalty. Outdoor rest still has no recovery hit. |
-| Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Wait for Social depth (17) relationship state if valence should drive it. |
+| Arrangement preferences | Deferred | Prefer spots near friends / away from strangers; personality. Milestone 17 stored valence and did not take this. Still deferred. |
 
 ## Design notes after landing
 

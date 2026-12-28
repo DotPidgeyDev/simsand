@@ -88,6 +88,7 @@ export { createWorldDelta } from './systems/delta.js';
 
 export { placeGeneratedNodes } from './economy/nodes.js';
 export { placeGeneratedShelters, generateShelterSites, SHELTER_CAPACITY } from './shelter/shelter.js';
+export { placeGeneratedBurials } from './burial/burial.js';
 
 export {
   DEFAULT_MAP_WIDTH,
@@ -98,6 +99,8 @@ export {
   generateResourceNodes,
   getTile,
   stampShelters,
+  stampBurials,
+  BURIAL_SIDE,
   toWorldMapData,
   fromWorldMapData,
 } from './core/map.js';

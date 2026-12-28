@@ -12,6 +12,7 @@ const WATER = TERRAIN_TYPES.indexOf('water');
 const ROCK = TERRAIN_TYPES.indexOf('rock');
 const CAMP = TERRAIN_TYPES.indexOf('camp');
 const SHELTER = TERRAIN_TYPES.indexOf('shelter');
+const BURIAL = TERRAIN_TYPES.indexOf('burial');
 
 // Proportions of the map, chosen by quantile so every seed gets a similar
 // amount of each terrain.
@@ -25,12 +26,18 @@ const CAMP_FRACTION = 0.015;
 export const SHELTER_BUILDING_SIDE = 6;
 // Chebyshev gap from any camp tile so labour and sleep stay separate.
 const SHELTER_CAMP_CLEARANCE = 2;
+// One burial ground. Smaller than the sleep building, kept clear of camps and shelter.
+export const BURIAL_SIDE = 4;
+const BURIAL_CLEARANCE = 2;
+// Outside the village, but close enough to carry a body there before it decays.
+const BURIAL_DISTANCE = 14;
 
 // Keeps the terrain stream independent of other uses of the world seed.
 const MAP_SEED_SALT = 0x9e3779b9;
 const ROCK_SEED_SALT = 0x6a09e667;
 const CAMP_SEED_SALT = 0xbb67ae85;
 const SHELTER_SEED_SALT = 0xa54ff53a;
+const BURIAL_SEED_SALT = 0x243f6a88;
 const NODE_SEED_SALT = 0x3c6ef372;
 
 // A grass tile's pile. Small enough that most grass is empty, large enough
@@ -87,6 +94,7 @@ export function generateWorldMap(
   stampRocks(map, seed);
   stampCamps(map, seed);
   stampShelters(map, seed);
+  stampBurials(map, seed);
 
   return map;
 }
@@ -168,6 +176,95 @@ export function stampShelters(map: WorldMap, seed: number, occupied: ReadonlySet
   }
 }
 
+// One burial ground on grass, clear of camps and the sleep building. Own salt
+// so older saves can gain it without moving earlier terrain.
+export function stampBurials(map: WorldMap, seed: number, occupied: ReadonlySet<number> = new Set()): void {
+  if ([...map.tiles].some((tile) => tile === BURIAL)) return;
+
+  const camps: Array<{ x: number; y: number }> = [];
+  const shelters: Array<{ x: number; y: number }> = [];
+
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const tile = map.tiles[y * map.width + x];
+      if (tile === CAMP) camps.push({ x, y });
+      if (tile === SHELTER) shelters.push({ x, y });
+    }
+  }
+
+  const side = BURIAL_SIDE;
+  const random = createRandom((seed ^ BURIAL_SEED_SALT) >>> 0);
+  let best: { x: number; y: number; score: number } | undefined;
+
+  for (let y = 0; y <= map.height - side; y++) {
+    for (let x = 0; x <= map.width - side; x++) {
+      if (!burialFootprintFits(map, x, y, side, camps, shelters, occupied)) continue;
+
+      const cx = x + (side - 1) / 2;
+      const cy = y + (side - 1) / 2;
+      const toShelter = nearestLandmarkDistSq(cx, cy, shelters);
+      const toCamp = nearestLandmarkDistSq(cx, cy, camps);
+      // Prefer the edge of the village, a short walk from sleep or labour.
+      const landmark = toShelter ?? toCamp;
+      const score = (landmark === undefined
+        ? Math.hypot(cx - (map.width - 1) / 2, cy - (map.height - 1) / 2)
+        : Math.abs(Math.sqrt(landmark) - BURIAL_DISTANCE) + (toCamp === undefined ? 0 : Math.sqrt(toCamp) * 0.1))
+        + random() * 0.01;
+
+      if (!best || score < best.score) best = { x, y, score };
+    }
+  }
+
+  if (!best) return;
+
+  for (let y = best.y; y < best.y + side; y++) {
+    for (let x = best.x; x < best.x + side; x++) {
+      map.tiles[y * map.width + x] = BURIAL;
+    }
+  }
+
+  routeFields.delete(map);
+  burialPresence.delete(map);
+}
+
+const burialPresence = new WeakMap<WorldMap, boolean>();
+
+export function mapHasBurial(map: WorldMap): boolean {
+  const cached = burialPresence.get(map);
+
+  if (cached !== undefined) return cached;
+
+  const present = map.tiles.includes(BURIAL);
+  burialPresence.set(map, present);
+  return present;
+}
+
+function burialFootprintFits(
+  map: WorldMap,
+  originX: number,
+  originY: number,
+  side: number,
+  camps: ReadonlyArray<{ x: number; y: number }>,
+  shelters: ReadonlyArray<{ x: number; y: number }>,
+  occupied: ReadonlySet<number>,
+): boolean {
+  for (let y = originY; y < originY + side; y++) {
+    for (let x = originX; x < originX + side; x++) {
+      const index = y * map.width + x;
+
+      if (map.tiles[index] !== GRASS || occupied.has(index)) return false;
+
+      for (const landmark of [...camps, ...shelters]) {
+        if (Math.max(Math.abs(landmark.x - x), Math.abs(landmark.y - y)) < BURIAL_CLEARANCE) {
+          return false;
+        }
+      }
+    }
+  }
+
+  return true;
+}
+
 function nearestLandmarkDistSq(
   x: number,
   y: number,
@@ -245,6 +342,7 @@ interface RouteField {
   water: Array<TerrainRoute | undefined>;
   land: Array<TerrainRoute | undefined>;
   camp: Array<TerrainRoute | undefined>;
+  burial: Array<TerrainRoute | undefined>;
 }
 
 const routeFields = new WeakMap<WorldMap, RouteField>();
@@ -314,6 +412,7 @@ function routeField(map: WorldMap): RouteField {
     water: routesToward(map, (index) => map.tiles[index] === WATER),
     land: routesToward(map, (index) => map.tiles[index] !== WATER && map.tiles[index] !== ROCK),
     camp: routesToward(map, (index) => map.tiles[index] === CAMP),
+    burial: routesToward(map, (index) => map.tiles[index] === BURIAL),
   };
 
   routeFields.set(map, field);
@@ -432,7 +531,7 @@ export function nearestTerrainTile(
   map: WorldMap,
   x: number,
   y: number,
-  kind: 'water' | 'land' | 'camp',
+  kind: 'water' | 'land' | 'camp' | 'burial',
 ): TerrainRoute | undefined {
   const tileX = Math.min(map.width - 1, Math.max(0, Math.floor(x)));
   const tileY = Math.min(map.height - 1, Math.max(0, Math.floor(y)));

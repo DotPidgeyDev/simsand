@@ -774,6 +774,7 @@
               ${metric('Bonds', String(stats.relationships))}
               ${metric('Renown', String(entity.renown))}
               ${metric('Practice', String(entity.practice))}
+              ${entity.otherPractice?.length ? metric('Other practice', entity.otherPractice.map((entry) => `${entry.profession} ${entry.count}`).join(', ')) : ''}
               ${metric('Trust', stats.meanTrust.toFixed(2))}
             </div>
             <h3>Inventory</h3>

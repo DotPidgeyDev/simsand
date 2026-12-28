@@ -14,7 +14,7 @@ import {
 
 function terrainCounts(seed: number) {
   const map = generateWorldMap(seed);
-  const counts = { grass: 0, dirt: 0, water: 0, rock: 0, camp: 0, shelter: 0 };
+  const counts = { grass: 0, dirt: 0, water: 0, rock: 0, camp: 0, shelter: 0, burial: 0 };
 
   for (const tile of map.tiles) {
     counts[TERRAIN_TYPES[tile]]++;
@@ -34,7 +34,7 @@ describe('world map', () => {
   });
 
   it.each([1, 12345, 987654])('gives seed %i a mostly-grass map with water and dirt', (seed) => {
-    const { grass, dirt, water, rock, camp, shelter } = terrainCounts(seed);
+    const { grass, dirt, water, rock, camp, shelter, burial } = terrainCounts(seed);
     const total = 64 * 64;
 
     expect(water / total).toBeCloseTo(0.12, 1);
@@ -46,6 +46,26 @@ describe('world map', () => {
     expect(camp / total).toBeGreaterThan(0);
     expect(camp / total).toBeLessThan(0.02);
     expect(shelter).toBe(36);
+    expect(burial).toBe(16);
+  });
+
+  it.each([1, 3, 7, 99, 12345])('places the burial ground near the village for seed %i', (seed) => {
+    const map = generateWorldMap(seed);
+    let distance = Infinity;
+
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (TERRAIN_TYPES[map.tiles[i]] !== 'burial') continue;
+      for (let j = 0; j < map.tiles.length; j++) {
+        if (TERRAIN_TYPES[map.tiles[j]] !== 'shelter') continue;
+        distance = Math.min(distance, Math.hypot(
+          (i % map.width) - (j % map.width),
+          Math.floor(i / map.width) - Math.floor(j / map.width),
+        ));
+      }
+    }
+
+    expect(distance).toBeGreaterThanOrEqual(2);
+    expect(distance).toBeLessThanOrEqual(20);
   });
 
   it('looks up tiles by integer coordinates and returns undefined outside the map', () => {

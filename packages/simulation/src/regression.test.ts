@@ -14,7 +14,7 @@ import { Position } from './components/position.js';
 import { Profession } from './components/profession.js';
 import { Velocity } from './components/velocity.js';
 import { createSimulationClock } from './core/clock.js';
-import { RESOURCE_NODE_STOCK, createWorldMap, generateWorldMap, routeToTile, routesToward } from './core/map.js';
+import { RESOURCE_NODE_STOCK, createWorldMap, fromWorldMapData, generateWorldMap, routeToTile, routesToward, stampBurials, toWorldMapData } from './core/map.js';
 import type { WorldMap } from './core/map.js';
 import { capturePersistedWorld, restorePersistedWorld, upgradePersistedWorld } from './core/persistence.js';
 import { createSimulationRunner, tickSimulation } from './core/runner.js';
@@ -39,14 +39,17 @@ import { tuning } from './tuning.js';
 import { createWorldSnapshot } from './systems/snapshot.js';
 import { acknowledgePendingLog } from './history/records.js';
 import { inspectCharacter, inspectCharacterHistory } from './inspection/inspect-character.js';
-import { LOG_LIMIT, recordActionEnding } from './log/events.js';
+import { LOG_LIMIT, recordActionEnding, recordBurning } from './log/events.js';
+import { carriedCorpseId, startHaul } from './burial/burial.js';
+import { lootRoute, stackRoute } from './economy/stacks.js';
 import { ACTION_BIAS, ACTION_COOLDOWN_SECONDS, ACTION_PREFERENCES, LABOUR_BASE, MIN_ACTION_SECONDS, PROFESSION_LABOUR, SOCIAL_ACTIONS, SOCIAL_COOLDOWN_SECONDS, WANDER_WEIGHT, actionBias, actionUtilities, chooseAction, readActionOutcome, updateActions } from './systems/actions.js';
 import { HUNGER_GAIN_PER_SECOND, HUNGER_RECOVERED_AT, HUNGER_RESUME_AT, updateNeeds } from './systems/needs.js';
 import { lifespanSeconds, updateLifecycle } from './systems/lifecycle.js';
-import { companionRoute } from './social/companion.js';
+import { companionRoute, companyRoute } from './social/companion.js';
+import { rememberBelief } from './social/beliefs.js';
 import { rememberMeeting } from './social/relationships.js';
 import { updateMovement } from './systems/movement.js';
-import { chronicleSince } from './storytelling/chronicle.js';
+import { chronicleEntryFromEvent, chronicleSince } from './storytelling/chronicle.js';
 
 // The live world is seed 12345. The name, sprite, attributes, needs and bias
 // are what its saves already stored. The age is what a new character of that
@@ -112,6 +115,9 @@ describe('saved character regression', () => {
         dine: -0.03395909960381687,
         bring: -0.04536152319051326,
         burn: -0.0001910445047542453,
+        loot: -0.020854082237929106,
+        haul: 0.03855174942873418,
+        bury: 0.022419131407514215,
       },
     });
 
@@ -154,6 +160,9 @@ describe('saved character regression', () => {
         dine: 0.001837380067445338,
         bring: -0.04987590110395104,
         burn: -0.0005632677813991905,
+        loot: 0.048835576279088855,
+        haul: 0.006337502808310092,
+        bury: 0.008843867294490338,
       },
     });
   });
@@ -1518,7 +1527,19 @@ describe('milestone 09 behaviour', () => {
       delete (entity.cooldowns as Record<string, unknown>).bring;
     }
 
-    expect(upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0])).toEqual(current);
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    const expected = structuredClone(current);
+    const map = fromWorldMapData(expected.map);
+    const occupied = new Set<number>();
+    for (const entity of expected.entities) {
+      const tileX = Math.min(map.width - 1, Math.max(0, Math.floor(entity.x)));
+      const tileY = Math.min(map.height - 1, Math.max(0, Math.floor(entity.y)));
+      occupied.add(tileY * map.width + tileX);
+    }
+    stampBurials(map, expected.seed, occupied);
+    expected.map = toWorldMapData(map);
+
+    expect(upgraded).toEqual(expected);
   });
 });
 
@@ -1639,8 +1660,8 @@ describe('milestone 12 feedback behaviour', () => {
 // Milestone 14 Corpse rites. Burn in place with a thin pyre gathering.
 describe('milestone 14 corpse rites', () => {
   it('appends burn and gatherings, and upgrades a version 31 save', () => {
-    expect(ACTION_IDS.slice(17)).toEqual(['burn']);
-    expect(SIMULATION_LOG_TYPES.slice(-1)).toEqual(['character.burned']);
+    expect(ACTION_IDS.slice(17, 18)).toEqual(['burn']);
+    expect(SIMULATION_LOG_TYPES.slice(22, 23)).toEqual(['character.burned']);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(33);
 
     const world = createSimulationWorld(generateWorldMap(7), 7);
@@ -1841,5 +1862,436 @@ describe('circadian sleep', () => {
       status: 'rejected',
       reason: 'night',
     });
+  });
+});
+
+// Milestone 17 Social depth. Pairs store valence and trust, listeners keep
+// beliefs, and a few choices read that state. The detailed cases are in
+// `social/social.test.ts`. A later social rewrite must migrate this
+// contract; it must not drop it quietly.
+describe('milestone 17 social depth', () => {
+  it('stores pair meaning, upgrades older pairs, and restores beliefs', () => {
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(39);
+
+    const { world, left } = beside();
+    Personality.sociability[left] = 1;
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect([...world.relationships.values()][0]).toMatchObject({
+      meetings: 1,
+      valence: 0.05,
+      trust: 0.52,
+    });
+    expect(inspectCharacter(world, 'left')?.relationships[0]).toMatchObject({
+      otherId: 'right',
+      valence: 0.05,
+      trust: 0.52,
+    });
+
+    const current = capturePersistedWorld(world, createSimulationClock(), world.seed);
+    const older = {
+      ...structuredClone(current),
+      version: 37 as const,
+      relationships: current.relationships.map(({ valence: _valence, trust: _trust, ...record }) => record),
+    };
+    delete (older as { beliefs?: unknown }).beliefs;
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.relationships[0]).toMatchObject({ valence: 0, trust: 0.5 });
+    expect(upgraded.beliefs).toEqual([]);
+
+    rememberBelief(world, 'right', 'left', { hunger: 0.6, thirst: 0.1, fatigue: 0.1 }, 'told', 0, 'confide');
+    const restored = restorePersistedWorld(structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed))).world;
+    expect(inspectCharacter(restored, 'right')?.beliefs).toEqual(inspectCharacter(world, 'right')?.beliefs);
+  });
+
+  it('cools a pair on a bluff, and a give still writes the pair', () => {
+    const { world, left } = beside();
+    Personality.sociability[left] = 1;
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+    afterSocialBreak(left);
+    Personality.sociability[left] = 0;
+    Personality.honesty[left] = 0;
+    Needs.hunger[left] = 0.2;
+    updateActions(world, 0.1);
+    Action.elapsed[left] = MIN_ACTION_SECONDS;
+    updateActions(world, 0.1);
+
+    expect(readActionOutcome(left)).toEqual({ action: 'bluff', result: 'completed' });
+    expect([...world.relationships.values()][0]).toMatchObject({
+      valence: 0.01,
+      trust: 0.48,
+    });
+
+    const gift = beside();
+    rememberMeeting(gift.world, 'left', 'right', 'met', 0);
+    grantItem(gift.world, 'left', 'goods', 1);
+    Action.kind[gift.left] = ACTION_IDS.indexOf('give');
+    Action.target[gift.left] = 'right';
+    Action.elapsed[gift.left] = MIN_ACTION_SECONDS;
+    updateActions(gift.world, 0.1);
+
+    expect(gift.world.relationships.get('left\tright')).toMatchObject({
+      meetings: 2,
+      valence: 0.05,
+      trust: 0.54,
+    });
+  });
+
+  it('reads valence, trust, and a kept belief when choosing', () => {
+    const world = createSimulationWorld(createWorldMap(16, 8, 'grass'));
+    const ada = createCharacter(world, {
+      id: 'ada',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'bea',
+      x: 6.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(world, {
+      id: 'cy',
+      x: 8.5,
+      y: 3.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    Needs.hunger[ada] = 0.2;
+    Needs.thirst[ada] = 0.2;
+    Needs.fatigue[ada] = 0.2;
+    Personality.curiosity[ada] = 0;
+    Personality.industriousness[ada] = 0;
+    Personality.loyalty[ada] = 1;
+    Personality.sociability[ada] = 0;
+    rememberMeeting(world, 'ada', 'bea', 'warm', 0);
+    rememberMeeting(world, 'ada', 'cy', 'met', 0);
+    rememberMeeting(world, 'ada', 'cy', 'met', 1);
+    world.relationships.get('ada\tbea')!.valence = 0.2;
+    world.relationships.get('ada\tcy')!.valence = 0.05;
+    expect(companionRoute(world, ada, 'ada')?.id).toBe('bea');
+
+    const keep = beside();
+    rememberMeeting(keep.world, 'left', 'right', 'prior', 0);
+    createCharacter(keep.world, {
+      id: 'zed',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    rememberMeeting(keep.world, 'left', 'zed', 'prior-zed', 0);
+    keep.world.relationships.get('left\tzed')!.trust = 0.8;
+    keep.world.relationships.get('left\tright')!.trust = 0.5;
+    Personality.loyalty[keep.left] = 1;
+    Personality.sociability[keep.left] = 0;
+    updateActions(keep.world, 0.1);
+    expect(ACTION_IDS[Action.kind[keep.left]]).toBe('keep');
+    expect(Action.target[keep.left]).toBe('zed');
+
+    const care = beside();
+    Personality.empathy[care.left] = 1;
+    rememberMeeting(care.world, 'left', 'right', 'prior', 0);
+    rememberBelief(care.world, 'left', 'right', { hunger: 0.6, thirst: 0.1, fatigue: 0.1 }, 'told', 0, 'confide');
+    updateActions(care.world, 0.1);
+    expect(ACTION_IDS[Action.kind[care.left]]).toBe('comfort');
+    expect(Action.target[care.left]).toBe('right');
+  });
+
+  it('eases a comforted need, seeks company when alone, and tints speech from the pair', () => {
+    const comfort = beside();
+    Personality.empathy[comfort.left] = 1;
+    Needs.hunger[comfort.right] = 0.6;
+    updateActions(comfort.world, 0.1);
+    expect(ACTION_IDS[Action.kind[comfort.left]]).toBe('comfort');
+    const before = Needs.hunger[comfort.right]!;
+    Needs.thirst[comfort.right] = 0.1;
+    Needs.fatigue[comfort.right] = 0.1;
+    Action.kind[comfort.right] = ACTION_IDS.indexOf('idle');
+    Condition.eating[comfort.right] = 0;
+    updateNeeds(comfort.world, 1);
+    expect(Needs.hunger[comfort.right]).toBeLessThan(before);
+
+    const lonely = createSimulationWorld(createWorldMap(16, 8, 'grass'));
+    const seeker = createCharacter(lonely, {
+      id: 'seeker',
+      x: 1.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    createCharacter(lonely, {
+      id: 'near',
+      x: 6.5,
+      y: 2.5,
+      velocityX: 0,
+      velocityY: 0,
+      color: 0xffffff,
+      sprite: 'wanderer',
+    });
+    Needs.hunger[seeker] = 0.2;
+    Needs.thirst[seeker] = 0.2;
+    Needs.fatigue[seeker] = 0.2;
+    Personality.curiosity[seeker] = 0;
+    Personality.industriousness[seeker] = 0;
+    Personality.sociability[seeker] = 1;
+    Personality.loyalty[seeker] = 0;
+    expect(companyRoute(lonely, seeker, 'seeker')?.id).toBe('near');
+
+    const pair = beside();
+    rememberMeeting(pair.world, 'left', 'right', 'log-0', 0);
+    const greet = {
+      eventId: 'log-1',
+      type: 'character.greeted' as const,
+      tick: 1,
+      elapsedSeconds: 1,
+      participants: ['left', 'right'],
+      location: { x: 2.5, y: 2.5 },
+      payload: { action: 'greet' as const, result: 'completed' as const, initiator: 'left' },
+    };
+    expect(chronicleEntryFromEvent(greet, { world: pair.world })?.tint).toBeUndefined();
+    pair.world.relationships.get('left\tright')!.meetings = 4;
+    expect(chronicleEntryFromEvent(greet, { world: pair.world })?.tint).toBe('warm');
+    pair.world.relationships.get('left\tright')!.valence = -0.01;
+    expect(chronicleEntryFromEvent(greet, { world: pair.world })?.tint).toBe('cool');
+  });
+});
+
+// Milestone 18 economy depth. Logistics, corpse disposal and profession
+// change are part of the world's contract.
+describe('milestone 18 economy depth', () => {
+  function village() {
+    const map = createWorldMap(16, 6, 'grass');
+    map.tiles[2 * 16 + 14] = TERRAIN_TYPES.indexOf('burial');
+    map.tiles[5 * 16 + 0] = TERRAIN_TYPES.indexOf('camp');
+    const world = createSimulationWorld(map, 1);
+    const make = (id: string, x: number, profession: ProfessionId = 'worker') => {
+      const eid = createCharacter(world, {
+        id, x, y: 2.5, velocityX: 1, velocityY: 0, color: 0xffffff, sprite: 'wanderer', profession,
+      });
+      Needs.hunger[eid] = 0.2;
+      Needs.thirst[eid] = 0.2;
+      Needs.fatigue[eid] = 0.2;
+      Personality.curiosity[eid] = 0;
+      Personality.industriousness[eid] = 0;
+      Personality.sociability[eid] = 0;
+      Personality.empathy[eid] = 0;
+      Personality.loyalty[eid] = 0;
+      Personality.honesty[eid] = 0.5;
+      Personality.greed[eid] = 0;
+      return eid;
+    };
+    const die = (eid: number) => {
+      Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
+      Lifecycle.diedAt[eid] = world.elapsedSeconds;
+    };
+    return { world, make, die };
+  }
+
+  function run(world: SimulationWorld, seconds: number, done: () => boolean = () => false) {
+    for (let i = 0; i < seconds * 10 && !done(); i++) {
+      updateActions(world, 0.1);
+      updateMovement(world, 0.1);
+    }
+  }
+
+  const roundTrip = (world: SimulationWorld) =>
+    restorePersistedWorld(structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed))).world;
+
+  it('keeps the economy catalogs and upgrades a version 39 world', () => {
+    expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(42);
+    expect(ITEM_IDS.slice(0, 3)).toEqual(['goods', 'material', 'food']);
+    expect(ACTION_IDS.slice(18, 21)).toEqual(['loot', 'haul', 'bury']);
+    expect(TERRAIN_TYPES.slice(0, 7)).toEqual(['grass', 'dirt', 'water', 'rock', 'camp', 'shelter', 'burial']);
+    const burned = SIMULATION_LOG_TYPES.indexOf('character.burned');
+    expect(SIMULATION_LOG_TYPES.slice(burned, burned + 4)).toEqual([
+      'character.burned', 'character.hauled', 'character.buried', 'character.professionChanged',
+    ]);
+    expect(generateWorldMap(12345).tiles.filter((tile) => tile === TERRAIN_TYPES.indexOf('burial'))).toHaveLength(16);
+
+    const { world, make } = village();
+    make('ada', 2.5);
+    grantItem(world, 'ada', 'food', 2);
+    const older = structuredClone(capturePersistedWorld(world, createSimulationClock(), world.seed)) as unknown as Record<string, unknown>;
+    older.version = 39;
+    delete older.hauling;
+    delete older.otherPractice;
+    const olderMap = older.map as { tiles: number[] };
+    olderMap.tiles = olderMap.tiles.map((tile) => tile === TERRAIN_TYPES.indexOf('burial') ? TERRAIN_TYPES.indexOf('grass') : tile);
+    for (const entity of older.entities as Array<{ cooldowns: Record<string, number> }>) {
+      delete entity.cooldowns.loot;
+      delete entity.cooldowns.haul;
+      delete entity.cooldowns.bury;
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.hauling).toEqual([]);
+    expect(upgraded.otherPractice).toEqual([]);
+    expect(upgraded.map.tiles).toContain(TERRAIN_TYPES.indexOf('burial'));
+    const restored = restorePersistedWorld(upgraded).world;
+    expect(heldQuantity(restored, 'ada', 'food')).toBe(2);
+    expect(economyViolations(restored)).toEqual([]);
+  });
+
+  it('walks to a known living holder of a named item and buys food', () => {
+    const { world, make, die } = village();
+    const buyer = make('buyer', 1.5);
+    const stranger = make('stranger', 3.5);
+    const seller = make('seller', 8.5);
+    const dead = make('dead', 2.5);
+    die(dead);
+    Personality.greed[buyer] = 1;
+    grantItem(world, 'buyer', 'goods', FOOD_PRICE);
+    grantItem(world, 'stranger', 'food', 1);
+    grantItem(world, 'seller', 'food', 1);
+    grantItem(world, 'dead', 'food', 1);
+    rememberMeeting(world, 'buyer', 'seller', 'met', 0);
+    rememberMeeting(world, 'buyer', 'dead', 'met-dead', 0);
+
+    expect(stackRoute(world, buyer, 'buyer', 'food', { knownOnly: true, livingOnly: true })?.id).toBe('seller');
+    expect(stackRoute(world, buyer, 'buyer', 'material')).toBeUndefined();
+
+    removeCharacter(world, 'dead');
+    Position.y[stranger] = 5.5;
+    run(world, 30, () => heldQuantity(world, 'buyer', 'food') > 0);
+
+    expect(heldQuantity(world, 'buyer', 'food')).toBe(1);
+    expect(heldQuantity(world, 'buyer', 'goods')).toBe(0);
+    expect(heldQuantity(world, 'seller', 'food')).toBe(0);
+    expect(world.log.some((event) => event.type === 'item.traded')).toBe(true);
+    expect(economyViolations(world)).toEqual([]);
+  });
+
+  it('loots one unit from a body and leaves the rest until the body is burned', () => {
+    const { world, make, die } = village();
+    const taker = make('taker', 2.5);
+    const dead = make('bod', 3.5);
+    die(dead);
+    Personality.greed[taker] = 1;
+    grantItem(world, 'bod', 'goods', 2);
+    grantItem(world, 'bod', 'material', 1);
+
+    run(world, 10, () => heldQuantity(world, 'taker', 'goods') > 0);
+
+    expect(heldQuantity(world, 'taker', 'goods')).toBe(1);
+    expect(heldQuantity(world, 'bod', 'goods')).toBe(1);
+    expect(heldQuantity(world, 'bod', 'material')).toBe(1);
+    expect(world.relationships.size).toBe(0);
+
+    const restored = roundTrip(world);
+    expect(heldQuantity(restored, 'bod', 'goods')).toBe(1);
+    const host = restored.entityIds.get('taker')!;
+    expect(recordBurning(restored, host, 'taker', 'bod')).toBeDefined();
+    expect(restored.entityIds.has('bod')).toBe(false);
+    expect(restored.inventories.has('bod')).toBe(false);
+    expect(heldQuantity(restored, 'taker', 'goods')).toBe(1);
+    expect(economyViolations(restored)).toEqual([]);
+  });
+
+  it('reserves a carried body across a save and buries it with its remaining stacks', () => {
+    const { world, make, die } = village();
+    const hauler = make('ada', 2.5);
+    const dead = make('bod', 3.5);
+    die(dead);
+    Personality.industriousness[hauler] = 1;
+    grantItem(world, 'bod', 'material', 2);
+
+    run(world, 10, () => world.hauling.has('ada'));
+    expect(carriedCorpseId(world, 'ada')).toBe('bod');
+
+    const restored = roundTrip(world);
+    expect(carriedCorpseId(restored, 'ada')).toBe('bod');
+    expect(heldQuantity(restored, 'bod', 'material')).toBe(2);
+    const carrier = restored.entityIds.get('ada')!;
+    expect(recordBurning(restored, carrier, 'ada', 'bod')).toBeUndefined();
+    expect(lootRoute(restored, carrier, 'ada')).toBeUndefined();
+
+    run(restored, 40, () => !restored.entityIds.has('bod'));
+    expect(restored.entityIds.has('bod')).toBe(false);
+    expect(restored.inventories.has('bod')).toBe(false);
+    expect(restored.hauling.size).toBe(0);
+    expect(heldQuantity(restored, 'ada', 'material')).toBe(0);
+    expect(restored.log.some((event) => event.type === 'character.buried')).toBe(true);
+    expect(economyViolations(restored)).toEqual([]);
+  });
+
+  it('drops a carried body when its hauler is removed, and burns when empathy wins', () => {
+    const { world, make, die } = village();
+    make('ada', 2.5);
+    const mourner = make('cora', 3.5);
+    const dead = make('bod', 2.5);
+    die(dead);
+    Personality.empathy[mourner] = 1;
+    Personality.industriousness[mourner] = 0.2;
+
+    startHaul(world, 'ada', 'bod');
+    removeCharacter(world, 'ada');
+    expect(world.hauling.size).toBe(0);
+    expect(world.entityIds.has('bod')).toBe(true);
+
+    updateActions(world, 0.1);
+    expect(ACTION_IDS[Action.kind[mourner]]).toBe('burn');
+  });
+
+  it('changes profession after repeated work at another job and resets practice', () => {
+    const { world, make } = village();
+    const ada = make('ada', 0.5, 'gatherer');
+    Position.y[ada] = 5.5;
+    Profession.practice[ada] = SKILLED_AT;
+
+    for (let i = 0; i < 4; i++) recordActionEnding(world, ada, 'ada', 'work', 'completed');
+    recordActionEnding(world, ada, 'ada', 'work', 'interrupted');
+    expect(Profession.id[ada]).toBe('gatherer');
+
+    const restored = roundTrip(world);
+    const again = restored.entityIds.get('ada')!;
+    expect(inspectCharacter(restored, 'ada')?.otherPractice).toEqual([{ profession: 'worker', count: 4 }]);
+    recordActionEnding(restored, again, 'ada', 'work', 'completed');
+
+    expect(Profession.id[again]).toBe('worker');
+    expect(Profession.practice[again]).toBe(0);
+    expect(inspectCharacter(restored, 'ada')?.otherPractice).toEqual([]);
+    expect(restored.log.filter((event) => event.type === 'character.professionChanged')).toMatchObject([
+      { participants: ['ada'], payload: { from: 'gatherer', to: 'worker' } },
+    ]);
+    expect(economyViolations(restored)).toEqual([]);
+  });
+  it('keeps a carrier from leaving on an expedition before the burial', () => {
+    const { world, make, die } = village();
+    const ada = make('ada', 2.5);
+    const dead = make('bod', 2.5);
+    die(dead);
+    Personality.ambition[ada] = 1;
+    startHaul(world, 'ada', 'bod');
+
+    world.tick = 0;
+    updateQuests(world, 0.1);
+    expect(isAway(world, 'ada')).toBe(false);
+    expect(carriedCorpseId(world, 'ada')).toBe('bod');
+
+    expect(assignQuest(world, 'ada', 'expedition', { source: 'admin', id: 'ops' }).status).toBe('applied');
+    expect(isAway(world, 'ada')).toBe(true);
+    expect(world.hauling.size).toBe(0);
+    expect(world.entityIds.has('bod')).toBe(true);
   });
 });

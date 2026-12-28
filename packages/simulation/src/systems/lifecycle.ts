@@ -12,6 +12,7 @@ import { Identity } from '../components/identity.js';
 import { Lifecycle } from '../components/lifecycle.js';
 import { closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { recordDeath, recordDecay } from '../log/events.js';
+import { dropHaul } from '../burial/burial.js';
 import { releaseShelter } from '../shelter/shelter.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
@@ -26,7 +27,7 @@ export function lifespanSeconds(constitution: number): number {
 
 // Runs before needs and movement, so the tick a character dies is also the
 // tick they stop recovering and stop moving. Bodies leave after
-// tuning.corpseSeconds; their stacks vanish with them.
+// tuning.corpseSeconds; any stacks still on them vanish with them.
 export function updateLifecycle(world: SimulationWorld, deltaSeconds: number): void {
   const entities = query(world.ecs, [Lifecycle, Attributes, Condition]);
   const toDecay: string[] = [];
@@ -43,6 +44,7 @@ export function updateLifecycle(world: SimulationWorld, deltaSeconds: number): v
         Condition.drinking[eid] = 0;
         Condition.working[eid] = 0;
         releaseShelter(world, Identity.id[eid]);
+        dropHaul(world, Identity.id[eid]);
         recordDeath(world, eid, Identity.id[eid], 'old_age', Lifecycle.ageSeconds[eid]);
       }
     }

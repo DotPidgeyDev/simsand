@@ -1,6 +1,6 @@
 # World Simulation Design
 
-**Status:** Map, basic economy, piles, director, and quests are implemented through Milestone 10; weather, settlements, and deeper world systems remain future work. See architecture and roadmap docs for the live surface.
+**Status:** Map, basic economy, piles, director, quests, shelter, circadian sleep, and burial grounds are live. Milestone 18 is complete; stack routing, loot, haul, burial and profession change are in. Milestone 22 plans village specialization and external trade. Weather, settlements, and deeper world systems remain future work. See architecture and roadmap docs for the live surface.
 
 ## 1. Purpose
 

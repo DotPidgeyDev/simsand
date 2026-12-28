@@ -12,6 +12,7 @@ import { Lifecycle } from '../components/lifecycle.js';
 import { Position } from '../components/position.js';
 import { Velocity } from '../components/velocity.js';
 import { Identity } from '../components/identity.js';
+import { followAllHaulers } from '../burial/burial.js';
 import { isAway } from '../effects/effects.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
@@ -79,6 +80,8 @@ export function updateMovement(
     if (x.reflected) Velocity.x[eid] = -Velocity.x[eid];
     if (y.reflected) Velocity.y[eid] = -Velocity.y[eid];
   }
+
+  followAllHaulers(world);
 }
 
 // Clamping alone would leave the velocity pointing out of the map, pinning

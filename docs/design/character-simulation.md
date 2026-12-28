@@ -1,6 +1,6 @@
 # Character Simulation Design
 
-**Status:** Core mechanics implemented through Milestone 10; this document remains the design intent. See `docs/roadmap/milestones.md` and `docs/architecture/simulation.md` for what ships today. Gaps (belonging, gender, combat traits, richer relationships) are planned under Feedback / Milestones 13–18.
+**Status:** Core mechanics implemented through Milestone 18; this document remains the design intent. See `docs/roadmap/milestones.md` and `docs/architecture/simulation.md` for what ships today. A thin loneliness walk is live. A full belonging need, gender, combat traits, and directed bonds remain later work.
 
 ## 1. Purpose
 
@@ -241,7 +241,8 @@ none, walking across the map if they must. Ambition sends a character on a small
 return from with a tale. A journey left in an older save still walks
 to a distant camp.
 Ten completed visits at their own job make a character skilled, and
-that job then yields twice.
+that job then yields twice. Five productive visits at another profession's
+job change the character to that profession and reset their practice.
 Relationships exist as sparse records written when a greet or a comfort
 completes. The first greeting and the first comfort are each one memory
 that points at that log event.

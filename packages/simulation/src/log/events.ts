@@ -20,9 +20,11 @@ import { Needs } from '../components/needs.js';
 import { HUNGER_RECOVERED_AT } from '../systems/needs.js';
 import { Position } from '../components/position.js';
 import type { SimulationWorld } from '../core/world.js';
+import { haulerOf, startHaul } from '../burial/burial.js';
 import { CAMP_YIELD, CAMP_YIELD_QUANTITY, CRAFT_INPUT, CRAFT_OUTPUT, CRAFT_QUANTITY, FOOD_PRICE, MEAL_ITEM, MEAL_QUANTITY, buyFood, grantItem, spendItem, transferItem } from '../economy/inventory.js';
+import { firstHeldItem } from '../economy/stacks.js';
 import { takeResource } from '../economy/nodes.js';
-import { labourYield, practise } from '../economy/skill.js';
+import { labourYield, practise, practiseOther } from '../economy/skill.js';
 import { removeCharacter } from '../entities/remove-character.js';
 import { adjacentAttendees, closeGatheringForCorpse } from '../gatherings/gatherings.js';
 import { eventsFor, eventsForPair, indexLogEvent, unindexLogEvent } from '../history/records.js';
@@ -305,6 +307,40 @@ export function recordBuying(
   return event;
 }
 
+// One unit taken from a body. Same event type as a gift, with no meeting:
+// the dead are not a trading partner.
+export function recordLooting(
+  world: SimulationWorld,
+  initiatorEid: number,
+  initiatorId: string,
+  corpseId: string,
+): SimulationLogEvent | undefined {
+  const item = firstHeldItem(world, corpseId);
+
+  if (!item || haulerOf(world, corpseId)) return undefined;
+  if (!transferItem(world, corpseId, initiatorId, item, 1)) return undefined;
+
+  const event: SimulationLogEvent = {
+    eventId: nextEventId(world),
+    type: 'item.transferred',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: sortedPair(initiatorId, corpseId),
+    location: { x: Position.x[initiatorEid], y: Position.y[initiatorEid] },
+    payload: {
+      action: 'loot',
+      result: 'completed',
+      initiator: initiatorId,
+      item,
+      quantity: 1,
+    },
+  };
+
+  append(world, event);
+
+  return event;
+}
+
 export function recordBluff(
   world: SimulationWorld,
   initiatorEid: number,
@@ -407,14 +443,35 @@ function endAction(
     return recordBringing(world, eid, actorId, otherId);
   }
 
+  if (action === 'loot' && result === 'completed') {
+    if (!otherId) return undefined;
+
+    return recordLooting(world, eid, actorId, otherId);
+  }
+
   if (action === 'burn' && result === 'completed') {
     if (!otherId) return undefined;
 
     return recordBurning(world, eid, actorId, otherId);
   }
 
+  if (action === 'haul' && result === 'completed') {
+    if (!otherId) return undefined;
+
+    return recordHauling(world, eid, actorId, otherId);
+  }
+
+  if (action === 'bury' && result === 'completed') {
+    if (!otherId) return undefined;
+
+    return recordBurial(world, eid, actorId, otherId);
+  }
+
+  let produced = false;
+
   if (action === 'work' && result === 'completed') {
     grantItem(world, actorId, CAMP_YIELD, CAMP_YIELD_QUANTITY * labourYield(eid, action));
+    produced = true;
   }
 
   if (action === 'gather' && result === 'completed') {
@@ -425,12 +482,14 @@ function endAction(
       if (!taken) break;
 
       grantItem(world, actorId, taken.item, taken.quantity);
+      produced = true;
     }
   }
 
   if (action === 'craft' && result === 'completed') {
     if (spendItem(world, actorId, CRAFT_INPUT, CRAFT_QUANTITY)) {
       grantItem(world, actorId, CRAFT_OUTPUT, CRAFT_QUANTITY * labourYield(eid, action));
+      produced = true;
     }
   }
 
@@ -446,7 +505,7 @@ function endAction(
     return undefined;
   }
 
-  return append(world, {
+  const ended = append(world, {
     eventId: nextEventId(world),
     type: 'action.ended',
     tick: world.tick,
@@ -455,6 +514,23 @@ function endAction(
     location: { x: Position.x[eid], y: Position.y[eid] },
     payload: { action, result, initiator: actorId },
   });
+
+  if (produced) {
+    const change = practiseOther(world, eid, actorId, action);
+    if (change) {
+      append(world, {
+        eventId: nextEventId(world),
+        type: 'character.professionChanged',
+        tick: world.tick,
+        elapsedSeconds: world.elapsedSeconds,
+        participants: [actorId],
+        location: { x: Position.x[eid], y: Position.y[eid] },
+        payload: change,
+      });
+    }
+  }
+
+  return ended;
 }
 
 // One fact per intervention. It names the characters it touched, or
@@ -556,8 +632,8 @@ export function recordDecay(
   });
 }
 
-// Burn a body in place. Stacks vanish with it, the same rule as decay,
-// until looting exists. Adjacent living attendees share a meeting bump.
+// Burn a body in place. Any stacks still on it vanish with it, the same
+// rule as decay. Adjacent living attendees share a meeting bump.
 export function recordBurning(
   world: SimulationWorld,
   initiatorEid: number,
@@ -566,7 +642,7 @@ export function recordBurning(
 ): SimulationLogEvent | undefined {
   const corpseEid = world.entityIds.get(corpseId);
 
-  if (corpseEid === undefined) return undefined;
+  if (corpseEid === undefined || haulerOf(world, corpseId) !== undefined) return undefined;
 
   const attendees = adjacentAttendees(world, initiatorId, corpseId);
   const participants = [...new Set([...attendees, corpseId])].sort((left, right) => (
@@ -597,7 +673,66 @@ export function recordBurning(
   }
 
   closeGatheringForCorpse(world, corpseId);
-  // Stacks vanish with the body — same rule as decay until looting exists.
+  // Leftover stacks vanish with the body, the same rule as decay.
+  removeCharacter(world, corpseId);
+
+  return event;
+}
+
+// Take the body. Stacks stay on it until burial, burn, or decay.
+export function recordHauling(
+  world: SimulationWorld,
+  initiatorEid: number,
+  initiatorId: string,
+  corpseId: string,
+): SimulationLogEvent | undefined {
+  if (!startHaul(world, initiatorId, corpseId)) return undefined;
+
+  const event: ActionLogEvent = {
+    eventId: nextEventId(world),
+    type: 'character.hauled',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: sortedPair(initiatorId, corpseId),
+    location: { x: Position.x[initiatorEid], y: Position.y[initiatorEid] },
+    payload: {
+      action: 'haul',
+      result: 'completed',
+      initiator: initiatorId,
+    },
+  };
+
+  append(world, event);
+  return event;
+}
+
+// Bury a hauled body on the burial ground. Leftover stacks vanish with it.
+export function recordBurial(
+  world: SimulationWorld,
+  initiatorEid: number,
+  initiatorId: string,
+  corpseId: string,
+): SimulationLogEvent | undefined {
+  const corpseEid = world.entityIds.get(corpseId);
+
+  if (corpseEid === undefined) return undefined;
+
+  const event: ActionLogEvent = {
+    eventId: nextEventId(world),
+    type: 'character.buried',
+    tick: world.tick,
+    elapsedSeconds: world.elapsedSeconds,
+    participants: sortedPair(initiatorId, corpseId),
+    location: { x: Position.x[initiatorEid], y: Position.y[initiatorEid] },
+    payload: {
+      action: 'bury',
+      result: 'completed',
+      initiator: initiatorId,
+    },
+  };
+
+  append(world, event);
+  closeGatheringForCorpse(world, corpseId);
   removeCharacter(world, corpseId);
 
   return event;

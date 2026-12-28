@@ -39,6 +39,9 @@ const SIGNIFICANCE: Partial<Record<SimulationLogType, { score: number; tier: Chr
   'item.traded': { score: 0.55, tier: 'significant' },
   // Burning rite: camera zooms. Decay stays notable without a pulse.
   'character.burned': { score: 0.85, tier: 'dramatic' },
+  'character.hauled': { score: 0.45, tier: 'notable' },
+  'character.professionChanged': { score: 0.45, tier: 'notable' },
+  'character.buried': { score: 0.8, tier: 'dramatic' },
   'intervention.blessed': { score: 0.85, tier: 'dramatic' },
   'intervention.cursed': { score: 0.85, tier: 'dramatic' },
   'intervention.bounty': { score: 0.6, tier: 'significant' },
@@ -185,6 +188,8 @@ function lifecycleSummary(event: LifecycleLogEvent): string {
       return `${who} died of ${DIED_OF[event.payload.cause]}`;
     case 'character.decayed':
       return `${who}'s body faded away`;
+    case 'character.professionChanged':
+      return `${who} changed profession from ${event.payload.from} to ${event.payload.to}`;
     case 'quest.started':
       return questStarted(event);
     case 'quest.completed':
@@ -298,6 +303,7 @@ function actionSummary(event: ActionLogEvent): string | undefined {
       const item = event.payload.item ?? 'goods';
 
       if (event.payload.action === 'bring') return `${initiator} brought ${quantity} ${item} to ${other}`;
+      if (event.payload.action === 'loot') return `${initiator} took ${quantity} ${item} from ${other}`;
 
       return `${initiator} gave ${quantity} ${item} to ${other}`;
     }
@@ -321,6 +327,10 @@ function actionSummary(event: ActionLogEvent): string | undefined {
 
       return `${initiator} burned ${corpse} with ${guests.length === 1 ? guests[0] : `${guests.length} others`} attending`;
     }
+    case 'character.hauled':
+      return `${initiator} hauled ${other}`;
+    case 'character.buried':
+      return `${initiator} buried ${other}`;
     default:
       return undefined;
   }

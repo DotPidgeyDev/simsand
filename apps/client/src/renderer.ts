@@ -21,6 +21,8 @@ const TERRAIN_COLORS: Record<TerrainType, number> = {
   camp: 0xc6a15a,
   // Covered sleep building — cooler roof tone, distinct from camp gold.
   shelter: 0x6a7a82,
+  // Burial ground — darker earth, distinct from dirt paths.
+  burial: 0x4a4036,
 };
 
 const PILE_COLORS: Record<ItemId, number> = {

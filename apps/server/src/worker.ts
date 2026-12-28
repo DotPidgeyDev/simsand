@@ -16,6 +16,7 @@ import {
   executeCommand,
   generateWorldMap,
   placeGeneratedNodes,
+  placeGeneratedBurials,
   placeGeneratedShelters,
   getSimulationLoopTiming,
   inspectCharacter,
@@ -90,6 +91,7 @@ parentPort.on('message', (message: ServerToWorkerMessage) => {
           world = createSimulationWorld(generateWorldMap(seed), seed);
           placeGeneratedNodes(world);
           placeGeneratedShelters(world);
+          placeGeneratedBurials(world);
           clock = createSimulationClock();
           createPopulation(world, message.data?.population ?? 20, seed);
         }

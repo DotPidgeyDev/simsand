@@ -39,6 +39,9 @@ export function openPyre(
 
   if (corpseEid === undefined) return undefined;
   if (Lifecycle.state[corpseEid] !== DEAD) return undefined;
+  for (const carried of world.hauling.values()) {
+    if (carried === corpseId) return undefined;
+  }
 
   const gathering: GatheringRecord = {
     gatheringId: nextGatheringId(world),

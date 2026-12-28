@@ -492,6 +492,47 @@ describe('world persistence', () => {
     expect(upgraded.beliefs).toEqual([]);
   });
 
+  it('gives a version 39 save a loot cooldown', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 39;
+    for (const entity of older.entities as Record<string, unknown>[]) {
+      delete (entity.cooldowns as Record<string, unknown>).loot;
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.entities[0]?.cooldowns.loot).toBe(0);
+  });
+
+  it('gives a version 40 save haul cooldowns and a burial ground', () => {
+    const world = createSimulationWorld(generateWorldMap(3), 3);
+    createPopulation(world, 1, 3);
+    const current = capturePersistedWorld(world, createSimulationClock(), 3);
+    const older = structuredClone(current) as unknown as Record<string, unknown>;
+    older.version = 40;
+    delete older.hauling;
+    delete older.otherPractice;
+    for (const entity of older.entities as Record<string, unknown>[]) {
+      const cooldowns = entity.cooldowns as Record<string, unknown>;
+      delete cooldowns.haul;
+      delete cooldowns.bury;
+    }
+    const map = older.map as { tiles: number[] };
+    for (let i = 0; i < map.tiles.length; i++) {
+      if (map.tiles[i] === TERRAIN_TYPES.indexOf('burial')) map.tiles[i] = TERRAIN_TYPES.indexOf('grass');
+    }
+
+    const upgraded = upgradePersistedWorld(older as unknown as Parameters<typeof upgradePersistedWorld>[0]);
+    expect(upgraded.version).toBe(PERSISTED_WORLD_VERSION);
+    expect(upgraded.entities[0]?.cooldowns.haul).toBe(0);
+    expect(upgraded.entities[0]?.cooldowns.bury).toBe(0);
+    expect(upgraded.hauling).toEqual([]);
+    expect(upgraded.map.tiles.some((tile) => tile === TERRAIN_TYPES.indexOf('burial'))).toBe(true);
+  });
+
   it('gives a version 37 pair neutral valence and trust', () => {
     const world = createSimulationWorld(generateWorldMap(3), 3);
     createPopulation(world, 2, 3);

@@ -10,7 +10,7 @@ import { Condition } from '../components/condition.js';
 import { FATIGUE_REST_AT, HUNGER_EAT_AT, THIRST_DRINK_AT } from '../systems/needs.js';
 import type { SimulationClock } from './clock.js';
 import { createSimulationClock } from './clock.js';
-import { fromWorldMapData, generateResourceNodes, generateWorldMap, stampCamps, stampRocks, stampShelters, toWorldMapData } from './map.js';
+import { fromWorldMapData, generateResourceNodes, generateWorldMap, stampBurials, stampCamps, stampRocks, stampShelters, toWorldMapData } from './map.js';
 import type { SimulationWorld } from './world.js';
 import { createSimulationWorld, ResourceNodes } from './world.js';
 
@@ -22,7 +22,9 @@ import { Appearance } from '../components/appearance.js';
 import { Profession } from '../components/profession.js';
 import { createCharacter } from '../entities/create-character.js';
 import { nodeKey } from '../economy/nodes.js';
+import { otherPracticeRecords } from '../economy/skill.js';
 import { rebuildHistoryIndexes } from '../history/records.js';
+import { followAllHaulers, placeGeneratedBurials } from '../burial/burial.js';
 import { placeGeneratedShelters, ShelterOccupancy, shelterKey } from '../shelter/shelter.js';
 import { pairKey } from '../social/relationships.js';
 
@@ -57,7 +59,25 @@ type PersistedEntityV26 = Omit<PersistedEntity, 'practice' | 'cooldowns'> & {
   cooldowns: Omit<PersistedEntity['cooldowns'], 'bring'>;
 };
 
-export type PersistedWorldV38 = Omit<PersistedWorld, 'version' | 'beliefs'> & {
+export type PersistedWorldV41 = Omit<PersistedWorld, 'version' | 'otherPractice'> & {
+  version: 41;
+};
+
+export type PersistedWorldV40 = Omit<PersistedWorldV41, 'version' | 'entities' | 'hauling'> & {
+  version: 40;
+  entities: Array<Omit<PersistedEntity, 'cooldowns'> & {
+    cooldowns: Omit<PersistedEntity['cooldowns'], 'haul' | 'bury'>;
+  }>;
+};
+
+export type PersistedWorldV39 = Omit<PersistedWorldV40, 'version' | 'entities'> & {
+  version: 39;
+  entities: Array<Omit<PersistedWorldV40['entities'][number], 'cooldowns'> & {
+    cooldowns: Omit<PersistedWorldV40['entities'][number]['cooldowns'], 'loot'>;
+  }>;
+};
+
+export type PersistedWorldV38 = Omit<PersistedWorldV39, 'version' | 'beliefs'> & {
   version: 38;
 };
 
@@ -280,6 +300,9 @@ export type UpgradeableWorld =
   | PersistedWorldV36
   | PersistedWorldV37
   | PersistedWorldV38
+  | PersistedWorldV39
+  | PersistedWorldV40
+  | PersistedWorldV41
   | PersistedWorld;
 
 // Must be called between ticks so the captured state is one coherent point.
@@ -356,6 +379,10 @@ export function capturePersistedWorld(
     effects: [...world.effects.values()].flat().map((effect) => ({ ...effect }))
       .sort((left, right) => left.characterId.localeCompare(right.characterId) || left.kind.localeCompare(right.kind)),
     gatherings: [...world.gatherings.values()].map((gathering) => ({ ...gathering })),
+    otherPractice: otherPracticeRecords(world),
+    hauling: [...world.hauling.entries()]
+      .map(([haulerId, corpseId]) => ({ haulerId, corpseId }))
+      .sort((left, right) => left.haulerId.localeCompare(right.haulerId)),
     shelterOccupancy: [...world.shelterOccupancy.entries()]
       .map(([key, characterId]) => ({
         x: key % world.map.width,
@@ -837,10 +864,53 @@ export function upgradePersistedWorld(persisted: UpgradeableWorld): PersistedWor
   }
 
   if (persisted.version === 38) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 39 as const,
+      beliefs: [],
+    });
+  }
+
+  if (persisted.version === 39) {
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 40 as const,
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        cooldowns: { ...entity.cooldowns, loot: 0 },
+      })),
+    });
+  }
+
+  if (persisted.version === 40) {
+    const map = fromWorldMapData(persisted.map);
+    const occupied = new Set<number>();
+
+    for (const entity of persisted.entities) {
+      const tileX = Math.min(map.width - 1, Math.max(0, Math.floor(entity.x)));
+      const tileY = Math.min(map.height - 1, Math.max(0, Math.floor(entity.y)));
+      occupied.add(tileY * map.width + tileX);
+    }
+
+    stampBurials(map, persisted.seed, occupied);
+
+    return upgradePersistedWorld({
+      ...persisted,
+      version: 41 as const,
+      map: toWorldMapData(map),
+      hauling: [],
+      entities: persisted.entities.map((entity) => ({
+        ...entity,
+        cooldowns: { ...entity.cooldowns, haul: 0, bury: 0 },
+      })),
+    });
+  }
+
+  if (persisted.version === 41) {
     return {
       ...persisted,
       version: PERSISTED_WORLD_VERSION,
-      beliefs: [],
+      otherPractice: [],
     };
   }
 
@@ -935,6 +1005,20 @@ export function restorePersistedWorld(persisted: PersistedWorld): {
   }
   world.gatherings = new Map(persisted.gatherings.map((gathering) => [gathering.gatheringId, { ...gathering }]));
   placeGeneratedShelters(world);
+  placeGeneratedBurials(world);
+  world.otherPractice = new Map();
+  for (const entry of persisted.otherPractice ?? []) {
+    if (!world.entityIds.has(entry.characterId)) continue;
+    const counts = world.otherPractice.get(entry.characterId) ?? {};
+    counts[entry.profession] = entry.count;
+    world.otherPractice.set(entry.characterId, counts);
+  }
+  world.hauling = new Map(
+    (persisted.hauling ?? [])
+      .filter((entry) => world.entityIds.has(entry.haulerId) && world.entityIds.has(entry.corpseId))
+      .map((entry) => [entry.haulerId, entry.corpseId]),
+  );
+  followAllHaulers(world);
   world.shelterOccupancy = new ShelterOccupancy(
     persisted.shelterOccupancy
       .filter((entry) => world.entityIds.has(entry.characterId)

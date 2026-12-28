@@ -52,7 +52,7 @@ export interface EntitySnapshot {
 
 // A tile's terrain is stored as its index in this list, so entries may be
 // appended but never reordered or removed.
-export const TERRAIN_TYPES = ['grass', 'dirt', 'water', 'rock', 'camp', 'shelter'] as const;
+export const TERRAIN_TYPES = ['grass', 'dirt', 'water', 'rock', 'camp', 'shelter', 'burial'] as const;
 
 export type TerrainType = (typeof TERRAIN_TYPES)[number];
 
@@ -88,7 +88,7 @@ export interface WorldDelta {
   returning?: Array<{ x: number; y: number }>;
 }
 
-export const PERSISTED_WORLD_VERSION = 39;
+export const PERSISTED_WORLD_VERSION = 42;
 
 // Server-issued viewer ids. A platform user id is not one of these.
 export const VIEWER_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -199,7 +199,7 @@ export type BasicNeed = (typeof BASIC_NEEDS)[number];
 export type CharacterNeeds = Record<BasicNeed, number>;
 
 // Append only. Saved worlds store the name.
-export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy', 'bring', 'burn'] as const;
+export const ACTION_IDS = ['idle', 'move', 'eat', 'rest', 'drink', 'work', 'greet', 'comfort', 'keep', 'confide', 'bluff', 'give', 'gather', 'craft', 'dine', 'buy', 'bring', 'burn', 'loot', 'haul', 'bury'] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
 
@@ -229,6 +229,9 @@ export const SIMULATION_LOG_TYPES = [
   'character.removed',
   'director.configured',
   'character.burned',
+  'character.hauled',
+  'character.buried',
+  'character.professionChanged',
 ] as const;
 
 export type SimulationLogType = (typeof SIMULATION_LOG_TYPES)[number];
@@ -247,6 +250,7 @@ export const LIFECYCLE_LOG_TYPES = [
   'character.created',
   'character.removed',
   'director.configured',
+  'character.professionChanged',
 ] as const satisfies readonly SimulationLogType[];
 
 export type LifecycleLogType = (typeof LIFECYCLE_LOG_TYPES)[number];
@@ -396,7 +400,7 @@ export const ENCOUNTER_KINDS = ['cache', 'traveller'] as const;
 export type EncounterKind = (typeof ENCOUNTER_KINDS)[number];
 
 // Append only. Thin group gatherings (Milestone 14 pyre). Deeper kinds wait
-// for Milestone 17.
+// for a later social pass.
 export const GATHERING_KINDS = ['pyre'] as const;
 
 export type GatheringKind = (typeof GATHERING_KINDS)[number];
@@ -519,8 +523,9 @@ interface QuestReward {
 }
 
 export interface LifecycleLogPayloads {
+  'character.professionChanged': { from: ProfessionId; to: ProfessionId };
   'character.died': { cause: DeathCause; ageSeconds: number };
-  // Body removed after corpseSeconds. Stacks vanish with it until looting exists.
+  // Body removed after corpseSeconds. Any stacks still on it vanish with it.
   'character.decayed': { cause: DecayCause; ageSeconds: number; diedAt: number };
   'quest.started': QuestCause & { expiresAt: number };
   'quest.completed': QuestCause & QuestReward;
@@ -734,6 +739,12 @@ export interface PersistedEntity extends CharacterProfile {
 
 // Everything needed to resume the simulation. Unlike WorldSnapshot, which
 // is shaped for rendering, this must include all authoritative state.
+export interface OtherPracticeRecord {
+  characterId: string;
+  profession: ProfessionId;
+  count: number;
+}
+
 export interface PersistedWorld {
   version: number;
   seed: number;
@@ -764,6 +775,10 @@ export interface PersistedWorld {
   gatherings: GatheringRecord[];
   // Who sleeps on which shelter tile. Sites themselves regenerate from the map.
   shelterOccupancy: Array<{ x: number; y: number; characterId: string }>;
+  // Who is carrying which body. Empty when nobody is hauling.
+  hauling: Array<{ haulerId: string; corpseId: string }>;
+  // Completed visits at another profession's job since the last change.
+  otherPractice: OtherPracticeRecord[];
   population: PersistedPopulation;
   // FIFO of viewers waiting for a living slot under the population cap.
   joinQueue: JoinQueueEntry[];
@@ -1094,6 +1109,8 @@ export interface EntityInspection extends CharacterProfile {
   practice: number;
   // Practice has reached the point where their own job yields twice.
   skilled: boolean;
+  // Completed visits toward another profession.
+  otherPractice: Array<{ profession: ProfessionId; count: number }>;
   quest: QuestRecord | null;
   // Small quests completed.
   renown: number;

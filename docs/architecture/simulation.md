@@ -1,8 +1,8 @@
 # Simulation Architecture
 
-**Status:** Active implementation — gameplay systems through Milestone 10  
-**Version:** 1.3  
-**Last updated:** 2026-12-15
+**Status:** Active implementation — gameplay systems through Milestone 18  
+**Version:** 1.4  
+**Last updated:** 2026-12-27
 
 ## 1. Purpose
 
@@ -164,10 +164,13 @@ The current simulation includes:
 - Keeps the choice for at least 5 seconds. Eat, drink and rest then continue until that need reaches 0. A held food sets hunger to 0.
 - A need at 0.8 interrupts the current choice. The interrupted action cannot be chosen again for 20 seconds, and the ending is recorded as interrupted. Finishing an action records it as completed and does not start that cooldown, except that finishing greet, comfort, keep, confide, bluff, give, buy or bring sets all eight aside for 30 seconds (`SOCIAL_ACTIONS`, `SOCIAL_COOLDOWN_SECONDS`), so two acquaintances do not cycle through them. A meal or rest that cannot continue where they stand is recorded as failed, as is a drink, meal or rest they would take but have no route to start. A failure does not start that cooldown. Only one recovery runs at a time. Inspection shows the latest ending.
 - Writes the resting, eating, drinking and working flags that needs and movement read. Work does not change a need rate.
-- `greet` scores sociability times remaining comfort and starts beside any living neighbour. `comfort` scores empathy the same way and starts only when a neighbour's hunger, thirst or fatigue is above 0.3. The visit aims at the neighbour with the highest of those needs, continues until that need falls to 0.3 or the actor's own needs rise past 0.3, and fails if the neighbour leaves. Completing either action writes one shared relationship and one log event.
-- `bring` scores empathy the same way and is preferred to comfort when both can start (`ACTION_PREFERENCES`). It starts beside someone already met who holds no food and is hungry past 0.3 or already at the free meal, while the actor holds food and their own needs are quiet. Completing it hands over one food as one `item.transferred` event with action `bring`. With nobody like that beside them, a character holding food walks to the one they have met most (`recipientRoute` in `social/provision.ts`), when bringing outranks wandering and the labour they would otherwise walk to does not score higher.
+- `greet` scores sociability times remaining comfort and starts beside any living neighbour. `comfort` scores empathy the same way and starts when a neighbour's hunger, thirst or fatigue is above 0.3, or when a kept report of that neighbour is worse than the live needs. The visit aims at the neighbour with the highest of those needs, eases that neighbour's worst need at 0.01 per second while the stand lasts, continues until that need falls to 0.3 or the actor's own needs rise past 0.3, and fails if the neighbour leaves. Completing either action writes one shared relationship and one log event.
+- `bring` scores empathy the same way and is preferred to comfort when both can start (`ACTION_PREFERENCES`). It starts beside someone already met who holds no food and is hungry past 0.3, already at the free meal, or believed hungry from a kept report, while the actor holds food and their own needs are quiet. Completing it hands over one food as one `item.transferred` event with action `bring`. With nobody like that beside them, a character holding food walks to the one they have met most (`recipientRoute` in `social/provision.ts`), when bringing outranks wandering and the labour they would otherwise walk to does not score higher.
+- `stackRoute` walks to the nearest reachable holder of one item. Buy uses it for a known living holder of food. `loot` scores greed and starts beside a body that still holds a stack. Completing it takes one unit of the first catalog item as one `item.transferred` event with action `loot`, and writes no meeting. A greedy quiet character walks to that body when loot outranks wandering and a pyre is not already being sought. A body already being hauled is not a loot target.
+- `haul` scores industriousness through remaining comfort and starts beside a body when a burial ground exists and the haul beats a pyre. Completing it writes `character.hauled` and the body follows the hauler, stacks still on it. The hauler then walks to burial. `bury` starts on the burial ground and writes `character.buried`, removing the body and whatever stacks remain. Burn still wins when empathy beats the haul, and a map with no burial ground keeps burn-in-place. Burn and decay still remove leftover stacks.
 - A character on a journey (see the quest system) walks the route to its camp whenever their needs are quiet. Labour and keep do not start along the way. Food to bring comes first; company and labour walks wait.
-- Practice counts completed visits at a character's own job, the first in their profession's order. From 10 (`SKILLED_AT`) that job yields twice: a worker's visit two goods, a gatherer's two material while the pile has them, a crafter's two food from one material. Practice is saved and shown by inspection.
+- Practice counts completed visits at a character's own job, the first in their profession's order. From 10 (`SKILLED_AT`) that job yields twice: a worker's visit two goods, a gatherer's two material while the pile has them, a crafter's two food from one material. Practice is saved and shown by inspection. Productive visits at another profession's job are counted separately. After five at the same other job (`CHANGE_PROFESSION_AT`), the character changes to that profession, writes `character.professionChanged`, and starts with no practice.
+- A carried body is reserved for burial. Nobody can burn, loot, or haul it while it is carried, and picking it up closes an open pyre for it. If the hauler dies or is removed, the body is dropped and can be burned again. A hauler does not automatically leave on an expedition; an assigned expedition drops the body at the departure point. Time decay still applies. While the hauler's needs are quiet, they go directly to the burial ground and bury the body before resuming labour, company or a quest. New burial grounds sit about 14 tiles from the shelter.
 
 **Lifecycle system**
 
@@ -212,10 +215,11 @@ Not every concept needs to be represented as a frequently iterated ECS component
 
 Sparse or graph-shaped data such as family trees, memories, detailed relationship records and historical records may live in domain stores keyed by stable entity ID.
 
-The live worker keeps these on `SimulationWorld`: `relationships`, the
-character `log` plus `logByParticipant` / `logByPair` indexes, `memories`,
-`inventories`, resource `nodes` and `returning`, `quests` and
-`questCooldowns`, `director`, and `population`. They are part of
+The live worker keeps these on `SimulationWorld`: `relationships`,
+listener `beliefs`, the character `log` plus `logByParticipant` /
+`logByPair` indexes, `memories`, `inventories`, resource `nodes` and
+`returning`, `quests` and `questCooldowns`, `director`, and
+`population`. They are part of
 `PersistedWorld` on save; indexes are rebuilt on restore and are not stored
 separately in the snapshot JSON.
 
@@ -224,9 +228,9 @@ world snapshots wherever recovery depends on them.
 
 ### World map
 
-Terrain is static data held on the simulation world (`world.map`) rather than as ECS entities. `packages/simulation/src/core/map.ts` defines it as a width, a height and a row-major `Uint8Array` of indices into `TERRAIN_TYPES` (`grass`, `dirt`, `water`, `rock`, `camp`) from `packages/shared`.
+Terrain is static data held on the simulation world (`world.map`) rather than as ECS entities. `packages/simulation/src/core/map.ts` defines it as a width, a height and a row-major `Uint8Array` of indices into `TERRAIN_TYPES` (`grass`, `dirt`, `water`, `rock`, `camp`, `shelter`, `burial`) from `packages/shared`.
 
-New worlds get their terrain from `generateWorldMap(seed)`, which layers seeded value noise. Water is the lowest 12% of tiles, with dirt banks around it and a few dirt patches elsewhere. Rock is a later layer on grass, about 4% of the tiles, from its own salt, so water and dirt stay put. Camp is a still later layer on the remaining grass, about 1.5% of the tiles, from its own salt, so rock, water and dirt stay put. The same seed always produces the same map, so tests and new worlds are reproducible.
+New worlds get their terrain from `generateWorldMap(seed)`, which layers seeded value noise. Water is the lowest 12% of tiles, with dirt banks around it and a few dirt patches elsewhere. Rock is a later layer on grass, about 4% of the tiles, from its own salt, so water and dirt stay put. Camp is a still later layer on the remaining grass, about 1.5% of the tiles, from its own salt, so rock, water and dirt stay put. A 6×6 shelter building and a 4×4 burial ground are stamped after that, each from its own salt, on grass clear of camps. The same seed always produces the same map, so tests and new worlds are reproducible.
 
 The map's width and height are the movement boundaries and the bounds for `character.create`. Characters can cross water. A thirsty character can drink only while standing on it. The next step comes from a route field in `packages/simulation/src/core/map.ts`, built once for the map and shared by every villager. Each passable tile stores the next step toward the nearest water, the nearest land and the nearest camp. Rock is left out of that walk, and a step that would enter it turns back. Grass, dirt, water and camp still cost the same. They do not start the walk when that field has no way through.
 
@@ -609,7 +613,7 @@ Measure again as systems are added. Milestone 10 landed the first concrete tick-
 | Lifecycle system | Implemented — age increases, and constitution's lifespan ends the life |
 | Needs system | Implemented — fatigue, hunger and thirst each rise and recover |
 | Action system | Implemented — idle, move, eat, rest, drink, work, greet, comfort, keep, confide and bluff, chosen from needs, curiosity, industriousness, sociability, empathy, loyalty, honesty and a stable personal bias |
-| Relationships | Implemented — sparse records keyed by two stable IDs, written when a social action completes. Directed bonds are Milestone 21; see `docs/roadmap/notes/social-architecture.md` |
+| Relationships | Implemented — sparse records keyed by two stable IDs, with meetings, valence, and trust, written when a social action completes. Listeners keep beliefs from confide and a believed bluff. Directed bonds are Milestone 21; see `docs/roadmap/notes/social-architecture.md` |
 | Character event log | Implemented — one record per fact, queried by participant; idle/move completions omitted |
 | Memories | Implemented — the first greeting, comfort, keep, confide and bluff per pair each point at that log event; not copied per participant |
 | Derived statistics | Implemented — fatigue rates from constitution |

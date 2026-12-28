@@ -7,6 +7,7 @@ import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
 import { Position } from '../components/position.js';
 import type { SimulationWorld } from '../core/world.js';
+import { haulerOf } from '../burial/burial.js';
 import { isAway, isShunned } from '../effects/effects.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
@@ -127,7 +128,30 @@ export function isAdjacentLiving(world: SimulationWorld, eid: number, targetId: 
   return isAdjacentTile(world, eid, other);
 }
 
-// Dead bodies on the same or neighbouring tile. Lowest stable ID first.
+export function deadNeighbors(
+  world: SimulationWorld,
+  eid: number,
+  occupancy: Map<number, number[]>,
+): Array<{ id: string }> {
+  const width = world.map.width;
+  const originX = Math.floor(Position.x[eid]);
+  const originY = Math.floor(Position.y[eid]);
+  const nearby: Array<{ id: string }> = [];
+
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      for (const other of occupancy.get(tileKey(width, originX + dx, originY + dy)) ?? []) {
+        if (other === eid) continue;
+        nearby.push({ id: Identity.id[other] });
+      }
+    }
+  }
+
+  return nearby;
+}
+
+// Dead bodies on the same or neighbouring tile that nobody is carrying.
+// Lowest stable ID first.
 export function adjacentCorpseId(
   world: SimulationWorld,
   eid: number,
@@ -143,6 +167,7 @@ export function adjacentCorpseId(
       for (const other of occupancy.get(tileKey(width, originX + dx, originY + dy)) ?? []) {
         const id = Identity.id[other];
 
+        if (haulerOf(world, id) !== undefined) continue;
         if (best === undefined || id < best) best = id;
       }
     }

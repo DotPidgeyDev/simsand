@@ -13,7 +13,9 @@ import { createSimulationClock } from '../core/clock.js';
 import { generateWorldMap } from '../core/map.js';
 import { createSimulationRunner, tickSimulation } from '../core/runner.js';
 import { createSimulationWorld } from '../core/world.js';
+import { placeGeneratedNodes } from '../economy/nodes.js';
 import { createPopulation } from '../entities/create-population.js';
+import { placeGeneratedBurials } from '../burial/burial.js';
 import { placeGeneratedShelters } from '../shelter/shelter.js';
 import { circadianAt } from '../circadian/circadian.js';
 import {
@@ -99,7 +101,9 @@ export function runBalanceReport(options: BalanceRunOptions = {}): BalanceReport
   }
 
   const world = createSimulationWorld(map, seed);
+  placeGeneratedNodes(world);
   if (withShelter) placeGeneratedShelters(world);
+  placeGeneratedBurials(world);
   if (options.linger === false) world.shelterLingerSeconds = 0;
   createPopulation(world, population, seed);
   const runner = createSimulationRunner(world, createSimulationClock(fixedDeltaSeconds));

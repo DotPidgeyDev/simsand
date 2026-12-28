@@ -58,6 +58,7 @@ describe('corpse rites', () => {
     grantItem(world, 'bod', 'goods', 2);
     quiet(living);
     Personality.empathy[living] = 0.9;
+    Personality.greed[living] = 0;
     Personality.industriousness[living] = 0;
     Personality.curiosity[living] = 0.5;
     Personality.sociability[living] = 0;
@@ -133,6 +134,7 @@ describe('corpse rites', () => {
     quiet(host);
     quiet(guest);
     Personality.empathy[host] = 0.9;
+    Personality.greed[host] = 0;
     Personality.industriousness[host] = 0;
     Personality.curiosity[host] = 0.5;
     Personality.sociability[host] = 0;
@@ -213,6 +215,7 @@ describe('corpse rites', () => {
     quiet(host);
     quiet(stranger);
     Personality.empathy[host] = 0.9;
+    Personality.greed[host] = 0;
     Personality.industriousness[host] = 0;
     Personality.curiosity[host] = 0;
     Personality.sociability[host] = 0;
@@ -264,6 +267,7 @@ describe('corpse rites', () => {
     quiet(host);
     urgentEat(busy);
     Personality.empathy[host] = 0.9;
+    Personality.greed[host] = 0;
     Personality.industriousness[host] = 0;
     Personality.curiosity[host] = 0.5;
     Action.elapsed[host] = 0;
@@ -316,6 +320,7 @@ describe('corpse rites', () => {
     world.elapsedSeconds = 0;
     quiet(host);
     Personality.empathy[host] = 0.9;
+    Personality.greed[host] = 0;
     Personality.industriousness[host] = 0;
     Action.elapsed[host] = 0;
 

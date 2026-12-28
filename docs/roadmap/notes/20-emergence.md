@@ -42,3 +42,14 @@ The kept values, the rejected arms, the behaviours that now appear, and
 each gap that stayed flat. A gap names the later milestone that owns it,
 or says the limit is accepted. Social model gaps that need directed
 bonds, replies, or dated beliefs belong to Milestone 21.
+
+## From Milestone 18 close-out
+
+- After stack routing, buy fired on all three 40-minute seeds. In the final
+  Phase 3 measurement, buy fired 1 / 4 / 1 times and bring 1 / 0 / 1.
+  Making `bring` more visible is a follow-on for this milestone.
+- Free `eat` still feeds hungry villagers. Needs and free eating were not
+  retuned in Milestone 18.
+- Include profession changes, loot, hauls, and burials when comparing runs.
+  Characters change profession after five productive visits at another job.
+- Advanced external trade is Milestone 22.

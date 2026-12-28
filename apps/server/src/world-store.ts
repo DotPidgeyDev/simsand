@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync, backup } from 'node:sqlite';
 
-import { EFFECT_KINDS, EXPEDITION_OUTCOMES, EXPEDITION_TALES, ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
+import { PROFESSION_IDS, EFFECT_KINDS, EXPEDITION_OUTCOMES, EXPEDITION_TALES, ACCOUNT_STATUSES, ACTION_IDS, ARRIVAL_REASONS, ACTION_OUTCOMES, BASIC_NEEDS, COMMAND_SOURCES, DEATH_CAUSES, DECAY_CAUSES, DIRECTOR_REASONS, ENCOUNTER_KINDS, GATHERING_KINDS, INTERVENTION_LOG_TYPES, ITEM_IDS, LIFECYCLE_LOG_TYPES, PERSISTED_WORLD_VERSION, PLATFORM_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES, VIEWER_ID_PATTERN, logSequence } from '@simsand/shared';
 import type { AccountStatus, CommandIssuer, CommandResult, LogQuery, OverviewSample, PileReturn, PlatformId, PlatformIdentityRecord, ResourceNode, SimulationLogEvent } from '@simsand/shared';
 import type { PersistedEntity, PersistedWorld, WorldMapData } from '@simsand/shared';
 import { assertCharacterProfile, assertPractice, assertProfessionId, assertSpriteId, fromWorldMapData, upgradePersistedWorld } from '@simsand/simulation';
@@ -1036,6 +1036,15 @@ function assertLifecyclePayload(event: SimulationLogEvent): void {
     return;
   }
 
+  if (event.type === 'character.professionChanged') {
+    if (!(PROFESSION_IDS as readonly unknown[]).includes(payload.from)
+      || !(PROFESSION_IDS as readonly unknown[]).includes(payload.to)
+      || payload.from === payload.to) {
+      fail('names an invalid profession change');
+    }
+    return;
+  }
+
   if (event.type === 'character.decayed') {
     if (!(DECAY_CAUSES as readonly unknown[]).includes(payload.cause)) fail('names an unknown decay cause');
     if (!isFiniteNumber(payload.ageSeconds) || payload.ageSeconds < 0) fail('age is invalid');
@@ -1557,6 +1566,8 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
         if (id === 'buy' && Number(world.version) < 22) continue;
         if (id === 'bring' && Number(world.version) < 27) continue;
         if (id === 'burn' && Number(world.version) < 32) continue;
+        if (id === 'loot' && Number(world.version) < 40) continue;
+        if ((id === 'haul' || id === 'bury') && Number(world.version) < 41) continue;
 
         if (!isFiniteNumber(cooldowns[id]) || (cooldowns[id] as number) < 0) {
           throw new Error(`Character cooldown for ${id} is missing or invalid`);
@@ -1793,6 +1804,47 @@ export function parsePersistedWorld(payload: string): PersistedWorld {
 
     if (!hasShelter) {
       throw new Error('World map is missing shelter terrain');
+    }
+  }
+
+  if (Number(world.version) >= 41) {
+    const map = world.map as WorldMapData;
+    const burialIndex = TERRAIN_TYPES.indexOf('burial');
+    const hasBurial = map.tiles.some((tile) => tile === burialIndex);
+
+    if (!hasBurial) {
+      throw new Error('World map is missing burial terrain');
+    }
+
+    if (!Array.isArray(world.hauling)) {
+      throw new Error('World hauling is missing');
+    }
+  }
+
+  if (Number(world.version) >= 42) {
+    if (!Array.isArray(world.otherPractice)) {
+      throw new Error('World other practice is missing');
+    }
+    const seen = new Set<string>();
+    const entities = world.entities as PersistedEntity[];
+    const byId = new Map(entities.map((entity) => [entity.id, entity]));
+
+    for (const entry of world.otherPractice as Array<Record<string, unknown> | null>) {
+      const entity = entry && typeof entry.characterId === 'string' ? byId.get(entry.characterId) : undefined;
+      const key = entry ? `${String(entry.characterId)}\t${String(entry.profession)}` : '';
+
+      if (
+        !entry
+        || !entity
+        || !(PROFESSION_IDS as readonly unknown[]).includes(entry.profession)
+        || entry.profession === entity.profession
+        || !Number.isInteger(entry.count)
+        || (entry.count as number) < 1
+        || seen.has(key)
+      ) {
+        throw new Error('World other practice has an invalid entry');
+      }
+      seen.add(key);
     }
   }
 

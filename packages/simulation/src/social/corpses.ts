@@ -8,6 +8,7 @@ import { Position } from '../components/position.js';
 import { routeToTile } from '../core/map.js';
 import type { TerrainRoute } from '../core/map.js';
 import type { SimulationWorld } from '../core/world.js';
+import { haulerOf } from '../burial/burial.js';
 
 const DEAD = LIFECYCLE_STATES.indexOf('dead');
 
@@ -26,6 +27,7 @@ export function corpseRoute(world: SimulationWorld, eid: number): CorpseRoute | 
   for (const other of query(world.ecs, [Identity, Position, Lifecycle])) {
     if (other === eid) continue;
     if (Lifecycle.state[other] !== DEAD) continue;
+    if (haulerOf(world, Identity.id[other]) !== undefined) continue;
 
     const route = routeToTile(world.map, originX, originY, Position.x[other], Position.y[other]);
 

@@ -20,8 +20,8 @@ function world(tick: number): PersistedWorld {
     tick,
     elapsedSeconds: tick / 10,
     fixedDeltaSeconds: 0.1,
-    // Format 35 and later need a shelter tile somewhere on the map.
-    map: { width: 2, height: 2, tiles: [0, 1, 2, TERRAIN_TYPES.indexOf('shelter')] },
+    // Format 35 needs shelter, and format 41 needs burial.
+    map: { width: 2, height: 2, tiles: [0, 1, TERRAIN_TYPES.indexOf('burial'), TERRAIN_TYPES.indexOf('shelter')] },
     entities: [
       {
         id: 'character-0001',
@@ -41,7 +41,7 @@ function world(tick: number): PersistedWorld {
         diedAt: null,
         action: 'move',
         actionSeconds: 0,
-        cooldowns: { idle: 0, move: 0, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0, bring: 0, burn: 0 },
+        cooldowns: { idle: 0, move: 0, eat: 0, rest: 0, drink: 0, work: 0, greet: 0, comfort: 0, keep: 0, confide: 0, bluff: 0, give: 0, gather: 0, craft: 0, dine: 0, buy: 0, bring: 0, burn: 0, loot: 0, haul: 0, bury: 0 },
         working: false,
         outcome: null,
         actionTarget: '',
@@ -63,6 +63,8 @@ function world(tick: number): PersistedWorld {
     effects: [],
     gatherings: [],
     shelterOccupancy: [],
+    hauling: [],
+    otherPractice: [],
     population: { lastArrivalAt: null },
     joinQueue: [],
     viewerLifeCounts: [],
@@ -182,8 +184,7 @@ describe('WorldStore', () => {
 
     expect(loaded?.version).toBe(PERSISTED_WORLD_VERSION);
     expect(loaded?.entities).toEqual(saved.entities);
-    expect(loaded?.map.tiles[1]).toBe(1);
-    expect(loaded?.map.tiles[2]).toBe(2);
+    expect(loaded?.map.tiles).toEqual(saved.map.tiles);
   });
 
   it('upgrades a version 3 snapshot by deriving resting from fatigue', () => {

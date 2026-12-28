@@ -24,3 +24,8 @@ those goods can move.
 - Let the tale choose the reward and a difficulty.
 - Choose the expedition with more than the Milestone 16 gates.
 - Keep the chronicle line, the saved tale, and the payout in agreement.
+
+## From Milestone 18 close-out
+
+Economy depth closed on 2026-12-28. See `19-from-18.md` for the current
+economy contract and its effect on quest rewards.

@@ -9,16 +9,19 @@ import { Lifecycle } from '../components/lifecycle.js';
 import { Needs } from '../components/needs.js';
 import { Attributes } from '../components/attributes.js';
 import { actionAvailability, actionBias, actionUtilities, biasedUtilities, readActionOutcome, readCooldowns, standingOnCamp, standingOnWater } from '../systems/actions.js';
-import { isSkilled } from '../economy/skill.js';
+import { isSkilled, otherPracticeRecords } from '../economy/skill.js';
 import { questFor, questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
 import { careDistress } from '../social/beliefs.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { derivedStats } from '../systems/needs.js';
 import { getTile, nearestTerrainTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity, inventoryFor } from '../economy/inventory.js';
+import { burialRoute, carriedCorpseId, hasBurialSite, standingOnBurial } from '../burial/burial.js';
+import { firstHeldItem, knownHolderId, lootRoute, lootableCorpseId, stackRoute } from '../economy/stacks.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { historyFor } from '../log/events.js';
-import { adjacentLivingId, buildOccupancy, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { adjacentCorpseId, adjacentLivingId, buildCorpseOccupancy, buildOccupancy, deadNeighbors, livingNeighbors, mostDistressedNeighbor, sociableNeighbors } from '../social/presence.js';
+import { corpseRoute } from '../social/corpses.js';
 import { effectsFor, isAway, urgentLineFor } from '../effects/effects.js';
 import { companionRoute } from '../social/companion.js';
 import { memoriesFor } from '../social/memories.js';
@@ -62,6 +65,10 @@ export function inspectCharacter(
   const cooldowns = readCooldowns(eid);
   const quest = questFor(world, id);
   const questTargetId = questMeetingTarget(world, id);
+  const corpses = buildCorpseOccupancy(world);
+  const corpseId = corpses.size > 0 ? adjacentCorpseId(world, eid, corpses) : undefined;
+  const lootId = corpses.size > 0 ? lootableCorpseId(world, deadNeighbors(world, eid, corpses)) : undefined;
+  const targetId = Action.target[eid];
 
   return {
     id,
@@ -73,6 +80,7 @@ export function inspectCharacter(
     sprite: Appearance.sprite[eid],
     profession: Profession.id[eid],
     practice: Profession.practice[eid],
+    otherPractice: otherPracticeRecords(world, id).map(({ profession, count }) => ({ profession, count })),
     skilled: isSkilled(eid),
     quest: quest ? { ...quest } : null,
     renown: world.renown.get(id) ?? 0,
@@ -126,6 +134,16 @@ export function inspectCharacter(
       canReachCompanion: companionRoute(world, eid, id) !== undefined,
       hasRecipientNeighbor: knownRecipientId(world, id, nearby) !== undefined,
       canReachRecipient: recipientRoute(world, eid, id) !== undefined,
+      canReachSeller: stackRoute(world, eid, id, MEAL_ITEM, { knownOnly: true, livingOnly: true }) !== undefined,
+      hasCorpseNeighbor: corpseId !== undefined,
+      canReachCorpse: corpseRoute(world, eid) !== undefined,
+      hasLootNeighbor: lootId !== undefined,
+      canReachLoot: lootRoute(world, eid, id) !== undefined,
+      lootAdjacent: Boolean(targetId) && firstHeldItem(world, targetId) !== undefined,
+      carrying: carriedCorpseId(world, id) !== undefined,
+      canReachBurial: hasBurialSite(world) && (standingOnBurial(world, x, y) || burialRoute(world, eid) !== undefined),
+      onBurial: standingOnBurial(world, x, y),
+      hasBurial: hasBurialSite(world),
       canReachQuest: questRoute(world, eid, id) !== undefined,
       questMeeting: questTargetId !== undefined && nearby.some((neighbor) => neighbor.id === questTargetId),
       questSite: questSiteAt(world, eid, id),
@@ -134,7 +152,7 @@ export function inspectCharacter(
       hasKnownNeighbor: knownId !== undefined,
       canGive: heldQuantity(world, id, CAMP_YIELD) >= 1,
       canPay: heldQuantity(world, id, CAMP_YIELD) >= FOOD_PRICE,
-      neighborFood: knownId === undefined ? 0 : heldQuantity(world, knownId, MEAL_ITEM),
+      neighborFood: knownHolderId(world, id, nearby, MEAL_ITEM) === undefined ? 0 : 1,
       heldMaterial: heldQuantity(world, id, CRAFT_INPUT),
       heldFood: heldQuantity(world, id, MEAL_ITEM),
       nodeStock: pile?.quantity ?? 0,

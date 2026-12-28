@@ -1,9 +1,9 @@
 # Milestone 17 notes — Social depth
 
 **Written:** 2026-12-14, during Milestone 11 deep dive  
-**Updated:** 2026-12-25, future social architecture noted  
-**Use when:** growing relationship state after the agreed assessment
-(see `17-from-circadian.md`)
+**Updated:** 2026-12-25, closed  
+**Use when:** reading the locked social contract. Economy depth starts
+from `18-from-17.md`.
 
 ## Carry-forward from Quest tiers (Milestone 16)
 
@@ -183,9 +183,8 @@ against the phase 1 band of 77–86%.
 
 ### What follows
 
-Close-out waits until the foundation gap below is decided and either
-shipped or explicitly deferred. A full belonging need waits. Full
-RSVP, festivals, and new gathering kinds stay later.
+Closed 2026-12-25. A full belonging need waits. Full RSVP, festivals,
+and new gathering kinds stay later. Hand-off: `18-from-17.md`.
 
 ## Foundation gap (2026-12-25)
 
@@ -257,7 +256,9 @@ Keep stays a stand beside the chosen neighbour. Arrangement
 preferences, a full belonging need, RSVP, festivals, factions,
 families, aggression, and courage stay outside this foundation.
 
-Close-out still locks this contract, then writes the hand-off.
+Close-out locked this contract. Regression is the Milestone 17 group
+in `packages/simulation/src/regression.test.ts`. Hand-off:
+`18-from-17.md`.
 
 The social rewrite — directed bonds, intents, listener replies, and
 dated beliefs — is Milestone 21, after Milestone 20, unless a reply
@@ -309,7 +310,7 @@ piling on verbs.
 3. **Build out** — Done 2026-12-25. Comfort eases distress; confide
    and bluff write a listener belief; thin loneliness seeks company;
    speech tint, renown pull, and a host-known pyre seek are live.
-   Foundation reads shipped 2026-12-25. Close-out is still open.
+   Foundation reads shipped 2026-12-25. Closed 2026-12-25.
 
 ## Dependencies / neighbours
 
