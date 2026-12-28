@@ -1,6 +1,9 @@
-import { ACTION_IDS, LIFECYCLE_STATES, copyExpeditionPlan } from '@simsand/shared';
-import { copyExpeditionHistory } from '../quests/expeditions.js';
-import type { ChronicleEntry, EntityInspection, SimulationLogEvent } from '@simsand/shared';
+import { ACTION_IDS, LIFECYCLE_STATES, ageBandFor, copyExpeditionPlan } from '@simsand/shared';
+import { expeditionWeights } from '../quests/expeditions/choice.js';
+import { SKILLED_AT } from '../economy/skill.js';
+import { ownedShelterTile } from '../shelter/shelter.js';
+import { copyExpeditionHistory } from '../quests/expeditions/choice.js';
+import type { CharacterInspectionDetails, ChronicleEntry, DeathCause, EntityInspection, SimulationLogEvent } from '@simsand/shared';
 
 import { readCharacterProfile } from '../characters/profile.js';
 import { Action } from '../components/action.js';
@@ -11,13 +14,13 @@ import { Needs } from '../components/needs.js';
 import { Attributes } from '../components/attributes.js';
 import { actionAvailability, actionBias, actionUtilities, biasedUtilities, readActionOutcome, readCooldowns, standingOnCamp, standingOnWater } from '../systems/actions.js';
 import { isSkilled, otherPracticeRecords } from '../economy/skill.js';
-import { questFor, questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
+import { expeditionSuccessChance, questFor, questMeetingTarget, questRoute, questSiteAt } from '../quests/quests.js';
 import { careDistress } from '../social/beliefs.js';
 import { knownRecipientId, recipientRoute } from '../social/provision.js';
 import { derivedStats } from '../systems/needs.js';
 import { getTile, nearestTerrainTile } from '../core/map.js';
 import { CAMP_YIELD, CRAFT_INPUT, FOOD_PRICE, MEAL_ITEM, heldQuantity, inventoryFor } from '../economy/inventory.js';
-import { burialRoute, carriedCorpseId, hasBurialSite, standingOnBurial } from '../burial/burial.js';
+import { burialRoute, carriedCorpseId, hasBurialSite, haulerOf, standingOnBurial } from '../burial/burial.js';
 import { firstHeldItem, knownHolderId, lootRoute, lootableCorpseId, stackRoute } from '../economy/stacks.js';
 import { nearestNodeTile, nodeAt } from '../economy/nodes.js';
 import { historyFor } from '../log/events.js';
@@ -175,6 +178,56 @@ export function inspectCharacter(
     derived: derivedStats(Attributes.constitution[eid]),
     viewerId: world.viewerByCharacter.get(id) ?? null,
     tile: { x: tileX, y: tileY, terrain: getTile(world.map, tileX, tileY)! },
+    details: characterDetails(world, id, eid),
+  };
+}
+
+function characterDetails(world: SimulationWorld, id: string, eid: number): CharacterInspectionDetails {
+  const quest = questFor(world, id);
+  const walk = world.walkTargets.get(id);
+  const dead = Lifecycle.state[eid] === LIFECYCLE_STATES.indexOf('dead');
+  let deathCause: DeathCause | null = null;
+
+  if (dead) {
+    for (const event of historyFor(world, id)) {
+      if (event.type === 'character.died' && event.participants[0] === id) deathCause = event.payload.cause;
+    }
+  }
+
+  return {
+    elapsedSeconds: world.elapsedSeconds,
+    ageBand: ageBandFor(Lifecycle.ageSeconds[eid], derivedStats(Attributes.constitution[eid]).lifespanSeconds),
+    diedAt: Lifecycle.diedAt[eid] >= 0 ? Lifecycle.diedAt[eid] : null,
+    deathCause,
+    actionSeconds: Action.elapsed[eid] ?? 0,
+    skilledAt: SKILLED_AT,
+    urgentAt: urgentLineFor(world, id),
+    questRestSeconds: Math.max(0, (world.questCooldowns.get(id) ?? 0) - world.elapsedSeconds),
+    expeditionSuccessChance: quest?.kind === 'expedition'
+      ? (quest.expedition ? expeditionSuccessChance(eid, quest.expedition) : 0.5)
+      : null,
+    walkTarget: walk ? { x: walk.x, y: walk.y } : null,
+    shelter: ownedShelterTile(world, id) ?? null,
+    shelterLingerSeconds: Math.max(0, (world.shelterLingerUntil.get(id) ?? 0) - world.elapsedSeconds),
+    carrying: carriedCorpseId(world, id) ?? null,
+    carriedBy: haulerOf(world, id) ?? null,
+    gatherings: [...world.gatherings.values()]
+      .filter((gathering) => gathering.focusId === id || gathering.hostId === id)
+      .map((gathering) => ({ ...gathering })),
+    usedSites: [...(world.usedSites.get(id) ?? [])]
+      .sort((left, right) => left - right)
+      .map((key) => ({ x: key % world.map.width, y: Math.floor(key / world.map.width) })),
+    beliefsAbout: [...world.beliefs.values()]
+      .filter((record) => record.speakerId === id)
+      .map((record) => ({ ...record, needs: { ...record.needs } }))
+      .sort((left, right) => left.listenerId.localeCompare(right.listenerId)),
+    actionBias: { ...actionBias(world.seed, id) },
+    expeditionWeights: expeditionWeights(world.renown.get(id) ?? 0),
+    director: {
+      targetedAt: world.director.targeted.get(id) ?? null,
+      hungrySince: world.director.hungrySince.get(id) ?? null,
+      cursedHoldings: world.director.cursedHoldings.get(id) ?? null,
+    },
   };
 }
 

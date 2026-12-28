@@ -76,6 +76,28 @@ const entity: EntityInspection = {
   derived: derivedStats(generateCharacterProfile(1, 'character-0001').attributes.constitution),
   viewerId: null,
   tile: { x: 1, y: 2, terrain: 'grass' },
+  details: {
+    elapsedSeconds: 12,
+    ageBand: 'youth',
+    diedAt: null,
+    deathCause: null,
+    actionSeconds: 0,
+    skilledAt: 10,
+    urgentAt: 0.7,
+    questRestSeconds: 0,
+    expeditionSuccessChance: null,
+    walkTarget: null,
+    shelter: null,
+    shelterLingerSeconds: 0,
+    carrying: null,
+    carriedBy: null,
+    gatherings: [],
+    usedSites: [],
+    beliefsAbout: [],
+    actionBias: emptyCooldowns(),
+    expeditionWeights: { experience: 0.1, inventory: 0.2, profession: 0.05, personality: 0.65 },
+    director: { targetedAt: null, hungrySince: null, cursedHoldings: null },
+  },
 };
 
 const snapshot: WorldSnapshot = {

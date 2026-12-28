@@ -3,10 +3,10 @@ import {
   type ActionId,
   type AgeBand,
   type ChronicleEntry,
-  type ExpeditionOutcome,
   type ProfessionId,
   type SimulationLogType,
 } from './index.js';
+import { expeditionArrivalMessages } from './expeditions/index.js';
 
 export { AGE_BANDS };
 
@@ -242,30 +242,16 @@ const LABOUR_BY_PROFESSION: Record<
   },
 };
 
-// A returning villager speaks to the village; tone follows their own age.
-const EXPEDITION_RETURN: Record<ExpeditionOutcome, Record<AgeBand, readonly string[]>> = {
-  success: {
-    youth: ['I did it!', 'Home, and victorious!', 'What a grand adventure!'],
-    adult: ['Home with good fortune.', 'The road favoured me.', 'A journey well won.'],
-    elder: ['Fortune brought me home.', 'A fine tale for home.', 'The old road was kind.'],
-  },
-  failure: {
-    youth: ['That went all wrong!', 'I will try again!', 'What a dreadful journey!'],
-    adult: ['The road turned against me.', 'A bitter journey home.', 'Fortune failed me today.'],
-    elder: ['Even old roads betray us.', 'A hard lesson, this.', 'Not every road is kind.'],
-  },
-};
-
 const FALLBACK_PAIR: AgePairKey = 'adult:adult';
 
 /** Deterministic line for one chronicle moment, or null when expression skips it. */
 export function expressionLineFor(
-  entry: Pick<ChronicleEntry, 'eventId' | 'type' | 'action' | 'expeditionOutcome'>,
+  entry: Pick<ChronicleEntry, 'eventId' | 'type' | 'action' | 'expeditionOutcome' | 'expeditionId'>,
   speaker: ExpressionSpeaker,
   listener?: ExpressionSpeaker | null,
 ): string | null {
   if (isExpeditionExpressionEntry(entry) && entry.expeditionOutcome) {
-    return pick(EXPEDITION_RETURN[entry.expeditionOutcome][speaker.ageBand], entry.eventId);
+    return pick(expeditionArrivalMessages(entry.expeditionId, entry.expeditionOutcome, speaker.ageBand), entry.eventId);
   }
 
   if (isLabourExpressionEntry(entry) && isLabourExpressionAction(entry.action)) {

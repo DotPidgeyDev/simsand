@@ -1,28 +1,25 @@
-import { EXPEDITION_TALES, ITEM_IDS } from './index.js';
-import type { ExpeditionOutcome, ExpeditionTale, InventoryStack, PersonalityTrait, ProfessionId } from './index.js';
+import { ITEM_IDS } from '../index.js';
+import type { AgeBand, InventoryStack, PersonalityTrait, ProfessionId } from '../index.js';
+import {
+  EXPEDITION_CATALOG,
+  EXPEDITION_DIFFICULTIES,
+  EXPEDITION_DIFFICULTY_RULES,
+  GENERAL_EXPEDITION_ARRIVAL_MESSAGES,
+} from './catalog.js';
+import type {
+  ExpeditionCatalogEntry,
+  ExpeditionDifficulty,
+  ExpeditionOutcome,
+} from './catalog.js';
 
-// Append only. Saved expeditions store these names.
-export const EXPEDITION_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export * from './catalog.js';
 
-export type ExpeditionDifficulty = (typeof EXPEDITION_DIFFICULTIES)[number];
+// Derived from catalog.ts. Add and edit expeditions there.
 
-export interface ExpeditionDifficultyRules {
-  successChance: number;
-  renown: number;
-  minSeconds: number;
-  maxSeconds: number;
-  // Share of each carried stack lost on failure.
-  failureLoss: number;
-}
-
-export const EXPEDITION_DIFFICULTY_RULES: Record<ExpeditionDifficulty, ExpeditionDifficultyRules> = {
-  easy: { successChance: 0.8, renown: 1, minSeconds: 300, maxSeconds: 400, failureLoss: 0.25 },
-  medium: { successChance: 0.5, renown: 2, minSeconds: 400, maxSeconds: 500, failureLoss: 0.5 },
-  hard: { successChance: 0.25, renown: 3, minSeconds: 500, maxSeconds: 600, failureLoss: 1 },
-};
-
-type SuccessTale = (typeof EXPEDITION_TALES.success)[number];
-type FailureTale = (typeof EXPEDITION_TALES.failure)[number];
+export type ExpeditionId = keyof typeof EXPEDITION_CATALOG;
+type SuccessTale = (typeof EXPEDITION_CATALOG)[ExpeditionId]['success']['id'];
+type FailureTale = (typeof EXPEDITION_CATALOG)[ExpeditionId]['failure']['id'];
+export type ExpeditionTale = SuccessTale | FailureTale;
 
 export interface ExpeditionDefinition {
   name: string;
@@ -35,51 +32,93 @@ export interface ExpeditionDefinition {
   traits: readonly [PersonalityTrait, PersonalityTrait];
 }
 
-// Append only. Chosen when the villager leaves; the outcome picks the tale.
-export const EXPEDITIONS = {
-  witch_cat: { name: "The witch's black cat", purpose: "to find the witch's black cat", difficulty: 'easy', success: 'witch_cat_found', failure: 'witch_cat_lost', profession: 'gatherer', traits: ['empathy', 'curiosity'] },
-  marsh_toll: { name: 'The marsh toll', purpose: 'to bargain down the marsh toll', difficulty: 'easy', success: 'toll_lowered', failure: 'false_map', profession: 'crafter', traits: ['sociability', 'honesty'] },
-  millers: { name: 'Helping the millers', purpose: 'to help the millers', difficulty: 'easy', success: 'child_pulled', failure: 'feud_unsettled', profession: 'worker', traits: ['empathy', 'loyalty'] },
-  winter_grain: { name: 'Winter grain', purpose: 'to secure the winter grain', difficulty: 'easy', success: 'granary_saved', failure: 'grain_missed', profession: 'gatherer', traits: ['industriousness', 'empathy'] },
-  river_crossing: { name: 'The river crossing', purpose: 'to open the river crossing', difficulty: 'easy', success: 'ford_opened', failure: 'ferry_refused', profession: 'worker', traits: ['sociability', 'courage'] },
+export const EXPEDITION_IDS = Object.keys(EXPEDITION_CATALOG) as ExpeditionId[];
 
-  abbey_relic: { name: 'The abbey relic', purpose: "to recover the abbey's relic", difficulty: 'medium', success: 'relic_returned', failure: 'relic_outbid', profession: 'crafter', traits: ['loyalty', 'honesty'] },
-  old_mine: { name: 'The old mine', purpose: 'to map the old mine', difficulty: 'medium', success: 'mine_mapped', failure: 'mine_collapsed', profession: 'gatherer', traits: ['curiosity', 'industriousness'] },
-  south_blight: { name: 'The south fields blight', purpose: 'to lift the blight from the south fields', difficulty: 'medium', success: 'blight_lifted', failure: 'blight_held', profession: 'crafter', traits: ['industriousness', 'empathy'] },
-  cart_escort: { name: 'The escort cart', purpose: 'to escort a cart', difficulty: 'medium', success: 'tax_cart_escorted', failure: 'cart_lost', profession: 'worker', traits: ['loyalty', 'greed'] },
-  pilgrimage: { name: 'The hill shrine', purpose: 'to guide pilgrims to the hill shrine', difficulty: 'medium', success: 'pilgrims_guided', failure: 'shrine_emptied', profession: 'gatherer', traits: ['empathy', 'sociability'] },
+export const EXPEDITIONS = Object.fromEntries(
+  EXPEDITION_IDS.map((id) => {
+    const entry: ExpeditionCatalogEntry = EXPEDITION_CATALOG[id];
+    return [id, {
+      name: entry.name,
+      purpose: entry.purpose,
+      difficulty: entry.difficulty,
+      success: entry.success.id,
+      failure: entry.failure.id,
+      profession: entry.profession,
+      traits: entry.traits,
+    }];
+  }),
+) as {
+  [K in ExpeditionId]: Omit<ExpeditionDefinition, 'success' | 'failure'> & {
+    success: (typeof EXPEDITION_CATALOG)[K]['success']['id'];
+    failure: (typeof EXPEDITION_CATALOG)[K]['failure']['id'];
+  };
+};
 
-  dragon: { name: 'The dragon hunt', purpose: 'to hunt the dragon', difficulty: 'hard', success: 'dragon_slain', failure: 'dragon_trail_lost', profession: 'worker', traits: ['courage', 'aggression'] },
-  drowned_chapel: { name: 'The drowned chapel', purpose: "to recover the lord's signet", difficulty: 'hard', success: 'signet_recovered', failure: 'wrong_chapel', profession: 'crafter', traits: ['curiosity', 'loyalty'] },
-  tourney: { name: 'The tourney', purpose: 'to compete in the tourney', difficulty: 'hard', success: 'tourney_won', failure: 'tourney_lost', profession: 'worker', traits: ['aggression', 'ambition'] },
-  mountain_pass: { name: 'The mountain pass', purpose: 'to reach the mountain pass', difficulty: 'hard', success: 'pass_opened', failure: 'gate_refused', profession: 'gatherer', traits: ['curiosity', 'courage'] },
-  mill_road: { name: 'The mill road', purpose: 'to secure the mill road', difficulty: 'hard', success: 'wolves_driven', failure: 'watch_late', profession: 'crafter', traits: ['courage', 'loyalty'] },
-} as const satisfies Record<string, ExpeditionDefinition>;
+// Frozen order: expeditions saved before Milestone 19 still choose from these.
+export const LEGACY_EXPEDITION_TALES = {
+  success: [
+    'dragon_slain',
+    'wolves_driven',
+    'relic_returned',
+    'ford_opened',
+    'pilgrims_guided',
+    'witch_cat_found',
+    'granary_saved',
+    'mine_mapped',
+    'tax_cart_escorted',
+    'signet_recovered',
+    'blight_lifted',
+    'pass_opened',
+    'tourney_won',
+    'toll_lowered',
+    'child_pulled',
+  ],
+  failure: [
+    'witch_cat_lost',
+    'dragon_trail_lost',
+    'shrine_emptied',
+    'gate_refused',
+    'false_map',
+    'blight_held',
+    'cart_lost',
+    'relic_outbid',
+    'mine_collapsed',
+    'grain_missed',
+    'wrong_chapel',
+    'ferry_refused',
+    'watch_late',
+    'feud_unsettled',
+    'tourney_lost',
+  ],
+} as const;
 
-export type ExpeditionId = keyof typeof EXPEDITIONS;
 
-export const EXPEDITION_IDS = Object.keys(EXPEDITIONS) as ExpeditionId[];
+export const EXPEDITION_TALES: { readonly success: readonly SuccessTale[]; readonly failure: readonly FailureTale[] } = {
+  success: [
+    ...LEGACY_EXPEDITION_TALES.success,
+    ...EXPEDITION_IDS.map((id) => EXPEDITIONS[id].success).filter(
+      (tale) => !(LEGACY_EXPEDITION_TALES.success as readonly string[]).includes(tale),
+    ),
+  ],
+  failure: [
+    ...LEGACY_EXPEDITION_TALES.failure,
+    ...EXPEDITION_IDS.map((id) => EXPEDITIONS[id].failure).filter(
+      (tale) => !(LEGACY_EXPEDITION_TALES.failure as readonly string[]).includes(tale),
+    ),
+  ],
+};
+
+export const EXPEDITION_TALE_LINES = Object.fromEntries(
+  EXPEDITION_IDS.flatMap((id) => {
+    const entry = EXPEDITION_CATALOG[id];
+    return [[entry.success.id, entry.success.text], [entry.failure.id, entry.failure.text]];
+  }),
+) as Record<ExpeditionTale, string>;
 
 // Explicit rewards, so adding items to the catalog does not change a payout.
-export const EXPEDITION_TALE_REWARDS: Record<SuccessTale, readonly InventoryStack[]> = {
-  witch_cat_found: [{ item: 'goods', quantity: 1 }, { item: 'material', quantity: 1 }],
-  toll_lowered: [{ item: 'goods', quantity: 2 }],
-  child_pulled: [{ item: 'food', quantity: 1 }, { item: 'goods', quantity: 1 }],
-  granary_saved: [{ item: 'food', quantity: 2 }],
-  ford_opened: [{ item: 'material', quantity: 2 }],
-
-  relic_returned: [{ item: 'goods', quantity: 3 }, { item: 'material', quantity: 1 }],
-  mine_mapped: [{ item: 'material', quantity: 4 }],
-  blight_lifted: [{ item: 'food', quantity: 3 }, { item: 'material', quantity: 1 }],
-  tax_cart_escorted: [{ item: 'goods', quantity: 3 }, { item: 'food', quantity: 1 }],
-  pilgrims_guided: [{ item: 'food', quantity: 2 }, { item: 'goods', quantity: 2 }],
-
-  dragon_slain: [{ item: 'goods', quantity: 4 }, { item: 'material', quantity: 2 }],
-  signet_recovered: [{ item: 'goods', quantity: 3 }, { item: 'material', quantity: 3 }],
-  tourney_won: [{ item: 'goods', quantity: 6 }],
-  pass_opened: [{ item: 'material', quantity: 4 }, { item: 'food', quantity: 2 }],
-  wolves_driven: [{ item: 'material', quantity: 3 }, { item: 'food', quantity: 3 }],
-};
+export const EXPEDITION_TALE_REWARDS = Object.fromEntries(
+  EXPEDITION_IDS.map((id) => [EXPEDITIONS[id].success, EXPEDITION_CATALOG[id].rewards]),
+) as unknown as Record<SuccessTale, readonly InventoryStack[]>;
 
 const REWARD_TOTAL: Record<ExpeditionDifficulty, number> = { easy: 2, medium: 4, hard: 6 };
 
@@ -240,4 +279,23 @@ export function isExpeditionPlan(value: unknown): value is ExpeditionPlan {
 
 export function copyExpeditionPlan(plan: ExpeditionPlan): ExpeditionPlan {
   return { ...plan, rewards: plan.rewards.map((stack) => ({ ...stack })) };
+}
+
+/** Specific arrival messages for this expedition, or the general pool. */
+export function expeditionArrivalMessages(
+  id: ExpeditionId | undefined,
+  outcome: ExpeditionOutcome,
+  ageBand: AgeBand,
+): readonly string[] {
+  const entry: ExpeditionCatalogEntry | undefined = id !== undefined && isExpeditionId(id)
+    ? EXPEDITION_CATALOG[id]
+    : undefined;
+  const specific = entry?.arrivalMessages?.[outcome];
+  const lines: readonly string[] | undefined = specific === undefined
+    ? undefined
+    : Array.isArray(specific)
+      ? specific
+      : (specific as Partial<Record<AgeBand, readonly string[]>>)[ageBand];
+
+  return lines && lines.length > 0 ? lines : GENERAL_EXPEDITION_ARRIVAL_MESSAGES[outcome][ageBand];
 }

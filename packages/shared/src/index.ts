@@ -1,5 +1,5 @@
 import type { DayPhase } from './circadian.js';
-import type { ExpeditionAssignment, ExpeditionHistory, ExpeditionPlan, ExpeditionReference, ExpeditionResult } from './expeditions.js';
+import type { ExpeditionAssignment, ExpeditionHistory, ExpeditionId, ExpeditionOutcome, ExpeditionPlan, ExpeditionReference, ExpeditionResult, ExpeditionTale } from './expeditions/index.js';
 
 export const PROJECT_NAME = 'simsand';
 
@@ -307,88 +307,6 @@ export interface EffectRecord {
   until: number;
 }
 
-// Append only. How an expedition ended.
-export const EXPEDITION_OUTCOMES = ['success', 'failure'] as const;
-
-export type ExpeditionOutcome = (typeof EXPEDITION_OUTCOMES)[number];
-
-// Append only. What the chronicle says happened while a villager was away.
-// The id is saved on the return; the line is the clause after "returned after".
-// Later, a tale can choose its own reward and difficulty.
-export const EXPEDITION_TALES = {
-  success: [
-    'dragon_slain',
-    'wolves_driven',
-    'relic_returned',
-    'ford_opened',
-    'pilgrims_guided',
-    'witch_cat_found',
-    'granary_saved',
-    'mine_mapped',
-    'tax_cart_escorted',
-    'signet_recovered',
-    'blight_lifted',
-    'pass_opened',
-    'tourney_won',
-    'toll_lowered',
-    'child_pulled',
-  ],
-  failure: [
-    'witch_cat_lost',
-    'dragon_trail_lost',
-    'shrine_emptied',
-    'gate_refused',
-    'false_map',
-    'blight_held',
-    'cart_lost',
-    'relic_outbid',
-    'mine_collapsed',
-    'grain_missed',
-    'wrong_chapel',
-    'ferry_refused',
-    'watch_late',
-    'feud_unsettled',
-    'tourney_lost',
-  ],
-} as const;
-
-export type ExpeditionTale =
-  | (typeof EXPEDITION_TALES.success)[number]
-  | (typeof EXPEDITION_TALES.failure)[number];
-
-export const EXPEDITION_TALE_LINES: Record<ExpeditionTale, string> = {
-  dragon_slain: 'slaying the dragon that was harassing the local lord',
-  wolves_driven: 'driving the wolves from the mill road',
-  relic_returned: "bringing the abbey's stolen relic home",
-  ford_opened: 'breaking the watch on the river ford',
-  pilgrims_guided: 'guiding the lost pilgrims to the hill shrine',
-  witch_cat_found: "finding the witch's black cat and carrying it home",
-  granary_saved: 'putting out the fire in the abbey granary',
-  mine_mapped: 'mapping the old mine the surveyors had lost',
-  tax_cart_escorted: 'escorting the tax cart through the bandit wood',
-  signet_recovered: "recovering the lord's signet from the drowned chapel",
-  blight_lifted: 'lifting the blight from the south fields',
-  pass_opened: 'bringing word that the mountain pass stands open',
-  tourney_won: 'winning the tourney purse for the village',
-  toll_lowered: 'bargaining the marsh toll down for the village',
-  child_pulled: "pulling the miller's child from the weir",
-  witch_cat_lost: "failing to find the local witch's black cat",
-  dragon_trail_lost: "losing the dragon's trail in the high passes",
-  shrine_emptied: 'arriving after the bandits had emptied the shrine',
-  gate_refused: "being turned back at the lord's gate",
-  false_map: 'following a false map into the salt marsh',
-  blight_held: 'failing to lift the blight from the south fields',
-  cart_lost: 'losing the escort cart in the flooded ford',
-  relic_outbid: 'being outbid for the relic in the market town',
-  mine_collapsed: 'finding the old mine collapsed and empty',
-  grain_missed: 'coming home without the promised winter grain',
-  wrong_chapel: 'mistaking the wrong chapel for the drowned one',
-  ferry_refused: 'being refused passage by the ferry keeper',
-  watch_late: 'arriving too late to warn the border watch',
-  feud_unsettled: "failing to settle the millers' feud",
-  tourney_lost: 'losing the tourney bout on the first morning',
-};
-
 // Append only. Why a quest ended without arriving. `target_lost` is a person
 // who died or left, or a pile that is gone.
 export const QUEST_ABANDON_REASONS = ['expired', 'died', 'target_lost'] as const;
@@ -642,6 +560,8 @@ export interface ChronicleEntry {
   action?: ActionId;
   // Set when an expedition returns, so the villager can speak of its outcome.
   expeditionOutcome?: ExpeditionOutcome;
+  // The expedition that returned, so the villager can use its own speech.
+  expeditionId?: ExpeditionId;
   // Speech-bubble warmth from the pair. Absent when the fact is not between two people.
   tint?: 'warm' | 'cool';
 }
@@ -1154,6 +1074,35 @@ export interface EntityInspection extends CharacterProfile {
   // The tile containing the entity. An entity on the far edge of the map
   // reports the last row or column.
   tile: { x: number; y: number; terrain: TerrainType };
+  details: CharacterInspectionDetails;
+}
+
+// Further per-character state shown when a villager is inspected.
+export interface CharacterInspectionDetails {
+  elapsedSeconds: number;
+  ageBand: AgeBand;
+  diedAt: number | null;
+  deathCause: DeathCause | null;
+  actionSeconds: number;
+  skilledAt: number;
+  urgentAt: number;
+  questRestSeconds: number;
+  expeditionSuccessChance: number | null;
+  walkTarget: { x: number; y: number } | null;
+  shelter: { x: number; y: number } | null;
+  shelterLingerSeconds: number;
+  carrying: string | null;
+  carriedBy: string | null;
+  gatherings: GatheringRecord[];
+  usedSites: Array<{ x: number; y: number }>;
+  beliefsAbout: BeliefRecord[];
+  actionBias: Record<ActionId, number>;
+  expeditionWeights: { experience: number; inventory: number; profession: number; personality: number };
+  director: {
+    targetedAt: number | null;
+    hungrySince: number | null;
+    cursedHoldings: number | null;
+  };
 }
 
 export type ServerToWorkerMessage =
@@ -1280,4 +1229,4 @@ export type {
   LabourExpressionAction,
 } from './expression.js';
 
-export * from './expeditions.js';
+export * from './expeditions/index.js';

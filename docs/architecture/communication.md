@@ -44,14 +44,14 @@ The server distributes simulation updates but does not own or modify authoritati
 |---|---|---|
 | `GET /status` | Worker `world.status.request`, plus server state | Uptime, browser clients, last save, and the `SimulationStatus` |
 | `GET /entities` | The server's cached snapshot | Tick, count, and each entity's id, position, name, profession, action, lifecycle, sprite, condition flags, inventory, destination, and viewerId. Query: `near=x,y` with optional `radius` (Chebyshev tiles, default 1), `lifecycle=alive\|dead`, `q` fuzzy name or id |
-| `GET /entities/:id` | Worker `world.inspect.request` | `EntityInspection` (movement, appearance, profile, action, relationships, viewer id), or 404 |
+| `GET /entities/:id` | Worker `world.inspect.request` | `EntityInspection` (movement, appearance, profile, action, relationships, viewer id, and further per-character `details`), or 404 |
 | `GET /entities/:id/history` | Retained page plus the worker's live page, merged by id | That character's log newest first. Same paging as `/events` (`before`, `limit`, `type`); response includes `next` and optional `summary`. 404 if the entity is missing |
 | `GET /entities/:id/chronicle` | Full retained+live history for that character, scored | Chronicle entries over the full window (not the paged history), or 404 |
 | `GET /economy` | The server's cached snapshot | Live piles, returning sites, and held/piled item tallies |
 | `GET /chronicle` | The server's in-memory feed | The newest 50 feed-tier entries since the server started, oldest first |
 | `GET /events` | Retained page plus the worker's live page, merged by id | World-wide log newest first. Query: `before` (sequence), `limit` (1–500, default 50), `type` (comma-separated), `participant`. Response includes `next` (pass back as `before`) or null, and a `summary` when the chronicle scores the event |
 | `GET /admin` | Static HTML | Localhost log browser over `/events` |
-| `GET /dashboard` | Static HTML | Localhost inspection overview: timer, save version, characters, health graphs, event counts, same-version checkpoint comparison, and a selected-character panel with a tracking view of that villager |
+| `GET /dashboard` | Static HTML | Localhost inspection overview: timer, save version, characters, health graphs, event counts, same-version checkpoint comparison, and a selected-character panel with a tracking view of that villager and their needs, personality, attributes, profession, inventory, quests, expeditions, location, relationships, beliefs, memories, and actions |
 | `GET /village` | The server's cached snapshot | Map, piles, shelters, and in-village entities for the dashboard tracking view |
 | `GET /overview` | Worker overview + status + retained/live event counts | Current iteration health for the dashboard |
 | `GET /overview/history` | In-memory samples, seeded from `inspection_samples` | Time series for the dashboard graphs |

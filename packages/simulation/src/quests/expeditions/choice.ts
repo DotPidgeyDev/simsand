@@ -15,12 +15,12 @@ import type {
   InventoryStack,
 } from '@simsand/shared';
 
-import { Personality } from '../components/personality.js';
-import { Profession } from '../components/profession.js';
-import { createRandom } from '../core/random.js';
-import type { SimulationWorld } from '../core/world.js';
-import { heldQuantity } from '../economy/inventory.js';
-import { SKILLED_AT } from '../economy/skill.js';
+import { Personality } from '../../components/personality.js';
+import { Profession } from '../../components/profession.js';
+import { createRandom } from '../../core/random.js';
+import type { SimulationWorld } from '../../core/world.js';
+import { heldQuantity } from '../../economy/inventory.js';
+import { SKILLED_AT } from '../../economy/skill.js';
 
 // Renown at which experience fully outweighs personality.
 export const EXPEDITION_MATURE_RENOWN = 4;

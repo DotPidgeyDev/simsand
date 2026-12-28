@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   EXPEDITIONS,
+  EXPEDITION_CATALOG,
+  GENERAL_EXPEDITION_ARRIVAL_MESSAGES,
   EXPEDITION_DIFFICULTIES,
   EXPEDITION_DIFFICULTY_RULES,
   EXPEDITION_IDS,
@@ -9,10 +11,11 @@ import {
   ITEM_IDS,
   expressionLineFor,
   isExpressionEntry,
+  isInventoryStacks,
   LIFECYCLE_STATES,
   PERSONALITY_TRAITS,
 } from '@simsand/shared';
-import type { ExpeditionAssignment, ExpeditionId } from '@simsand/shared';
+import type { ExpeditionAssignment, ExpeditionCatalogEntry, ExpeditionId } from '@simsand/shared';
 
 import { executeCommand } from '../commands/execute-command.js';
 import { Lifecycle } from '../components/lifecycle.js';
@@ -29,7 +32,7 @@ import { createCharacter } from '../entities/create-character.js';
 import { removeCharacter } from '../entities/remove-character.js';
 import { inspectCharacter } from '../inspection/inspect-character.js';
 import { chronicleEntryFromEvent, chronicleSince } from '../storytelling/chronicle.js';
-import { chooseExpedition, expeditionScore, expeditionWeights } from './expeditions.js';
+import { chooseExpedition, expeditionScore, expeditionWeights } from './expeditions/choice.js';
 import { assignQuest, expeditionOutcome, expeditionTale, updateQuests } from './quests.js';
 
 const ADMIN = { source: 'admin', id: 'ops' } as const;
@@ -328,6 +331,88 @@ describe('milestone 19 quest depth', () => {
       payload: { reason: 'died', expedition: { id: 'dragon', difficulty: 'hard' } },
     });
     expect(world.expeditionHistory.has('ada')).toBe(false);
+  });
+
+  it('uses expedition-specific arrival messages and falls back to the general pool', () => {
+    const catalog = EXPEDITION_CATALOG as unknown as Record<ExpeditionId, ExpeditionCatalogEntry>;
+    const original = catalog.dragon;
+    const speaker = { ageBand: 'adult' as const, profession: 'worker' as const };
+
+    try {
+      catalog.dragon = {
+        ...original,
+        arrivalMessages: {
+          success: ['The dragon is slain!'],
+          failure: { elder: ['The dragon escaped us.'] },
+        },
+      };
+
+      for (const outcome of ['success', 'failure'] as const) {
+        const { world } = setup();
+        send(world, { id: 'dragon', successChance: outcome === 'success' ? 1 : 0 });
+        const returned = chronicleEntryFromEvent(finish(world), { world })!;
+
+        expect(returned.expeditionId).toBe('dragon');
+
+        if (outcome === 'success') {
+          expect(expressionLineFor(returned, speaker)).toBe('The dragon is slain!');
+          expect(expressionLineFor(returned, { ...speaker, ageBand: 'youth' })).toBe('The dragon is slain!');
+        } else {
+          expect(expressionLineFor(returned, { ...speaker, ageBand: 'elder' })).toBe('The dragon escaped us.');
+          expect(GENERAL_EXPEDITION_ARRIVAL_MESSAGES.failure.adult).toContain(expressionLineFor(returned, speaker));
+        }
+
+        const other = { ...returned, expeditionId: 'tourney' as const };
+        expect(GENERAL_EXPEDITION_ARRIVAL_MESSAGES[outcome].adult).toContain(expressionLineFor(other, speaker));
+        const unknown = { ...returned, expeditionId: undefined };
+        expect(GENERAL_EXPEDITION_ARRIVAL_MESSAGES[outcome].adult).toContain(expressionLineFor(unknown, speaker));
+      }
+
+      catalog.dragon = { ...original, arrivalMessages: { success: [] } };
+      const { world } = setup();
+      send(world, { id: 'dragon', successChance: 1 });
+      const returned = chronicleEntryFromEvent(finish(world), { world })!;
+      expect(GENERAL_EXPEDITION_ARRIVAL_MESSAGES.success.adult).toContain(expressionLineFor(returned, speaker));
+    } finally {
+      catalog.dragon = original;
+    }
+  });
+
+  it('keeps every catalog entry valid and its tale ids unique', () => {
+    const tales: string[] = [];
+    const checkLines = (lines: readonly string[]) => {
+      for (const line of lines) {
+        expect(line.trim().length).toBeGreaterThan(0);
+        expect(line.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
+      }
+    };
+
+    for (const id of EXPEDITION_IDS) {
+      const entry: ExpeditionCatalogEntry = EXPEDITION_CATALOG[id];
+      expect(isInventoryStacks(entry.rewards)).toBe(true);
+      expect(entry.rewards.length).toBeGreaterThan(0);
+
+      for (const outcome of ['success', 'failure'] as const) {
+        tales.push(entry[outcome].id);
+        expect(entry[outcome].text.trim().length).toBeGreaterThan(0);
+        const messages = entry.arrivalMessages?.[outcome];
+
+        if (messages) {
+          if (Array.isArray(messages)) checkLines(messages);
+          else for (const lines of Object.values(messages)) checkLines(lines ?? []);
+        }
+      }
+    }
+
+    expect(new Set(tales).size).toBe(tales.length);
+
+    for (const outcome of ['success', 'failure'] as const) {
+      for (const age of ['youth', 'adult', 'elder'] as const) {
+        const pool = GENERAL_EXPEDITION_ARRIVAL_MESSAGES[outcome][age];
+        expect(pool.length).toBeGreaterThan(0);
+        checkLines(pool);
+      }
+    }
   });
 
   it('gives returning villagers age-based speech for success and failure', () => {

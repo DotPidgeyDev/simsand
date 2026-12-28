@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, ACTION_OUTCOMES, ARRIVAL_REASONS, CHRONICLE_PRESENTATION, DIRECTOR_REASONS, EFFECT_KINDS, ENCOUNTER_KINDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LEGACY_EXPEDITION_TALES, LIFECYCLE_STATES, MEMORY_KINDS, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, PROFESSION_IDS, QUEST_ABANDON_REASONS, QUEST_KINDS, SIMULATION_LOG_TYPES, TERRAIN_TYPES } from '@simsand/shared';
 import type { ActionId, ProfessionId } from '@simsand/shared';
 
 import { generateCharacterProfile, spriteIdFor, startingAgeSeconds } from './characters/profile.js';
@@ -1741,8 +1741,9 @@ describe('milestone 16 quest tiers', () => {
     expect(QUEST_KINDS).toEqual(['journey', 'greet', 'explore', 'visit', 'expedition']);
     expect(QUEST_ABANDON_REASONS).toEqual(['expired', 'died', 'target_lost']);
     expect(EFFECT_KINDS).toEqual(['blessed', 'burdened', 'shunned']);
-    expect(EXPEDITION_TALES.success).toHaveLength(15);
-    expect(EXPEDITION_TALES.failure).toHaveLength(15);
+    // The catalog is append-only; the original tales keep their place.
+    expect(EXPEDITION_TALES.success.slice(0, 15)).toEqual(LEGACY_EXPEDITION_TALES.success);
+    expect(EXPEDITION_TALES.failure.slice(0, 15)).toEqual(LEGACY_EXPEDITION_TALES.failure);
     expect(PERSISTED_WORLD_VERSION).toBeGreaterThanOrEqual(37);
   });
 

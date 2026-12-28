@@ -65,7 +65,7 @@
 
       main {
         display: grid;
-        grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(280px, 340px);
+        grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(320px, 400px);
         gap: 12px;
         padding: 12px;
       }
@@ -177,6 +177,17 @@
       .delta-down { color: var(--bad); }
       #character-empty { color: var(--muted); }
       #character-panel { scroll-margin-top: 76px; }
+      .stat-bar { display: grid; grid-template-columns: 118px minmax(16px, 1fr) 48px; gap: 6px; align-items: center; margin: 4px 0; }
+      .stat-bar .track { height: 8px; background: #0d100e; border-radius: 99px; overflow: hidden; }
+      .stat-bar .fill { display: block; height: 100%; }
+      .stat-bar > span:last-child { text-align: right; white-space: nowrap; }
+      #character { overflow-wrap: anywhere; }
+      .facts th { width: 42%; }
+      .table-scroll { overflow-x: auto; }
+      .character-details { margin: 10px 0; border-top: 1px solid var(--line); padding-top: 8px; }
+      .character-details summary { cursor: pointer; color: var(--accent); font: 600 12px system-ui, sans-serif; }
+      .character-details[open] summary { margin-bottom: 6px; }
+      .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border: 1px solid var(--line); }
 
       @media (max-width: 1100px) {
         main { grid-template-columns: 1fr; }
@@ -746,10 +757,78 @@
         return `<div class="need"><span>${label}</span><span class="track"><span class="fill" style="width:${Math.min(100, value * 100)}%;background:${color}"></span></span><span>${value.toFixed(2)}</span></div>`;
       }
 
+      function esc(value) {
+        return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        })[char]);
+      }
+
+      function labelOf(key) {
+        const text = String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replaceAll('_', ' ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      }
+
+      function num(value, digits = 2) {
+        if (typeof value !== 'number') return value == null ? '—' : esc(value);
+        return Number.isInteger(value) ? String(value) : value.toFixed(digits);
+      }
+
+      function statBar(label, value, color = 'var(--accent)', max = 10, unit = false) {
+        const width = Math.max(0, Math.min(100, (value / max) * 100));
+        const shown = unit ? Number(value).toFixed(2) : `${num(value)} / ${max}`;
+        return `<div class="stat-bar"><span>${esc(labelOf(label))}</span><span class="track"><span class="fill" style="width:${width}%;background:${color}"></span></span><span>${shown}</span></div>`;
+      }
+
+      // Values passed to these table helpers are already escaped HTML.
+      function facts(rows) {
+        return `<table class="facts"><tbody>${rows.map(([label, value]) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`).join('')}</tbody></table>`;
+      }
+
+      function dataTable(headers, rows, empty = 'None yet.') {
+        if (!rows.length) return `<p class="muted">${esc(empty)}</p>`;
+        return `<div class="table-scroll"><table><thead><tr>${headers.map((header) => `<th>${esc(header)}</th>`).join('')}</tr></thead><tbody>${
+          rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')
+        }</tbody></table></div>`;
+      }
+
+      function fold(key, title, content) {
+        return `<details class="character-details" data-detail="${esc(key)}"><summary>${esc(title)}</summary>${content}</details>`;
+      }
+
+      function genericValue(value) {
+        if (value === null || value === undefined) return '<span class="muted">None</span>';
+        if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+        if (typeof value === 'number') return num(value);
+        if (Array.isArray(value)) {
+          return value.length ? value.map((entry) => `<div>${genericValue(entry)}</div>`).join('') : '<span class="muted">None</span>';
+        }
+        if (typeof value === 'object') {
+          return Object.entries(value).map(([key, entry]) => `<div><span class="muted">${esc(labelOf(key))}:</span> ${genericValue(entry)}</div>`).join('');
+        }
+        return esc(value);
+      }
+
+      const RENDERED_CHARACTER_FIELDS = new Set([
+        'id', 'name', 'x', 'y', 'velocityX', 'velocityY', 'color', 'sprite', 'profession', 'practice',
+        'skilled', 'otherPractice', 'quest', 'expeditionHistory', 'renown', 'away', 'effects',
+        'attributes', 'personality', 'needs', 'lifecycle', 'resting', 'eating', 'drinking', 'working',
+        'ageSeconds', 'action', 'utilities', 'cooldowns', 'available', 'outcome', 'actionTarget',
+        'relationships', 'beliefs', 'memories', 'inventory', 'node', 'derived', 'viewerId', 'tile', 'details',
+      ]);
+
+      let characterRequest = 0;
+
       async function loadCharacter(id) {
+        const request = ++characterRequest;
+        const panel = $('character');
+        const open = new Set(
+          panel.dataset.character === id
+            ? [...panel.querySelectorAll('details[open]')].map((detail) => detail.dataset.detail)
+            : [],
+        );
         $('character-empty').hidden = true;
-        $('character').hidden = false;
-        $('character').innerHTML = '<p class="muted">Loading…</p>';
+        panel.hidden = false;
+        panel.innerHTML = '<p class="muted">Loading…</p>';
         try {
           const [entity, stats, history, chronicle] = await Promise.all([
             getJson(`/entities/${id}`),
@@ -757,46 +836,197 @@
             getJson(`/entities/${id}/history?limit=12`),
             getJson(`/entities/${id}/chronicle`),
           ]);
-          if (state.selected !== id) return;
+          if (state.selected !== id || request !== characterRequest) return;
           state.selectedInspect = entity;
           renderTrack();
           const names = new Map(state.people.map((person) => [person.id, person.name]));
-          const rel = [...entity.relationships].sort((a, b) => b.meetings - a.meetings).slice(0, 8);
-          $('character').innerHTML = `
-            <p><strong>${entity.name}</strong> <span class="muted">${entity.id}</span></p>
-            <p class="muted">${entity.lifecycle} · ${entity.profession}${entity.skilled ? ' · skilled' : ''} · ${entity.action}${entity.away ? ' · away' : ''}</p>
-            ${needBar('Hunger', entity.needs.hunger, '#d4896a')}
-            ${needBar('Thirst', entity.needs.thirst, '#6aa7c4')}
-            ${needBar('Fatigue', entity.needs.fatigue, '#b39ad4')}
+          const who = (other) => other == null || other === '' ? 'None' : esc(names.get(other) ?? other);
+          const point = (p) => p ? `${num(Number(p.x.toFixed(1)))}, ${num(Number(p.y.toFixed(1)))}` : 'None';
+          const stacks = (list, empty = 'none') => list.length ? list.map((stack) => `${esc(stack.quantity)} ${esc(stack.item)}`).join(', ') : empty;
+          const d = entity.details;
+          const now = d?.elapsedSeconds ?? state.overview?.world.elapsedSeconds ?? 0;
+          const remaining = (until) => formatDuration(until - now);
+          const at = (time) => time == null ? 'None' : formatDuration(time);
+          const quest = entity.quest;
+          const plan = quest?.expedition;
+          const expeditions = entity.expeditionHistory;
+          const rel = [...entity.relationships].sort((a, b) => b.meetings - a.meetings);
+          const conditions = ['resting', 'eating', 'drinking', 'working'].filter((key) => entity[key]);
+          const inventory = new Map(entity.inventory.map((stack) => [stack.item, stack.quantity]));
+          for (const item of ['goods', 'material', 'food']) if (!inventory.has(item)) inventory.set(item, 0);
+          const needColors = { hunger: '#d4896a', thirst: '#6aa7c4', fatigue: '#b39ad4' };
+          const actions = [...new Set([...Object.keys(entity.utilities ?? {}), ...Object.keys(entity.available ?? {}), ...Object.keys(entity.cooldowns ?? {})])];
+          const events = Object.entries(stats.eventCounts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+          const maxEvents = Math.max(1, ...events.map(([, n]) => n));
+          const extra = Object.entries(entity).filter(([key]) => !RENDERED_CHARACTER_FIELDS.has(key));
+
+          const questRows = quest ? [
+            ['Quest', esc(plan ? `${plan.difficulty} expedition: ${plan.id.replaceAll('_', ' ')}` : quest.kind)],
+            ['Quest id', esc(quest.questId)],
+            ...(quest.targetId ? [['Target', who(quest.targetId)]] : []),
+            ['Destination', point(quest)],
+            ['Started', at(quest.startedAt)],
+            ['Ends', `${at(quest.expiresAt)} (${remaining(quest.expiresAt)} left)`],
+            ...(plan ? [
+              ['Success reward', stacks(plan.rewards)],
+              ['Renown reward', esc(plan.renown)],
+              ['Base success', `${num(plan.successChance * 100)}%${plan.fixedSuccessChance ? ' (fixed)' : ''}`],
+              ...(d?.expeditionSuccessChance != null ? [['Current success chance', `${num(d.expeditionSuccessChance * 100)}%`]] : []),
+              ['Loss on failure', `${num(plan.failureLoss * 100)}% of each stack`],
+            ] : quest.kind === 'expedition' && d?.expeditionSuccessChance != null ? [
+              ['Current success chance', `${num(d.expeditionSuccessChance * 100)}% (earlier rules)`],
+            ] : []),
+          ] : [];
+
+          panel.innerHTML = `
+            <p><strong>${esc(entity.name)}</strong> <span class="muted">${esc(entity.id)}</span></p>
+            <p class="muted">${esc(entity.lifecycle)} · ${esc(entity.profession)}${entity.skilled ? ' · skilled' : ''} · ${esc(entity.action)}${entity.away ? ' · away' : ''}</p>
+            <h3>Needs</h3>
+            ${Object.entries(entity.needs).map(([need, value]) => needBar(esc(labelOf(need)), value, needColors[need] ?? 'var(--accent)')).join('')}
             <div class="metrics" style="margin-top:10px">
               ${metric('Age', formatDuration(entity.ageSeconds))}
               ${metric('Events', String(stats.totalEvents))}
               ${metric('Bonds', String(stats.relationships))}
               ${metric('Renown', String(entity.renown))}
               ${metric('Practice', String(entity.practice))}
-              ${entity.otherPractice?.length ? metric('Other practice', entity.otherPractice.map((entry) => `${entry.profession} ${entry.count}`).join(', ')) : ''}
               ${metric('Trust', stats.meanTrust.toFixed(2))}
             </div>
+
+            <h3>Personality (0–1)</h3>
+            ${Object.entries(entity.personality).map(([trait, value]) => statBar(trait, value, '#b39ad4', 1, true)).join('')}
+
+            <h3>Attributes</h3>
+            ${Object.entries(entity.attributes).map(([attribute, value]) => statBar(attribute, value, '#6aa7c4', 10)).join('')}
+
+            <h3>Life and profession</h3>
+            ${facts([
+              ['Lifecycle', esc(entity.lifecycle)],
+              ...(d ? [['Age band', esc(d.ageBand)]] : []),
+              ['Lifespan', formatDuration(entity.derived.lifespanSeconds)],
+              ...(d?.diedAt != null ? [['Died at', at(d.diedAt)]] : []),
+              ...(d?.deathCause ? [['Cause of death', esc(labelOf(d.deathCause))]] : []),
+              ['Profession', `${esc(entity.profession)}${entity.skilled ? ' · skilled' : ' · unskilled'}`],
+              ['Practice', d ? `${num(entity.practice)} / ${num(d.skilledAt)}` : num(entity.practice)],
+              ['Other practice', entity.otherPractice?.length ? entity.otherPractice.map((entry) => `${esc(entry.profession)} ${num(entry.count)}`).join(', ') : 'None'],
+              ['Conditions', conditions.length ? conditions.map(esc).join(', ') : 'None'],
+              ['Fatigue gain', `${esc(Number((entity.derived.fatigueGainPerSecond * 60).toFixed(3)))} / min`],
+              ['Fatigue recovery', `${esc(Number((entity.derived.fatigueRecoveryPerSecond * 60).toFixed(3)))} / min`],
+              ...(d ? [['Urgent need threshold', num(d.urgentAt)]] : []),
+            ])}
+
             <h3>Inventory</h3>
-            <p>${entity.inventory.length ? entity.inventory.map((stack) => `${stack.quantity} ${stack.item}`).join(', ') : 'Empty'}</p>
+            ${facts([
+              ...[...inventory].map(([item, quantity]) => [labelOf(item), num(quantity)]),
+              ['Total', num([...inventory.values()].reduce((sum, quantity) => sum + quantity, 0))],
+            ])}
+
             <h3>Quest / effects</h3>
-            <p>${entity.quest ? `${entity.quest.expedition ? `${entity.quest.expedition.difficulty} expedition: ${entity.quest.expedition.id.replaceAll('_', ' ')}` : entity.quest.kind} until ${Math.round(entity.quest.expiresAt)}s` : 'No quest'} · ${entity.effects.length ? entity.effects.map((effect) => effect.kind).join(', ') : 'no effects'}</p>
-            ${entity.quest?.expedition ? `<p class="muted">Success reward: ${entity.quest.expedition.rewards.length ? entity.quest.expedition.rewards.map((stack) => `${stack.quantity} ${stack.item}`).join(', ') : 'none'} · ${entity.quest.expedition.renown} renown · base success ${Math.round(entity.quest.expedition.successChance * 100)}%</p>` : ''}
-            ${entity.expeditionHistory ? `<p class="muted">Expeditions returned: ${entity.expeditionHistory.successes} successful, ${entity.expeditionHistory.failures} failed${entity.expeditionHistory.recent.length ? ` · last tale: ${entity.expeditionHistory.recent.at(-1).tale.replaceAll('_', ' ')}` : ''}</p>` : ''}
-            <h3>Relationships</h3>
-            ${rel.length === 0 ? '<p class="muted">None yet.</p>' : `<table><thead><tr><th>Other</th><th class="num">Met</th><th class="num">Valence</th><th class="num">Trust</th></tr></thead><tbody>${
-              rel.map((row) => `<tr><td>${names.get(row.otherId) ?? row.otherId}</td><td class="num">${row.meetings}</td><td class="num">${row.valence.toFixed(2)}</td><td class="num">${row.trust.toFixed(2)}</td></tr>`).join('')
-            }</tbody></table>`}
+            ${quest ? facts(questRows) : '<p>No quest</p>'}
+            ${facts([
+              ['Effects', entity.effects.length ? entity.effects.map((effect) => `${esc(effect.kind)} (${remaining(effect.until)} left)`).join(', ') : 'None'],
+              ...(d ? [['Quest rest', d.questRestSeconds > 0 ? `${formatDuration(d.questRestSeconds)} left` : 'Ready']] : []),
+            ])}
+
+            <h3>Expeditions</h3>
+            <p class="muted">${expeditions
+              ? `Expeditions returned: ${esc(expeditions.successes)} successful, ${esc(expeditions.failures)} failed`
+              : 'No expeditions returned yet.'}</p>
+            ${expeditions?.recent.length ? dataTable(['Expedition', 'Difficulty', 'Outcome', 'Tale'], [...expeditions.recent].reverse().map((entry) => [
+              esc(entry.id.replaceAll('_', ' ')), esc(entry.difficulty ?? '—'), esc(entry.outcome), esc(entry.tale.replaceAll('_', ' ')),
+            ])) : ''}
+            ${d ? fold('expedition-weights', 'Expedition choice weights', facts(
+              Object.entries(d.expeditionWeights).map(([key, value]) => [labelOf(key), `${Math.round(value * 100)}%`]),
+            )) : ''}
+
+            <h3>Current activity and location</h3>
+            ${facts([
+              ['Action', `${esc(entity.action)}${d ? ` for ${formatDuration(d.actionSeconds)}` : ''}`],
+              ['Action target', who(entity.actionTarget)],
+              ['Last action', entity.outcome ? `${esc(entity.outcome.action)} · ${esc(entity.outcome.result)}` : 'None'],
+              ['Position', `${entity.x.toFixed(2)}, ${entity.y.toFixed(2)}`],
+              ['Tile', `${esc(entity.tile.x)}, ${esc(entity.tile.y)} · ${esc(entity.tile.terrain)}`],
+              ['Velocity', `${entity.velocityX.toFixed(2)}, ${entity.velocityY.toFixed(2)}`],
+              ['Speed', Math.hypot(entity.velocityX, entity.velocityY).toFixed(2)],
+              ['Presence', entity.away ? 'Away on expedition' : entity.lifecycle === 'dead' ? 'Dead' : 'In village'],
+              ['Pile underfoot', entity.node ? `${esc(entity.node.quantity)} ${esc(entity.node.item)}` : 'None'],
+              ...(d ? [
+                ['Walking toward', point(d.walkTarget)],
+                ['Shelter', d.shelter ? point(d.shelter) : 'None'],
+                ...(d.shelterLingerSeconds > 0 ? [['Shelter linger', `${formatDuration(d.shelterLingerSeconds)} left`]] : []),
+                ['Carrying', who(d.carrying)],
+                ...(d.carriedBy ? [['Carried by', who(d.carriedBy)]] : []),
+                ['Gatherings', d.gatherings.length ? d.gatherings.map((g) => `${esc(g.kind)} at ${point(g)} · host ${who(g.hostId)} · for ${who(g.focusId)}`).join('<br>') : 'None'],
+              ] : []),
+            ])}
+
+            <h3>Relationships (${rel.length})</h3>
+            ${dataTable(['Other', 'Met', 'Valence', 'Trust'], rel.map((row) => [
+              who(row.otherId), num(row.meetings), row.valence.toFixed(2), row.trust.toFixed(2),
+            ]))}
+            ${facts([
+              ['Mean valence', stats.meanValence.toFixed(2)],
+              ['Mean trust', stats.meanTrust.toFixed(2)],
+            ])}
+
+            ${fold('beliefs', `Beliefs (${entity.beliefs.length})`, dataTable(
+              ['About', 'Hunger', 'Thirst', 'Fatigue', 'Tick'],
+              entity.beliefs.map((belief) => [
+                who(belief.speakerId), belief.needs.hunger.toFixed(2), belief.needs.thirst.toFixed(2), belief.needs.fatigue.toFixed(2), num(belief.tick),
+              ]),
+            ) + (d ? `<h3>What others believe about this villager</h3>${dataTable(
+              ['Listener', 'Hunger', 'Thirst', 'Fatigue', 'Tick'],
+              d.beliefsAbout.map((belief) => [
+                who(belief.listenerId), belief.needs.hunger.toFixed(2), belief.needs.thirst.toFixed(2), belief.needs.fatigue.toFixed(2), num(belief.tick),
+              ]),
+            )}` : ''))}
+
+            ${fold('memories', `Memories (${entity.memories.length})`, dataTable(
+              ['Memory', 'With', 'Tick'],
+              [...entity.memories].reverse().map((memory) => [
+                esc(labelOf(memory.kind)),
+                memory.participants.filter((participant) => participant !== entity.id).map(who).join(', ') || '—',
+                num(memory.tick),
+              ]),
+            ))}
+
+            ${fold('actions', `Actions and cooldowns (${actions.length})`, dataTable(
+              ['Action', 'Available', 'Utility', 'Cooldown'],
+              actions.map((action) => [
+                esc(action),
+                entity.available[action] ? '<span class="ok">Yes</span>' : '<span class="muted">No</span>',
+                entity.utilities[action] == null ? '—' : entity.utilities[action].toFixed(2),
+                `${(entity.cooldowns[action] ?? 0).toFixed(1)}s`,
+              ]),
+            ) + (d ? `<h3>Action bias</h3>${facts(Object.entries(d.actionBias).map(([action, bias]) => [labelOf(action), bias.toFixed(3)]))}` : ''))}
+
+            ${fold('identity', 'Appearance and other details', facts([
+              ['Sprite', esc(entity.sprite)],
+              ['Color', `<span class="swatch" style="background:${cssColor(entity.color)}"></span>${cssColor(entity.color)}`],
+              ['Viewer', entity.viewerId ? esc(entity.viewerId) : 'None (NPC)'],
+              ...(d ? [
+                ['Used sites', d.usedSites.length ? `${d.usedSites.length}: ${d.usedSites.map((site) => `(${point(site)})`).join(', ')}` : 'None'],
+                ['Director targeted at', at(d.director.targetedAt)],
+                ['Director noted hunger since', at(d.director.hungrySince)],
+                ['Director cursed holdings', d.director.cursedHoldings == null ? 'None' : num(d.director.cursedHoldings)],
+              ] : []),
+              ...extra.map(([key, value]) => [labelOf(key), genericValue(value)]),
+            ]))}
+
             <h3>Event counts</h3>
-            <div class="bars">${Object.entries(stats.eventCounts).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([type, n]) => `<div class="bar"><span>${type.replace('character.', '')}</span><span class="track"><span class="fill" style="width:${Math.min(100, n)}%"></span></span><span>${n}</span></div>`).join('')}</div>
+            ${events.length ? `<div class="bars">${events.map(([type, n]) => `<div class="bar"><span>${esc(type.replace('character.', ''))}</span><span class="track"><span class="fill" style="width:${(n / maxEvents) * 100}%"></span></span><span>${esc(n)}</span></div>`).join('')}</div>` : '<p class="muted">None yet.</p>'}
             <h3>Recent activity</h3>
-            <table><tbody>${history.events.map((event) => `<tr><td class="muted">${event.tick}</td><td>${event.summary ?? event.type}</td></tr>`).join('') || '<tr><td class="muted">No retained events.</td></tr>'}</tbody></table>
+            <table><tbody>${history.events.map((event) => `<tr><td class="muted">${esc(event.tick)}</td><td>${esc(event.summary ?? event.type)}</td></tr>`).join('') || '<tr><td class="muted">No retained events.</td></tr>'}</tbody></table>
             <h3>Chronicle</h3>
-            <table><tbody>${chronicle.entries.slice(-6).reverse().map((entry) => `<tr><td>${entry.summary}</td></tr>`).join('') || '<tr><td class="muted">Nothing scored yet.</td></tr>'}</tbody></table>
+            <table><tbody>${chronicle.entries.slice(-6).reverse().map((entry) => `<tr><td>${esc(entry.summary)}</td></tr>`).join('') || '<tr><td class="muted">Nothing scored yet.</td></tr>'}</tbody></table>
           `;
+          panel.dataset.character = id;
+          for (const detail of panel.querySelectorAll('details')) {
+            detail.open = open.has(detail.dataset.detail);
+          }
           revealCharacterPanel();
         } catch (error) {
-          $('character').innerHTML = `<p class="error">${error instanceof Error ? error.message : String(error)}</p>`;
+          if (state.selected !== id || request !== characterRequest) return;
+          panel.innerHTML = `<p class="error">${esc(error instanceof Error ? error.message : String(error))}</p>`;
         }
       }
 

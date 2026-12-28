@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ACTION_IDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LIFECYCLE_STATES, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
+import { ACTION_IDS, EXPEDITIONS, EXPEDITION_TALES, ITEM_IDS, LEGACY_EXPEDITION_TALES, LIFECYCLE_STATES, PERSISTED_WORLD_VERSION, PERSONALITY_TRAITS, TERRAIN_TYPES } from '@simsand/shared';
 import type { SimulationCommand } from '@simsand/shared';
 
 import { Action } from '../components/action.js';
@@ -276,9 +276,10 @@ describe('small quests', () => {
 });
 
 describe('expeditions', () => {
-  it('keeps fifteen tales for each ending', () => {
-    expect(EXPEDITION_TALES.success).toHaveLength(15);
-    expect(EXPEDITION_TALES.failure).toHaveLength(15);
+  it('keeps the original tales for each ending', () => {
+    // The catalog is append-only; the original tales keep their place.
+    expect(EXPEDITION_TALES.success.slice(0, 15)).toEqual(LEGACY_EXPEDITION_TALES.success);
+    expect(EXPEDITION_TALES.failure.slice(0, 15)).toEqual(LEGACY_EXPEDITION_TALES.failure);
   });
 
   function ready(id: string, x: number) {

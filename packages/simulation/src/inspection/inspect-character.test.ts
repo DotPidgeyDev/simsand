@@ -85,7 +85,45 @@ describe('inspectCharacter', () => {
       derived: derivedStats(generateCharacterProfile(0, 'swimmer').attributes.constitution),
       viewerId: null,
       tile: { x: 2, y: 3, terrain: 'water' },
+      details: expect.objectContaining({
+        diedAt: null,
+        deathCause: null,
+        questRestSeconds: 0,
+        expeditionSuccessChance: null,
+        shelter: null,
+        carrying: null,
+        usedSites: [],
+      }),
     });
+  });
+
+  it('reports quest rest, shelter, hauling, and death details', () => {
+    const world = createSimulationWorld();
+    const eid = createCharacter(world, {
+      id: 'ada', x: 1, y: 1, velocityX: 0, velocityY: 0, color: 0xffffff, sprite: 'keeper',
+    });
+    createCharacter(world, {
+      id: 'bram', x: 2, y: 1, velocityX: 0, velocityY: 0, color: 0xffffff, sprite: 'keeper',
+    });
+
+    world.elapsedSeconds = 100;
+    world.questCooldowns.set('ada', 160);
+    world.shelterOccupancy.set(world.map.width * 2 + 3, 'ada');
+    world.hauling.set('ada', 'bram');
+    world.usedSites.set('ada', new Set([world.map.width + 1]));
+
+    expect(inspectCharacter(world, 'ada')?.details).toMatchObject({
+      elapsedSeconds: 100,
+      questRestSeconds: 60,
+      shelter: { x: 3, y: 2 },
+      carrying: 'bram',
+      usedSites: [{ x: 1, y: 1 }],
+    });
+    expect(inspectCharacter(world, 'bram')?.details?.carriedBy).toBe('ada');
+
+    Lifecycle.state[eid] = LIFECYCLE_STATES.indexOf('dead');
+    Lifecycle.diedAt[eid] = 90;
+    expect(inspectCharacter(world, 'ada')?.details).toMatchObject({ diedAt: 90 });
   });
 
   it('offers a dead character only idle, even when a need is pressing', () => {

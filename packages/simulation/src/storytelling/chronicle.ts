@@ -1,6 +1,5 @@
-import { EXPEDITIONS, EXPEDITION_TALE_LINES, isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
+import { expeditionForTale, isActionLogEvent, isInterventionLogEvent, isLifecycleLogEvent } from '@simsand/shared';
 import type {
-  InventoryStack,
   ActionId,
   ActionLogEvent,
   ChronicleEntry,
@@ -26,6 +25,7 @@ function isLabourAction(action: ActionId): action is LabourAction {
 }
 
 import type { SimulationWorld } from '../core/world.js';
+import { expeditionAbandoned, expeditionCompleted, expeditionStarted } from '../quests/expeditions/chronicle.js';
 import { pairKey } from '../social/relationships.js';
 
 // Consequential log types for stream presentation. Ordinary action.ended
@@ -132,26 +132,9 @@ function questStarted(event: Extract<LifecycleLogEvent, { type: 'quest.started' 
   if (kind === 'greet') return `${who} set out to meet ${target}${sentBy(event)}`;
   if (kind === 'visit') return `${who} set out to visit ${target}${sentBy(event)}`;
   if (kind === 'explore') return `${who} set out to explore (${destination.x}, ${destination.y})${sentBy(event)}`;
-  if (kind === 'expedition') {
-    const expedition = event.payload.expedition;
-
-    if (expedition) {
-      const article = expedition.difficulty === 'easy' ? 'an' : 'a';
-      return `${who} left the village on ${article} ${expedition.difficulty} expedition ${EXPEDITIONS[expedition.id].purpose}${sentBy(event)}`;
-    }
-
-    return `${who} left the village on an expedition${sentBy(event)}`;
-  }
+  if (kind === 'expedition') return expeditionStarted(event, sentBy(event));
 
   return `${who} set out on a journey to (${destination.x}, ${destination.y})`;
-}
-
-function stackList(stacks: readonly InventoryStack[]): string {
-  const parts = stacks.map((stack) => `${stack.quantity} ${stack.item}`);
-
-  if (parts.length <= 1) return parts.join('');
-
-  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 }
 
 // What the quest paid, so the feed shows why it mattered.
@@ -171,36 +154,7 @@ function questCompleted(event: Extract<LifecycleLogEvent, { type: 'quest.complet
   if (kind === 'greet') return `${who} greeted ${target} for the first time${questPayout(event)}`;
   if (kind === 'visit') return `${who} paid ${target} a visit${questPayout(event)}`;
   if (kind === 'explore') return `${who} explored (${destination.x}, ${destination.y}) for the first time${questPayout(event)}`;
-  if (kind === 'expedition') {
-    const { expedition, expeditionResult } = event.payload;
-
-    if (expedition && expeditionResult) {
-      const tale = event.payload.tale === undefined ? undefined : EXPEDITION_TALE_LINES[event.payload.tale];
-      const after = tale ? `after ${tale}` : 'from the expedition';
-      let ending: string;
-
-      if (event.payload.outcome === 'success') {
-        ending = expeditionResult.rewards.length > 0
-          ? `with ${stackList(expeditionResult.rewards)}, and is blessed`
-          : 'with no items, and is blessed';
-      } else {
-        ending = expeditionResult.lost.length > 0
-          ? `lost ${stackList(expeditionResult.lost)}, and is burdened and shunned`
-          : 'lost nothing, and is burdened and shunned';
-      }
-
-      return `${who} returned ${after}, ${ending} (${expedition.difficulty} expedition, renown ${event.payload.renown})`;
-    }
-
-    const ending = event.payload.outcome === 'success'
-      ? 'with a haul, and is blessed'
-      : 'empty-handed, burdened and shunned';
-    const tale = event.payload.tale === undefined ? undefined : EXPEDITION_TALE_LINES[event.payload.tale];
-
-    if (tale) return `${who} returned after ${tale}, ${ending} (renown ${event.payload.renown})`;
-
-    return `${who} returned from the expedition ${ending} (renown ${event.payload.renown})`;
-  }
+  if (kind === 'expedition') return expeditionCompleted(event);
 
   return `${who} reached the end of their journey`;
 }
@@ -213,16 +167,6 @@ function questAbandoned(event: Extract<LifecycleLogEvent, { type: 'quest.abandon
   if (kind === 'greet') return `${who} gave up on meeting ${target}: ${because}`;
   if (kind === 'visit') return `${who} gave up on visiting ${target}: ${because}`;
   if (kind === 'explore') return `${who} gave up on exploring (${destination.x}, ${destination.y}): ${because}`;
-  if (kind === 'expedition') {
-    const expedition = event.payload.expedition;
-
-    if (expedition) {
-      return `${who} did not return from the ${expedition.difficulty} expedition ${EXPEDITIONS[expedition.id].purpose}: ${because}`;
-    }
-
-    return `${who} did not return from the expedition: ${because}`;
-  }
-
   return `${who} gave up their journey: ${because}`;
 }
 
@@ -456,6 +400,9 @@ export function chronicleEntryFromEvent(
     && event.payload.outcome !== undefined
   ) {
     entry.expeditionOutcome = event.payload.outcome;
+    const expeditionId = event.payload.expedition?.id
+      ?? (event.payload.tale !== undefined ? expeditionForTale(event.payload.tale) : undefined);
+    if (expeditionId !== undefined) entry.expeditionId = expeditionId;
   }
 
   if (

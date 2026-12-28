@@ -189,8 +189,11 @@ and burning-rite (`character.burned`) lines follow the speaker→listener
 **age band** pair (youth / adult / elder on an ordered lifespan fraction
 scale — cuts leave room for finer bands later). Trade and labour (work /
 gather / craft / dine) lines are **profession-first**. A villager returning
-from an expedition speaks a success or failure line according to their own
-age band; other completed quests stay quiet. Labour stays on
+from an expedition speaks a success or failure line. An expedition's
+`arrivalMessages` in `packages/shared/src/expeditions/catalog.ts` take
+precedence; otherwise the villager uses
+`GENERAL_EXPEDITION_ARRIVAL_MESSAGES` from the same file, according to their
+own age band. Other completed quests stay quiet. Labour stays on
 `action.ended` as chronicle **minor** — bubble-only, sampled and
 cooldown-throttled so the map is not spammed. Personality traits and
 sprite looks do not colour speech; sprite `keeper` is a silhouette name

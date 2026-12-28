@@ -32,9 +32,11 @@ economy contract and its effect on quest rewards.
 
 ## Implemented (2026-12-28)
 
-- Fifteen named expeditions in `packages/shared/src/expeditions.ts` are
-  chosen at departure. Each pairs one existing success tale with one failure
-  tale and pays an explicit reward.
+- Fifteen named expeditions in `packages/shared/src/expeditions/catalog.ts` are
+  chosen at departure. Each entry holds its difficulty, preferences, rewards,
+  success and failure tales, and optional arrival messages. Add new
+  expeditions to that file only. Simulation logic is in
+  `packages/simulation/src/quests/expeditions/`.
 - Personality leads early choices. By 4 renown, renown and history lead,
   then missing inventory rewards, then profession and skill, then personality.
 - Difficulty changes success chance, rewards and renown, duration, and
